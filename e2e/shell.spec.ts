@@ -266,3 +266,43 @@ test('stage window stays dark and syncs with main window (S08)', async ({ page }
   expect(errors).toEqual([]);
   expect(stageErrors).toEqual([]);
 });
+
+test('per-segment BPM display and editing on timeline (S08c)', async ({ page }) => {
+  const errors = trackErrors(page);
+
+  // Constant tempo stays quiet (no tempo-track strip).
+  await page.goto('/?demo=1&platform=windows');
+  await expect(page.getByRole('heading', { name: 'Nachtlicht', level: 1 })).toBeVisible();
+  await expect(page.getByTestId('tempo-track')).toHaveCount(0);
+
+  // Variable tempo shows one BPM chip per segment above the waveform/sections.
+  await page.goto('/?demo=1&tempoMap=1&platform=windows');
+  await expect(page.getByTestId('tempo-track')).toBeVisible();
+  const chip0 = page.getByTestId('tempo-segment-chip-0');
+  const chip1 = page.getByTestId('tempo-segment-chip-1');
+  await expect(chip0).toBeVisible();
+  await expect(chip1).toBeVisible();
+  await expect(chip1).toContainText('92 BPM');
+  await page.screenshot(shot('tempo-segments'));
+
+  // Edit segment 1 BPM directly on the timeline; segment 0 keeps 104 BPM.
+  await chip1.click();
+  const bpmField = page.getByRole('spinbutton', { name: 'Tempo' });
+  await expect(bpmField).toBeVisible();
+  await bpmField.fill('96');
+  await bpmField.press('Enter');
+  await page.screenshot(shot('tempo-segment-popover'));
+  await page.keyboard.press('Escape');
+
+  await expect(chip1).toContainText('96 BPM');
+  await expect(page.getByRole('button', { name: /Edit Grid|Raster bearbeiten/ })).toContainText(
+    /96–104 BPM/,
+  );
+
+  // Undo restores 92 BPM; Redo reapplies 96 BPM.
+  await page.keyboard.press('Control+z');
+  await expect(chip1).toContainText('92 BPM');
+  await page.keyboard.press('Control+Shift+z');
+  await expect(chip1).toContainText('96 BPM');
+  expect(errors).toEqual([]);
+});

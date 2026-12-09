@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockBackend } from '@/lib/backend';
 import { MOCK_GRID_ANALYSIS } from '@/lib/backend/mock-backend';
 import { createDemoProject } from '@/lib/demo/demo-project';
-import { totalBarsFor, withBpm } from '@/lib/grid/grid-math';
+import { totalBarsFor, withBpm, withSegmentBpm } from '@/lib/grid/grid-math';
 import { barStartSec, type Grid } from '@/lib/project/types';
 import { isValidPartition } from '@/lib/structure/section-ops';
+import { timingMapFor } from '@/lib/timing/timing-engine';
 import {
   analyzeBeat,
   cancelBeatAnalysis,
@@ -211,5 +212,78 @@ describe('sections follow the music on grid edits (S06c)', () => {
     const before = useProjectStore.getState().project?.sections;
     applyGrid(backend, { ...grid, locked: true }, 'lock', { force: true });
     expect(useProjectStore.getState().project?.sections).toBe(before);
+  });
+});
+
+describe('per-segment tempo editing (S08c)', () => {
+  function openSegmentedDemo(backend: MockBackend): Grid {
+    const project = createDemoProject({ tempoMap: true });
+    useProjectStore.getState().open(project);
+    backend.seedLoadedAudio(project.audio.durationSec);
+    if (!project.grid) throw new Error('tempoMap demo must have a grid');
+    return project.grid;
+  }
+
+  it('edits one segment BPM live, keeps sections & timing consistent, syncs engine and undoes', () => {
+    const backend = new MockBackend();
+    const grid = openSegmentedDemo(backend);
+    const beforeSections = useProjectStore.getState().project?.sections ?? [];
+    const verseStartSecBefore = barStartSec(grid, beforeSections[1]?.startBar ?? 4);
+
+    // Live edit on segment 0 (doubling 104 -> 208 BPM): segment 1 stays 92 BPM and
+    // sections re-anchor in time (Intro becomes 8 bars, Verse still starts at ~9.75 s).
+    applyGridLive(backend, withSegmentBpm(grid, 0, 150));
+    applyGridLive(backend, withSegmentBpm(grid, 0, 208));
+    commitLiveGridEdit(backend, grid, 'bpm');
+
+    const after = useProjectStore.getState().project;
+    expect(after?.grid?.tempoSegments).toHaveLength(2);
+    expect(after?.grid?.tempoSegments[0]?.bpm).toBe(208);
+    expect(after?.grid?.tempoSegments[1]?.bpm).toBe(92);
+    expect(after?.sections[0]?.barCount).toBe(8);
+    expect(after?.sections[1]?.startBar).toBe(8);
+    if (!after?.grid) throw new Error('grid missing');
+    expect(barStartSec(after.grid, after.sections[1]?.startBar ?? 0)).toBeCloseTo(
+      verseStartSecBefore,
+      4,
+    );
+
+    // Audio engine & karaoke timing map see the updated segment grid.
+    expect(backend.getMockEngineGrid()?.tempoSegments[0]?.bpm).toBe(208);
+    expect(backend.getMockEngineGrid()?.tempoSegments[1]?.bpm).toBe(92);
+    const map = timingMapFor(after);
+    const firstVerseLine = map.lines.find((l) => l.sectionId === after.sections[1]?.id);
+    expect(firstVerseLine?.startSec).toBeCloseTo(verseStartSecBefore, 3);
+
+    expect(useHistoryStore.getState().undoStack).toHaveLength(1);
+    useHistoryStore.getState().undo();
+    expect(useProjectStore.getState().project?.grid).toEqual(grid);
+    expect(useProjectStore.getState().project?.sections[1]?.startBar).toBe(4);
+    expect(backend.getMockEngineGrid()?.tempoSegments[0]?.bpm).toBe(104);
+  });
+
+  it('tapping tempo for a specific segment updates only that segment undoably', async () => {
+    const backend = new MockBackend();
+    const grid = openSegmentedDemo(backend);
+    let now = 1000;
+    vi.spyOn(performance, 'now').mockImplementation(() => now);
+    registerTap(backend, 1);
+    now += 500;
+    registerTap(backend, 1);
+    now += 500;
+    registerTap(backend, 1);
+    now += 500;
+    const estimate = registerTap(backend, 1);
+    expect(estimate.bpm).toBeCloseTo(120, 0);
+
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    const edited = useProjectStore.getState().project?.grid;
+    expect(edited?.tempoSegments).toHaveLength(2);
+    expect(edited?.tempoSegments[0]?.bpm).toBe(104);
+    expect(edited?.tempoSegments[1]?.bpm).toBeCloseTo(120, 0);
+    expect(backend.getMockEngineGrid()?.tempoSegments[1]?.bpm).toBeCloseTo(120, 0);
+
+    useHistoryStore.getState().undo();
+    expect(useProjectStore.getState().project?.grid).toEqual(grid);
   });
 });

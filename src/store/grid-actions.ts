@@ -1,5 +1,5 @@
 import type { Backend, GridAnalysis } from '@/lib/backend';
-import { bpmFromTaps, totalBarsFor, withBpm } from '@/lib/grid/grid-math';
+import { bpmFromTaps, totalBarsFor, withBpm, withSegmentBpm } from '@/lib/grid/grid-math';
 import { describeError, errorForLog } from '@/lib/errors';
 import type { Grid, OrphanedLyric, Project, Section } from '@/lib/project/types';
 import { requantizeSections } from '@/lib/structure/section-ops';
@@ -16,6 +16,8 @@ export const GRID_HISTORY_LABELS = {
   downbeat: { undo: 'history.undoDownbeat', redo: 'history.redoDownbeat' },
   tempoFactor: { undo: 'history.undoTempoFactor', redo: 'history.redoTempoFactor' },
   tapTempo: { undo: 'history.undoTapTempo', redo: 'history.redoTapTempo' },
+  segmentReset: { undo: 'history.undoSegmentReset', redo: 'history.redoSegmentReset' },
+  constantTempo: { undo: 'history.undoConstantTempo', redo: 'history.redoConstantTempo' },
   lock: { undo: 'history.undoLock', redo: 'history.redoLock' },
   analysis: { undo: 'history.undoAnalysis', redo: 'history.redoAnalysis' },
 } as const;
@@ -236,17 +238,55 @@ export function gridFromAnalysis(analysis: GridAnalysis): Grid {
 }
 
 // ---------------------------------------------------------------------------
-// Tap tempo (shared by the T key and the popover tap button)
+// Tap tempo (shared by the T key, GridPopover and TempoSegmentPopover)
 // ---------------------------------------------------------------------------
+
+export interface TapFeedback {
+  count: number;
+  bpm: number | null;
+  segmentIndex: number | null;
+}
 
 interface TapState {
   times: number[];
   timer: ReturnType<typeof setTimeout> | null;
   backend: Backend | null;
   origin: Grid | null;
+  segmentIndex: number | null;
 }
 
-const tapState: TapState = { times: [], timer: null, backend: null, origin: null };
+const tapState: TapState = {
+  times: [],
+  timer: null,
+  backend: null,
+  origin: null,
+  segmentIndex: null,
+};
+
+let activeTapSegment: number | null = null;
+const tapListeners = new Set<(info: TapFeedback) => void>();
+
+function notifyTapListeners(info: TapFeedback): void {
+  for (const listener of tapListeners) listener(info);
+}
+
+/** Tracks which tempo segment popover currently owns the `T` tap shortcut. */
+export function setActiveTapSegment(segmentIndex: number | null): void {
+  activeTapSegment = segmentIndex;
+}
+
+/** Returns the currently open tempo segment popover index, if any. */
+export function getActiveTapSegment(): number | null {
+  return activeTapSegment;
+}
+
+/** Subscribes to tap-tempo feedback (count & estimate) across popovers. */
+export function subscribeTapInfo(listener: (info: TapFeedback) => void): () => void {
+  tapListeners.add(listener);
+  return () => {
+    tapListeners.delete(listener);
+  };
+}
 
 function flushTapTempo(): void {
   tapState.timer = null;
@@ -254,11 +294,17 @@ function flushTapTempo(): void {
   const bpm = bpmFromTaps(tapState.times);
   tapState.times = [];
   const origin = tapState.origin;
+  const segmentIndex = tapState.segmentIndex;
   tapState.origin = null;
+  tapState.segmentIndex = null;
   if (!backend || bpm === null || !origin) return;
   const grid = useProjectStore.getState().project?.grid;
   if (!grid || grid.locked) return;
-  const next = withBpm(grid, Math.round(bpm * 100) / 100);
+  const rounded = Math.round(bpm * 100) / 100;
+  const next =
+    segmentIndex !== null && grid.tempoSegments.length > 1
+      ? withSegmentBpm(grid, segmentIndex, rounded)
+      : withBpm(grid, rounded);
   // Undo returns to the grid before tapping started; redo applies the result.
   const project = useProjectStore.getState().project;
   const sectionsBefore = project ? sectionsStateOf(project) : null;
@@ -296,21 +342,46 @@ function flushTapTempo(): void {
 /**
  * Registers one tap (T key or popover button). Applies the estimated tempo
  * after a short pause so a run of taps becomes one undoable edit.
- * Returns the current estimate for display.
+ * When `segmentIndex` is provided (or a segment popover is active), only that
+ * segment's BPM is updated without discarding the tempo map (S08c).
  */
-export function registerTap(backend: Backend): { count: number; bpm: number | null } {
+export function registerTap(
+  backend: Backend,
+  segmentIndex?: number | null,
+): { count: number; bpm: number | null } {
   const now = performance.now();
+  const resolvedTarget = segmentIndex !== undefined ? segmentIndex : activeTapSegment;
   const last = tapState.times[tapState.times.length - 1];
-  if (last === undefined || now - last > 2000) {
+  if (last === undefined || now - last > 2000 || tapState.segmentIndex !== resolvedTarget) {
     tapState.times = [];
     tapState.origin = useProjectStore.getState().project?.grid ?? null;
+    tapState.segmentIndex = resolvedTarget;
   }
   tapState.times.push(now);
   if (tapState.times.length > 12) tapState.times = tapState.times.slice(-12);
   tapState.backend = backend;
   if (tapState.timer) clearTimeout(tapState.timer);
   tapState.timer = setTimeout(flushTapTempo, 700);
-  return { count: tapState.times.length, bpm: bpmFromTaps(tapState.times) };
+  const estimate = { count: tapState.times.length, bpm: bpmFromTaps(tapState.times) };
+  notifyTapListeners({ ...estimate, segmentIndex: tapState.segmentIndex });
+  return estimate;
+}
+
+// ---------------------------------------------------------------------------
+// Cross-component signal to open a segment popover from GridPopover (S08c)
+// ---------------------------------------------------------------------------
+
+const openSegmentListeners = new Set<(segmentIndex: number) => void>();
+
+export function requestOpenTempoSegment(segmentIndex: number): void {
+  for (const listener of openSegmentListeners) listener(segmentIndex);
+}
+
+export function subscribeOpenTempoSegment(listener: (segmentIndex: number) => void): () => void {
+  openSegmentListeners.add(listener);
+  return () => {
+    openSegmentListeners.delete(listener);
+  };
 }
 
 /** Error toast helper for grid operations (used by the analysis flow). */

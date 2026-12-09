@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/ContextMenu';
 import { IconButton } from '@/components/ui/IconButton';
 import { SectionTrack } from './SectionTrack';
+import { TempoTrack } from './TempoTrack';
 import { VocalSpaceStrip } from './VocalSpaceStrip';
 import type { SectionKind } from '@/lib/project/types';
 import { sectionAtBar } from '@/lib/structure/section-ops';
@@ -82,6 +83,7 @@ interface TimelineProps {
 }
 
 const RULER_HEIGHT = 28;
+const TEMPO_HEIGHT = 22;
 const SECTION_HEIGHT = 24;
 const VOCAL_HEIGHT = 20;
 const SECTION_KINDS: SectionKind[] = [
@@ -164,13 +166,18 @@ export function Timeline({ project, height }: TimelineProps) {
 
   const durationSec = storeDuration > 0 ? storeDuration : project.audio.durationSec;
   const grid = project.grid;
+  const showTempo = Boolean(grid && grid.tempoSegments.length > 1);
   const hasSections = Boolean(grid && project.sections.length > 0);
   const showVocalSpace = useAudioStore((s) => s.showVocalSpace);
   const vocalValues = useAudioStore((s) => s.structureResult?.vocalSpace);
   const showVocal = Boolean(grid && showVocalSpace && vocalValues && vocalValues.length > 0);
   const waveHeight = Math.max(
-    40,
-    height - RULER_HEIGHT - (hasSections ? SECTION_HEIGHT : 0) - (showVocal ? VOCAL_HEIGHT : 0),
+    24,
+    height -
+      RULER_HEIGHT -
+      (showTempo ? TEMPO_HEIGHT : 0) -
+      (hasSections ? SECTION_HEIGHT : 0) -
+      (showVocal ? VOCAL_HEIGHT : 0),
   );
 
   const [rawViewport, setRawViewport] = useState<TimelineViewport>(() =>
@@ -880,6 +887,16 @@ export function Timeline({ project, height }: TimelineProps) {
               />
             </div>
           </div>
+
+          {/* Per-segment BPM strip when multiple tempo segments exist (S08c) */}
+          {showTempo && grid && (
+            <TempoTrack
+              grid={grid}
+              viewport={viewport}
+              width={size.width}
+              durationSec={durationSec}
+            />
+          )}
 
           {/* Interactive section track (S06): drag boundaries, rename, context menu */}
           {hasSections && grid && (

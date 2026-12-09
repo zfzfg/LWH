@@ -13,9 +13,15 @@ import {
   nextBarSec,
   positionAt,
   previousBarSec,
+  resetTempoSegment,
+  scaleGridTempo,
+  segmentIndexAtSec,
   shiftGrid,
+  shiftTempoSegment,
   snapToBar,
   snapToBeat,
+  withMeter,
+  withSegmentBpm,
 } from './grid-math';
 
 const grid: Grid = {
@@ -218,6 +224,86 @@ describe('grid-math', () => {
         },
       ),
       { numRuns: 500 },
+    );
+  });
+
+  it('edits individual segment BPMs, scales, nudges and resets without dropping neighbours (S08c)', () => {
+    // 4 bars at 120 BPM (2 s/bar -> 8.5 s) then 90 BPM from 8.5 s.
+    const segmented: Grid = {
+      ...grid,
+      tempoSegments: [
+        { startBar: 0, bpm: 120, startSec: 0.5 },
+        { startBar: 4, bpm: 90, startSec: 8.5 },
+      ],
+    };
+
+    expect(segmentIndexAtSec(segmented, 0.2)).toBe(0);
+    expect(segmentIndexAtSec(segmented, 4.0)).toBe(0);
+    expect(segmentIndexAtSec(segmented, 8.5)).toBe(1);
+
+    // Editing segment 1 leaves segment 0 untouched.
+    const seg1Changed = withSegmentBpm(segmented, 1, 100);
+    expect(seg1Changed.bpm).toBe(120);
+    expect(seg1Changed.tempoSegments).toEqual([
+      { startBar: 0, bpm: 120, startSec: 0.5 },
+      { startBar: 4, bpm: 100, startSec: 8.5 },
+    ]);
+
+    // Doubling segment 0 keeps segment 1 anchored at 8.5 s and updates its startBar to 8.
+    const seg0Doubled = withSegmentBpm(segmented, 0, 240);
+    expect(seg0Doubled.bpm).toBe(240);
+    expect(seg0Doubled.tempoSegments[0]).toEqual({ startBar: 0, bpm: 240, startSec: 0.5 });
+    expect(seg0Doubled.tempoSegments[1]).toEqual({ startBar: 8, bpm: 90, startSec: 8.5 });
+
+    // Scaling all segments doubles both while keeping the map intact.
+    const scaled = scaleGridTempo(segmented, 0.5);
+    expect(scaled.tempoSegments[0]?.bpm).toBe(60);
+    expect(scaled.tempoSegments[1]).toEqual({ startBar: 2, bpm: 45, startSec: 8.5 });
+
+    // Shifting segment 1 moves only segment 1's startSec (clamped safely away from segment 0).
+    const nudged = shiftTempoSegment(segmented, 1, 0.01, 60);
+    expect(nudged.firstDownbeatSec).toBe(0.5);
+    expect(nudged.tempoSegments[1]?.startSec).toBeCloseTo(8.51, 6);
+    const clampedNudge = shiftTempoSegment(segmented, 1, -20, 60);
+    expect(clampedNudge.tempoSegments[1]?.startSec).toBeCloseTo(0.55, 6);
+
+    // Changing meter preserves segments and updates startBar monotonically.
+    const threeFour = withMeter(segmented, 3, 4);
+    expect(threeFour.tempoSegments).toHaveLength(2);
+    expect(threeFour.tempoSegments[1]?.startBar).toBe(5);
+
+    // Resetting segment 1 restores reference BPM and start time.
+    const restored = resetTempoSegment(
+      withSegmentBpm(nudged, 1, 110),
+      1,
+      { startBar: 4, bpm: 90, startSec: 8.5 },
+      60,
+    );
+    expect(restored.tempoSegments[1]).toEqual({ startBar: 4, bpm: 90, startSec: 8.5 });
+  });
+
+  it('property: withSegmentBpm keeps bar start times strictly monotonic (S08c)', () => {
+    fc.assert(
+      fc.property(
+        fc.double({ min: 45, max: 240, noNaN: true }),
+        fc.double({ min: 45, max: 240, noNaN: true }),
+        fc.integer({ min: 0, max: 1 }),
+        (nextBpm0, nextBpm1, pick) => {
+          const base: Grid = {
+            ...grid,
+            tempoSegments: [
+              { startBar: 0, bpm: 102, startSec: 0.2 },
+              { startBar: 4, bpm: 86, startSec: 9.6 },
+              { startBar: 12, bpm: 95, startSec: 31.9 },
+            ],
+          };
+          const edited = withSegmentBpm(base, pick, pick === 0 ? nextBpm0 : nextBpm1);
+          for (let bar = 0; bar < 20; bar++) {
+            expect(barStartSec(edited, bar)).toBeLessThan(barStartSec(edited, bar + 1));
+          }
+        },
+      ),
+      { numRuns: 200 },
     );
   });
 });

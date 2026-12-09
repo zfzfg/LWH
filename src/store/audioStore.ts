@@ -15,6 +15,7 @@ import {
   type PlaybackStatus,
   type StructureAnalysis,
 } from '@/lib/backend';
+import { MOCK_GRID_ANALYSIS } from '@/lib/backend/mock-backend';
 import { createDemoProject } from '@/lib/demo/demo-project';
 import { describeError, errorForLog, isCommandError } from '@/lib/errors';
 import { createProjectFromAudioImport, type Section, type SongLanguage } from '@/lib/project/types';
@@ -746,8 +747,11 @@ export function cancelBeatImport(backend: Backend): void {
 }
 
 /** Opens the built-in demo project and seeds mock playback audio when running under `MockBackend`. */
-export async function openDemoProject(backend: Backend): Promise<void> {
-  const demo = createDemoProject();
+export async function openDemoProject(
+  backend: Backend,
+  options: { tempoMap?: boolean } = {},
+): Promise<void> {
+  const demo = createDemoProject(options);
   invalidateRunningAnalyses(backend);
   clearPeakCache();
   if (backend instanceof MockBackend) {
@@ -783,7 +787,15 @@ export async function openDemoProject(backend: Backend): Promise<void> {
   useAudioStore.setState({
     analysisStatus: 'idle',
     analysisProgress: null,
-    analysis: null,
+    analysis:
+      options.tempoMap && demo.grid
+        ? {
+            ...MOCK_GRID_ANALYSIS,
+            bpm: demo.grid.bpm,
+            firstDownbeatSec: demo.grid.firstDownbeatSec,
+            tempoSegments: demo.grid.tempoSegments.map((s) => ({ ...s })),
+          }
+        : null,
     structureStatus: 'idle',
     structureProgress: null,
   });

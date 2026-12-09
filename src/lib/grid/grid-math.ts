@@ -5,7 +5,51 @@ import {
   tempoSegmentAtBar,
   tempoSegmentsOf,
   type Grid,
+  type TempoSegment,
 } from '@/lib/project/types';
+
+export const MIN_BPM = 30;
+export const MAX_BPM = 320;
+const MIN_SEGMENT_GAP_SEC = 0.05;
+
+function clampBpm(bpm: number): number {
+  const clamped = Math.min(MAX_BPM, Math.max(MIN_BPM, bpm));
+  return Math.round(clamped * 10000) / 10000;
+}
+
+/**
+ * Recomputes `startBar` values from `fromIndex` onwards so every segment keeps
+ * its audio `startSec` while `barStartSec` stays monotonic across segments.
+ */
+function recomputeSegmentStartBars(
+  segments: TempoSegment[],
+  beatsPerBar: number,
+  fromIndex = 0,
+): TempoSegment[] {
+  const next = segments.map((s) => ({ ...s }));
+  const start = Math.max(0, fromIndex);
+  for (let i = start; i < next.length - 1; i++) {
+    const cur = next[i];
+    const following = next[i + 1];
+    if (!cur || !following) continue;
+    const barDur = beatsPerBar * (60 / cur.bpm);
+    const span = Math.max(0, following.startSec - cur.startSec);
+    const barsInSeg = barDur > 0 ? Math.max(1, Math.round(span / barDur)) : 1;
+    following.startBar = cur.startBar + barsInSeg;
+  }
+  return next;
+}
+
+/** 0-based index of the active segment in `tempoSegmentsOf(grid)` at `sec`. */
+export function segmentIndexAtSec(grid: Grid, sec: number): number {
+  const segments = tempoSegmentsOf(grid);
+  let index = 0;
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    if (seg && seg.startSec <= sec) index = i;
+  }
+  return index;
+}
 
 /**
  * Seconds per beat unit in `barIndex` (0-based; default bar 0). The unit
@@ -230,7 +274,141 @@ export function withBpm(grid: Grid, bpm: number): Grid {
   return { ...grid, bpm, tempoSegments: [], source: 'manual' };
 }
 
+/**
+ * Grid with a new BPM for a single tempo segment (`segmentIndex`), preserving
+ * every other segment and anchoring each segment's `startSec` in the audio
+ * while updating subsequent `startBar` values monotonically (S08c).
+ */
+export function withSegmentBpm(grid: Grid, segmentIndex: number, bpm: number): Grid {
+  if (!Number.isFinite(bpm) || bpm <= 0) return grid;
+  const cleanBpm = clampBpm(bpm);
+  if (grid.tempoSegments.length <= 1) {
+    return withBpm(grid, cleanBpm);
+  }
+  const target = grid.tempoSegments[segmentIndex];
+  if (!target) return grid;
+  const updated = grid.tempoSegments.map((seg, i) =>
+    i === segmentIndex ? { ...seg, bpm: cleanBpm } : { ...seg },
+  );
+  const recomputed = recomputeSegmentStartBars(updated, grid.beatsPerBar, segmentIndex);
+  return {
+    ...grid,
+    bpm: recomputed[0]?.bpm ?? grid.bpm,
+    tempoSegments: recomputed,
+    source: 'manual',
+  };
+}
+
+/**
+ * Scales every segment's tempo by `factor` (used by global `×2`/`÷2` on a
+ * tempo map so per-segment ratios and boundaries stay intact, S08c).
+ */
+export function scaleGridTempo(grid: Grid, factor: number): Grid {
+  if (!Number.isFinite(factor) || factor <= 0) return grid;
+  if (grid.tempoSegments.length <= 1) {
+    return withBpm(grid, clampBpm(grid.bpm * factor));
+  }
+  const scaled = grid.tempoSegments.map((seg) => ({
+    ...seg,
+    bpm: clampBpm(seg.bpm * factor),
+  }));
+  const recomputed = recomputeSegmentStartBars(scaled, grid.beatsPerBar, 0);
+  return {
+    ...grid,
+    bpm: recomputed[0]?.bpm ?? grid.bpm,
+    tempoSegments: recomputed,
+    source: 'manual',
+  };
+}
+
+/**
+ * Shifts a single segment's start time (`startSec`), clamped safely between
+ * its neighbouring segments (or `[0, maxSec]`), without moving other segments.
+ */
+export function shiftTempoSegment(
+  grid: Grid,
+  segmentIndex: number,
+  deltaSec: number,
+  maxSec = Number.POSITIVE_INFINITY,
+): Grid {
+  if (grid.tempoSegments.length <= 1) {
+    return shiftGrid(grid, deltaSec, maxSec);
+  }
+  const target = grid.tempoSegments[segmentIndex];
+  if (!target || !Number.isFinite(deltaSec)) return grid;
+  const prev = grid.tempoSegments[segmentIndex - 1];
+  const next = grid.tempoSegments[segmentIndex + 1];
+  const minBound = prev ? prev.startSec + MIN_SEGMENT_GAP_SEC : 0;
+  const maxBound = next ? next.startSec - MIN_SEGMENT_GAP_SEC : maxSec;
+  if (maxBound < minBound) return grid;
+  const nextStart = Math.min(maxBound, Math.max(minBound, target.startSec + deltaSec));
+  const updated = grid.tempoSegments.map((seg, i) =>
+    i === segmentIndex ? { ...seg, startSec: nextStart } : { ...seg },
+  );
+  const recomputed = recomputeSegmentStartBars(
+    updated,
+    grid.beatsPerBar,
+    Math.max(0, segmentIndex - 1),
+  );
+  return {
+    ...grid,
+    firstDownbeatSec: recomputed[0]?.startSec ?? grid.firstDownbeatSec,
+    tempoSegments: recomputed,
+    source: 'manual',
+  };
+}
+
+/**
+ * Restores a single segment's BPM and start time from a reference segment
+ * (e.g. the detected analysis segment), clamped safely between neighbours.
+ */
+export function resetTempoSegment(
+  grid: Grid,
+  segmentIndex: number,
+  reference: TempoSegment,
+  maxSec = Number.POSITIVE_INFINITY,
+): Grid {
+  if (grid.tempoSegments.length <= 1) {
+    return {
+      ...grid,
+      bpm: clampBpm(reference.bpm),
+      firstDownbeatSec: Math.min(maxSec, Math.max(0, reference.startSec)),
+      tempoSegments: [],
+      source: 'manual',
+    };
+  }
+  const target = grid.tempoSegments[segmentIndex];
+  if (!target) return grid;
+  const prev = grid.tempoSegments[segmentIndex - 1];
+  const next = grid.tempoSegments[segmentIndex + 1];
+  const minBound = prev ? prev.startSec + MIN_SEGMENT_GAP_SEC : 0;
+  const maxBound = next ? next.startSec - MIN_SEGMENT_GAP_SEC : maxSec;
+  const nextStart =
+    maxBound >= minBound
+      ? Math.min(maxBound, Math.max(minBound, reference.startSec))
+      : target.startSec;
+  const updated = grid.tempoSegments.map((seg, i) =>
+    i === segmentIndex ? { ...seg, bpm: clampBpm(reference.bpm), startSec: nextStart } : { ...seg },
+  );
+  const recomputed = recomputeSegmentStartBars(
+    updated,
+    grid.beatsPerBar,
+    Math.max(0, segmentIndex - 1),
+  );
+  return {
+    ...grid,
+    bpm: recomputed[0]?.bpm ?? grid.bpm,
+    firstDownbeatSec: recomputed[0]?.startSec ?? grid.firstDownbeatSec,
+    tempoSegments: recomputed,
+    source: 'manual',
+  };
+}
+
 /** Grid with a new meter; tempo (beats per minute) and downbeat are kept. */
 export function withMeter(grid: Grid, beatsPerBar: number, beatUnit: 2 | 4 | 8): Grid {
-  return { ...grid, beatsPerBar, beatUnit, source: 'manual' };
+  if (grid.tempoSegments.length <= 1) {
+    return { ...grid, beatsPerBar, beatUnit, source: 'manual' };
+  }
+  const recomputed = recomputeSegmentStartBars(grid.tempoSegments, beatsPerBar, 0);
+  return { ...grid, beatsPerBar, beatUnit, tempoSegments: recomputed, source: 'manual' };
 }

@@ -74,13 +74,24 @@ function buildSections(): Section[] {
 }
 
 const BPM = 92;
+const INTRO_BPM = 104;
+const INTRO_BARS = 4;
 const BEATS_PER_BAR = 4;
 const FIRST_DOWNBEAT = 0.52;
 
-export function createDemoProject(): Project {
+export function createDemoProject(options: { tempoMap?: boolean } = {}): Project {
   const sections = buildSections();
   const bars = sections.reduce((sum, s) => sum + s.barCount, 0);
-  const durationSec = FIRST_DOWNBEAT + (bars * BEATS_PER_BAR * 60) / BPM + 1.8;
+  const introEndSec = FIRST_DOWNBEAT + (INTRO_BARS * BEATS_PER_BAR * 60) / INTRO_BPM;
+  const tempoSegments = options.tempoMap
+    ? [
+        { startBar: 0, bpm: INTRO_BPM, startSec: FIRST_DOWNBEAT },
+        { startBar: INTRO_BARS, bpm: BPM, startSec: Number(introEndSec.toFixed(4)) },
+      ]
+    : [];
+  const durationSec = options.tempoMap
+    ? introEndSec + ((bars - INTRO_BARS) * BEATS_PER_BAR * 60) / BPM + 1.8
+    : FIRST_DOWNBEAT + (bars * BEATS_PER_BAR * 60) / BPM + 1.8;
   return {
     schemaVersion: 1,
     id: 'demo-project',
@@ -103,13 +114,13 @@ export function createDemoProject(): Project {
       channels: 2,
     },
     grid: {
-      bpm: BPM,
+      bpm: options.tempoMap ? INTRO_BPM : BPM,
       beatsPerBar: BEATS_PER_BAR,
       beatUnit: 4,
       firstDownbeatSec: FIRST_DOWNBEAT,
       source: 'analysis',
       locked: false,
-      tempoSegments: [],
+      tempoSegments,
     },
     sections,
     notes: 'Hook vielleicht eine Oktave höher?\nBridge: Kick allein, dann alles zurück.',

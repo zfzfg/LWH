@@ -19,9 +19,20 @@ import { Slider } from '@/components/ui/Slider';
 import { Switch } from '@/components/ui/Switch';
 import { Tooltip } from '@/components/ui/Tooltip';
 import { formatMeter, formatNumber } from '@/lib/format/time';
-import { nextBarSec, previousBarSec, shiftGrid, withBpm, withMeter } from '@/lib/grid/grid-math';
+import {
+  MAX_BPM,
+  MIN_BPM,
+  nextBarSec,
+  previousBarSec,
+  scaleGridTempo,
+  segmentIndexAtSec,
+  shiftGrid,
+  withBpm,
+  withMeter,
+  withSegmentBpm,
+} from '@/lib/grid/grid-math';
 import { useBackend } from '@/lib/backend';
-import type { Grid, Project } from '@/lib/project/types';
+import type { Project } from '@/lib/project/types';
 import { useCommand, useCommandBus } from '@/lib/shortcuts/command-bus';
 import {
   analyzeBeat,
@@ -33,13 +44,12 @@ import {
   useAudioStore,
 } from '@/store/audioStore';
 import {
-  applyGrid,
-  applyGridLive,
-  commitLiveGridEdit,
+  getActiveTapSegment,
   registerTap,
-  type GridHistoryKind,
+  requestOpenTempoSegment,
+  subscribeTapInfo,
 } from '@/store/grid-actions';
-import { useProjectStore } from '@/store/projectStore';
+import { useGridEditSession } from './useGridEditSession';
 
 const METER_OPTIONS = [
   { value: '4/4', label: '4/4' },
@@ -48,13 +58,12 @@ const METER_OPTIONS = [
   { value: '6/8', label: '6/8' },
 ] as const;
 
-const LIVE_COMMIT_MS = 700;
-
 /**
- * Toolbar grid chip + popover (plan S05): shows/edits BPM, meter and downbeat,
- * tap tempo, fine nudging, locking, metronome and analysis candidates.
- * Continuous edits (BPM scrub, nudge buttons, Alt-drag in the timeline)
- * apply live and commit one history entry after a short pause.
+ * Toolbar grid chip + popover (plan S05 / S08c): shows/edits BPM (or active
+ * segment BPM on a tempo map without discarding other segments), meter and
+ * downbeat, tap tempo, fine nudging, locking, metronome and analysis
+ * candidates. Continuous edits apply live and commit one history entry after
+ * a 700 ms pause.
  */
 export function GridPopover({ project }: { project: Project }) {
   const { t, i18n } = useTranslation();
@@ -69,60 +78,25 @@ export function GridPopover({ project }: { project: Project }) {
 
   const grid = project.grid;
   const locked = grid?.locked ?? false;
+  const multiSegment = Boolean(grid && grid.tempoSegments.length > 1);
 
   const [open, setOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const handoffRef = useRef(false);
   const [tapInfo, setTapInfo] = useState<{ count: number; bpm: number | null }>({
     count: 0,
     bpm: null,
   });
 
-  // Live-edit coalescing: origin grid + debounce timer for scrub/nudge runs.
-  const liveOriginRef = useRef<Grid | null | undefined>(undefined);
-  const liveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const liveKindRef = useRef<GridHistoryKind>('shift');
-
-  const flushLiveEdit = useCallback(() => {
-    if (liveTimerRef.current) {
-      clearTimeout(liveTimerRef.current);
-      liveTimerRef.current = null;
-    }
-    if (liveOriginRef.current !== undefined) {
-      const origin = liveOriginRef.current;
-      liveOriginRef.current = undefined;
-      const current = useProjectStore.getState().project?.grid ?? null;
-      if (current !== origin) {
-        commitLiveGridEdit(backend, origin, liveKindRef.current, current);
-      }
-    }
-  }, [backend]);
+  const { liveEdit, discreteEdit, flushLiveEdit } = useGridEditSession(backend);
 
   useEffect(() => {
-    return () => {
-      if (liveTimerRef.current) clearTimeout(liveTimerRef.current);
-    };
-  }, []);
-
-  const liveEdit = useCallback(
-    (next: Grid, kind: GridHistoryKind) => {
-      if (liveOriginRef.current === undefined) {
-        liveOriginRef.current = useProjectStore.getState().project?.grid ?? null;
+    return subscribeTapInfo((info) => {
+      if (info.segmentIndex === null || open) {
+        setTapInfo({ count: info.count, bpm: info.bpm });
       }
-      liveKindRef.current = kind;
-      applyGridLive(backend, next);
-      if (liveTimerRef.current) clearTimeout(liveTimerRef.current);
-      liveTimerRef.current = setTimeout(flushLiveEdit, LIVE_COMMIT_MS);
-    },
-    [backend, flushLiveEdit],
-  );
-
-  const discreteEdit = useCallback(
-    (next: Grid, kind: GridHistoryKind, force = false) => {
-      flushLiveEdit();
-      applyGrid(backend, next, kind, { force });
-    },
-    [backend, flushLiveEdit],
-  );
+    });
+  }, [open]);
 
   const runAnalyze = useCallback(
     async (force = false) => {
@@ -133,8 +107,13 @@ export function GridPopover({ project }: { project: Project }) {
   );
 
   const onTap = useCallback(() => {
-    setTapInfo(registerTap(backend));
-  }, [backend]);
+    const target =
+      getActiveTapSegment() ??
+      (grid && grid.tempoSegments.length > 1
+        ? segmentIndexAtSec(grid, getPlaybackPosition())
+        : null);
+    setTapInfo(registerTap(backend, target));
+  }, [backend, grid]);
 
   // Structure / playback commands for grid, bars and metronome (S05).
   useCommand('structure.analyze', () => void runAnalyze(), { enabled: true });
@@ -178,6 +157,14 @@ export function GridPopover({ project }: { project: Project }) {
   const percent = analysisProgress?.percent ?? 0;
 
   const meterValue = grid ? `${String(grid.beatsPerBar)}/${String(grid.beatUnit)}` : '4/4';
+  const activeSegIdx = multiSegment && grid ? segmentIndexAtSec(grid, getPlaybackPosition()) : 0;
+  const activeSeg =
+    multiSegment && grid ? (grid.tempoSegments[activeSegIdx] ?? grid.tempoSegments[0]) : undefined;
+  const minSegBpm =
+    multiSegment && grid ? Math.min(...grid.tempoSegments.map((s) => s.bpm)) : (grid?.bpm ?? 0);
+  const maxSegBpm =
+    multiSegment && grid ? Math.max(...grid.tempoSegments.map((s) => s.bpm)) : (grid?.bpm ?? 0);
+  const hasBpmRange = multiSegment && Math.abs(maxSegBpm - minSegBpm) >= 0.05;
   const candidates = (analysis?.bpmCandidates ?? []).filter(
     (c) => !grid || Math.abs(c.bpm - grid.bpm) > 0.5,
   );
@@ -198,10 +185,16 @@ export function GridPopover({ project }: { project: Project }) {
           >
             {grid ? (
               <span>
-                {t('shell.toolbar.grid', {
-                  bpm: formatNumber(grid.bpm, i18n.language),
-                  meter: formatMeter(grid.beatsPerBar, grid.beatUnit),
-                })}
+                {hasBpmRange
+                  ? t('shell.toolbar.gridRange', {
+                      min: formatNumber(minSegBpm, i18n.language),
+                      max: formatNumber(maxSegBpm, i18n.language),
+                      meter: formatMeter(grid.beatsPerBar, grid.beatUnit),
+                    })
+                  : t('shell.toolbar.grid', {
+                      bpm: formatNumber(grid.bpm, i18n.language),
+                      meter: formatMeter(grid.beatsPerBar, grid.beatUnit),
+                    })}
               </span>
             ) : (
               <span>{t('grid.analyze')}</span>
@@ -211,7 +204,16 @@ export function GridPopover({ project }: { project: Project }) {
           </PopoverTrigger>
         </Tooltip>
 
-        <PopoverContent align="center" className="w-80">
+        <PopoverContent
+          align="center"
+          className="w-80"
+          onCloseAutoFocus={(event) => {
+            if (handoffRef.current) {
+              handoffRef.current = false;
+              event.preventDefault();
+            }
+          }}
+        >
           {running ? (
             <div className="flex flex-col gap-2">
               <p className="text-body text-fg-1">{stageLabel}</p>
@@ -239,15 +241,32 @@ export function GridPopover({ project }: { project: Project }) {
             <div className="flex flex-col gap-3">
               <div className="flex items-end gap-2">
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="text-footnote text-fg-2">{t('grid.bpm')}</span>
+                  <span className="text-footnote text-fg-2">
+                    {multiSegment && activeSeg
+                      ? t('grid.segmentBpmLabel', {
+                          index: activeSegIdx + 1,
+                          bar: activeSeg.startBar + 1,
+                        })
+                      : t('grid.bpm')}
+                  </span>
                   <NumberField
-                    value={grid.bpm}
+                    value={activeSeg?.bpm ?? grid.bpm}
                     onChange={(v) => {
-                      liveEdit(withBpm(grid, v), 'bpm');
+                      liveEdit(
+                        multiSegment ? withSegmentBpm(grid, activeSegIdx, v) : withBpm(grid, v),
+                        'bpm',
+                      );
                     }}
-                    label={t('grid.bpm')}
-                    min={30}
-                    max={320}
+                    label={
+                      multiSegment && activeSeg
+                        ? t('grid.segmentBpmLabel', {
+                            index: activeSegIdx + 1,
+                            bar: activeSeg.startBar + 1,
+                          })
+                        : t('grid.bpm')
+                    }
+                    min={MIN_BPM}
+                    max={MAX_BPM}
                     step={0.01}
                     largeStep={1}
                     unit="BPM"
@@ -276,9 +295,9 @@ export function GridPopover({ project }: { project: Project }) {
                 <Button
                   variant="secondary"
                   size="sm"
-                  disabled={locked}
+                  disabled={locked || maxSegBpm * 2 > MAX_BPM}
                   onClick={() => {
-                    discreteEdit(withBpm(grid, grid.bpm * 2), 'tempoFactor');
+                    discreteEdit(scaleGridTempo(grid, 2), 'tempoFactor');
                   }}
                 >
                   {t('grid.double')}
@@ -286,9 +305,9 @@ export function GridPopover({ project }: { project: Project }) {
                 <Button
                   variant="secondary"
                   size="sm"
-                  disabled={locked}
+                  disabled={locked || minSegBpm / 2 < MIN_BPM}
                   onClick={() => {
-                    discreteEdit(withBpm(grid, grid.bpm / 2), 'tempoFactor');
+                    discreteEdit(scaleGridTempo(grid, 0.5), 'tempoFactor');
                   }}
                 >
                   {t('grid.half')}
@@ -400,23 +419,57 @@ export function GridPopover({ project }: { project: Project }) {
                 />
               </div>
 
-              {grid.tempoSegments.length > 1 && (
+              {multiSegment && (
                 <div
-                  className="flex flex-col gap-1 border-t border-line pt-2"
+                  className="flex flex-col gap-1.5 border-t border-line pt-2"
                   data-testid="tempo-segments"
                 >
-                  <p className="text-footnote text-fg-2">{t('grid.tempoSegments')}</p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-footnote text-fg-2">{t('grid.tempoSegments')}</p>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      disabled={locked}
+                      onClick={() => {
+                        discreteEdit(withBpm(grid, activeSeg?.bpm ?? grid.bpm), 'constantTempo');
+                      }}
+                    >
+                      {t('grid.useConstantTempo')}
+                    </Button>
+                  </div>
                   <ul className="flex flex-col gap-0.5">
-                    {grid.tempoSegments.map((seg) => (
-                      <li key={seg.startBar} className="tabular text-footnote text-fg-1">
-                        {t('grid.tempoSegment', {
-                          bar: seg.startBar + 1,
-                          bpm: formatNumber(seg.bpm, i18n.language, 1),
-                        })}
-                      </li>
-                    ))}
+                    {grid.tempoSegments.map((seg, index) => {
+                      const nextSeg = grid.tempoSegments[index + 1];
+                      const label = nextSeg
+                        ? t('grid.tempoSegmentRange', {
+                            from: seg.startBar + 1,
+                            to: nextSeg.startBar,
+                            bpm: formatNumber(seg.bpm, i18n.language, 2),
+                          })
+                        : t('grid.tempoSegment', {
+                            bar: seg.startBar + 1,
+                            bpm: formatNumber(seg.bpm, i18n.language, 2),
+                          });
+                      return (
+                        <li key={seg.startBar}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              handoffRef.current = true;
+                              setOpen(false);
+                              setTimeout(() => {
+                                requestOpenTempoSegment(index);
+                              }, 0);
+                            }}
+                            className="tabular lwh-press w-full rounded-control px-1.5 py-0.5 text-left text-footnote text-fg-1 hover:bg-fill-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
+                          >
+                            {label}
+                          </button>
+                        </li>
+                      );
+                    })}
                   </ul>
-                  <p className="text-footnote text-fg-3">{t('grid.tempoSegmentsHint')}</p>
+                  <p className="text-footnote text-fg-3">{t('grid.tempoSegmentsEditHint')}</p>
                 </div>
               )}
 
@@ -429,7 +482,7 @@ export function GridPopover({ project }: { project: Project }) {
                     {t('grid.stability')}:{' '}
                     {t('units.percent', { value: Math.round(analysis.tempoStability * 100) })}
                   </p>
-                  {candidates.length > 0 && (
+                  {!multiSegment && candidates.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-footnote text-fg-2">{t('grid.candidates')}</span>
                       {candidates.slice(0, 4).map((c) => (

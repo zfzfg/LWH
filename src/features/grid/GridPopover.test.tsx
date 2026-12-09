@@ -90,4 +90,41 @@ describe('GridPopover (S05)', () => {
       expect(Number((all.pop() ?? '').split(':')[1])).toBeCloseTo(3.128, 2);
     });
   });
+
+  it('reflects tempo segments in GridPopover without losing segment edits unintentionally (S08c)', async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend();
+    await bindSettings(backend, await backend.getSettings());
+    await openDemoProject(backend, { tempoMap: true });
+    render(
+      <BackendContext value={backend}>
+        <App />
+      </BackendContext>,
+    );
+
+    const trigger = screen.getByRole('button', { name: /Edit Grid/i });
+    expect(trigger).toHaveTextContent('92–104 BPM · 4/4');
+
+    await user.click(trigger);
+    const overview = await screen.findByTestId('tempo-segments');
+    expect(overview).toHaveTextContent('Bars 1–4: 104 BPM');
+    expect(overview).toHaveTextContent('From bar 5: 92 BPM');
+
+    // ×2 scales every segment rather than destroying the tempo map.
+    await user.click(screen.getByRole('button', { name: '×2' }));
+    expect(useProjectStore.getState().project?.grid?.tempoSegments).toHaveLength(2);
+    expect(useProjectStore.getState().project?.grid?.tempoSegments[0]?.bpm).toBe(208);
+    expect(useProjectStore.getState().project?.grid?.tempoSegments[1]?.bpm).toBe(184);
+
+    // Undo scales both back.
+    await user.keyboard('{Escape}');
+    await user.keyboard('{Control>}z{/Control}');
+    expect(useProjectStore.getState().project?.grid?.tempoSegments[0]?.bpm).toBe(104);
+    expect(useProjectStore.getState().project?.grid?.tempoSegments[1]?.bpm).toBe(92);
+
+    // Clicking a segment in the overview opens that segment's Timeline popover.
+    await user.click(trigger);
+    await user.click(await screen.findByRole('button', { name: 'From bar 5: 92 BPM' }));
+    expect(await screen.findByText('From Bar 5')).toBeInTheDocument();
+  });
 });
