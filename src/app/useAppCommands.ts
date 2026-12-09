@@ -1,7 +1,9 @@
+import { useEffect, useState } from 'react';
 import type { Backend } from '@/lib/backend';
 import { focusedTextEntry, pasteIntoFocused, runEditAction } from '@/lib/edit-commands';
 import { usePlatform } from '@/lib/platform';
 import { useCommand } from '@/lib/shortcuts/command-bus';
+import { topRedoLabelKey, topUndoLabelKey, useHistoryStore } from '@/store/historyStore';
 
 /**
  * Commands that exist independently of an open project: settings, quit, edit
@@ -11,18 +13,48 @@ export function useAppCommands(backend: Backend, openShortcuts: () => void): voi
   const platform = usePlatform();
   const mac = platform === 'macos';
   const windows = platform === 'windows';
+  const canUndo = useHistoryStore((s) => s.undoStack.length > 0);
+  const canRedo = useHistoryStore((s) => s.redoStack.length > 0);
+  const undoLabelKey = useHistoryStore((s) => s.undoStack[s.undoStack.length - 1]?.undoLabelKey);
+  const redoLabelKey = useHistoryStore((s) => s.redoStack[s.redoStack.length - 1]?.redoLabelKey);
+  // Keep Undo/Redo enabled while a text field is focused (native text undo),
+  // even when the global history is empty.
+  const [textFocused, setTextFocused] = useState(() => focusedTextEntry());
+  useEffect(() => {
+    const sync = () => {
+      setTextFocused(focusedTextEntry());
+    };
+    document.addEventListener('focusin', sync);
+    document.addEventListener('focusout', sync);
+    return () => {
+      document.removeEventListener('focusin', sync);
+      document.removeEventListener('focusout', sync);
+    };
+  }, []);
 
   useCommand('app.settings', () => backend.openSettingsWindow());
   useCommand('app.quit', () => backend.quit());
   useCommand('file.closeWindow', () => backend.closeWindow(), { enabled: mac });
 
-  // Undo/redo: text fields first; the global history follows in S05 (D21).
-  useCommand('edit.undo', () => {
-    if (focusedTextEntry()) runEditAction('undo');
-  });
-  useCommand('edit.redo', () => {
-    if (focusedTextEntry()) runEditAction('redo');
-  });
+  // Undo/redo router (D21): focused text entry first (native/editor history),
+  // otherwise the global history. Menu items name the action and are disabled
+  // when their stack is empty (and no text field owns the key).
+  useCommand(
+    'edit.undo',
+    () => {
+      if (focusedTextEntry()) runEditAction('undo');
+      else useHistoryStore.getState().undo();
+    },
+    { enabled: canUndo || textFocused, labelKey: undoLabelKey ?? topUndoLabelKey() },
+  );
+  useCommand(
+    'edit.redo',
+    () => {
+      if (focusedTextEntry()) runEditAction('redo');
+      else useHistoryStore.getState().redo();
+    },
+    { enabled: canRedo || textFocused, labelKey: redoLabelKey ?? topRedoLabelKey() },
+  );
   // Windows only: menu items for the clipboard (macOS/Linux use predefined items).
   useCommand('edit.cut', () => void runEditAction('cut'), { enabled: windows });
   useCommand('edit.copy', () => void runEditAction('copy'), { enabled: windows });

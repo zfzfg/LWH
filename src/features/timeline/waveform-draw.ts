@@ -1,5 +1,40 @@
 import { formatTime } from '@/lib/format/time';
+import { barSeconds, type Grid } from '@/lib/project/types';
 import { computeTimeTicks, timeToX, type TimelineViewport } from './viewport';
+
+/** Beat/bar grid lines for a viewport (plan S05); `null` when no grid exists. */
+export interface GridLines {
+  /** Beat times (grid beats, extended backwards into the pre-roll). */
+  beats: number[];
+  /** Bar start times. */
+  bars: number[];
+}
+
+/** Computes visible beat/bar times for `grid` in `viewport` (capped counts). */
+export function computeGridLines(
+  grid: Grid | null,
+  viewport: TimelineViewport,
+  durationSec: number,
+): GridLines | null {
+  if (!grid || viewport.visibleDurationSec <= 0 || durationSec <= 0) return null;
+  const bar = barSeconds(grid);
+  const unit = bar / grid.beatsPerBar;
+  if (!(bar > 0) || !(unit > 0)) return null;
+  const viewEnd = viewport.viewStartSec + viewport.visibleDurationSec;
+  const bars: number[] = [];
+  const beats: number[] = [];
+  const firstBarIdx = Math.floor((viewport.viewStartSec - grid.firstDownbeatSec) / bar) - 1;
+  const lastBarIdx = Math.ceil((viewEnd - grid.firstDownbeatSec) / bar) + 1;
+  for (let k = firstBarIdx; k <= lastBarIdx && bars.length < 4096; k++) {
+    const t = grid.firstDownbeatSec + k * bar;
+    if (t >= 0 && t <= durationSec) bars.push(t);
+    for (let b = 0; b < grid.beatsPerBar && beats.length < 8192; b++) {
+      const bt = t + b * unit;
+      if (bt >= 0 && bt <= durationSec) beats.push(bt);
+    }
+  }
+  return { beats, bars };
+}
 
 export interface TimelineThemeColors {
   peakUnplayed: string;
@@ -183,6 +218,7 @@ export function drawWaveformLayers(
   heightPx: number,
   dpr: number,
   colors: TimelineThemeColors,
+  gridLines: GridLines | null = null,
 ): void {
   const ctxUnplayed = configureHiDpiCanvas(unplayedCanvas, widthPx, heightPx, dpr);
   const ctxPlayed = configureHiDpiCanvas(playedCanvas, widthPx, heightPx, dpr);
@@ -221,9 +257,46 @@ export function drawWaveformLayers(
   ctxPlayed.fill(paths.peakPath);
   ctxPlayed.fillStyle = colors.rmsPlayed;
   ctxPlayed.fill(paths.rmsPath);
+
+  // Grid overlay on both layers (the played copy is clipped at the playhead):
+  // bar lines stronger, beat lines only when they are at least ~8 px apart.
+  if (gridLines) {
+    const pxPerSec = widthPx / viewport.visibleDurationSec;
+    const drawLines = (
+      ctx: CanvasRenderingContext2D,
+      times: number[],
+      alpha: number,
+      color: string,
+    ) => {
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = 1 / dpr;
+      ctx.beginPath();
+      for (const t of times) {
+        const x = Math.round(timeToX(t, viewport, widthPx) * dpr) / dpr;
+        if (x < 0 || x > widthPx) continue;
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, heightPx);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    };
+    const barSet = new Set(gridLines.bars.map((t) => t.toFixed(4)));
+    const beatTimes = gridLines.beats.filter((t) => !barSet.has(t.toFixed(4)));
+    const beatSpacingPx =
+      beatTimes.length > 1 ? ((beatTimes[1] ?? 0) - (beatTimes[0] ?? 0)) * pxPerSec : 0;
+    for (const ctx of [ctxUnplayed, ctxPlayed]) {
+      if (beatSpacingPx >= 10) drawLines(ctx, beatTimes, 0.18, colors.line);
+      drawLines(ctx, gridLines.bars, 0.45, colors.text2);
+    }
+  }
 }
 
-/** Draws the time ruler onto a HiDPI canvas; skips labels under the trailing zoom buttons. */
+/**
+ * Draws the time ruler onto a HiDPI canvas; skips labels under the trailing zoom buttons.
+ * With a grid, bar starts get stronger ticks with 1-based bar numbers and the
+ * pre-roll (before the first downbeat) is shaded and labelled.
+ */
 export function drawRulerCanvas(
   canvas: HTMLCanvasElement,
   widthPx: number,
@@ -234,6 +307,8 @@ export function drawRulerCanvas(
   locale: string,
   colors: TimelineThemeColors,
   reservedTrailingPx: number,
+  grid: Grid | null = null,
+  preRollLabel = '',
 ): void {
   const ctx = configureHiDpiCanvas(canvas, widthPx, heightPx, dpr);
   if (!ctx) return;
@@ -271,4 +346,47 @@ export function drawRulerCanvas(
     }
   }
   ctx.globalAlpha = 1;
+
+  // Grid: bar ticks with numbers + shaded, labelled pre-roll.
+  if (grid) {
+    const barSec = barSeconds(grid);
+    const viewEnd = viewport.viewStartSec + viewport.visibleDurationSec;
+    const preEndX = timeToX(Math.min(grid.firstDownbeatSec, durationSec), viewport, widthPx);
+    if (preEndX > 0) {
+      ctx.fillStyle = colors.line;
+      ctx.globalAlpha = 0.22;
+      ctx.fillRect(0, 0, Math.min(widthPx, preEndX), heightPx);
+      ctx.globalAlpha = 1;
+      if (preRollLabel && preEndX > 56) {
+        ctx.fillStyle = colors.text2;
+        ctx.fillText(preRollLabel, 4, 5);
+      }
+    }
+    const firstIdx = Math.max(
+      0,
+      Math.floor((viewport.viewStartSec - grid.firstDownbeatSec) / barSec),
+    );
+    const lastIdx = Math.ceil((viewEnd - grid.firstDownbeatSec) / barSec);
+    const pxPerBar = (barSec / viewport.visibleDurationSec) * widthPx;
+    ctx.strokeStyle = colors.text2;
+    ctx.lineWidth = 1 / dpr;
+    for (let k = firstIdx; k <= lastIdx; k++) {
+      const t = grid.firstDownbeatSec + k * barSec;
+      if (t < 0 || t > durationSec) continue;
+      const x = timeToX(t, viewport, widthPx);
+      if (x < -1 || x > widthPx + 1) continue;
+      const px = alignX(x);
+      ctx.globalAlpha = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(px, 0);
+      ctx.lineTo(px, heightPx);
+      ctx.stroke();
+      if (pxPerBar >= 26 && x <= maxLabelX) {
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = colors.text2;
+        ctx.fillText(String(k + 1), x < 4 ? 7 : x + 4, heightPx - 13);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
 }

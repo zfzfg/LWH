@@ -8,9 +8,12 @@ import { AUDIO_PICKER_EXTENSIONS } from '@/lib/audio/formats';
 import { platformFromUserAgent } from '@/lib/platform';
 import type { MenuItemSpec } from '@/lib/shortcuts/menu-model';
 import type { CommandId } from '@/lib/shortcuts/registry';
+import type { Grid } from '@/lib/project/types';
 import {
   commands,
+  type AnalysisProgress,
   type AudioImportResult_Serialize,
+  type GridAnalysis as BindingsGridAnalysis,
   type ImportProgress,
   type PlaybackStatus as BindingsPlaybackStatus,
 } from './bindings';
@@ -23,8 +26,10 @@ import type {
   Backend,
   DeviceChangedPayload,
   FileDropEvent,
+  GridAnalysis,
   LogLevel,
   LoopRange,
+  MetronomeSettings,
   PlaybackStatus,
   PlaybackSubscription,
   Settings,
@@ -60,6 +65,21 @@ function normalizeImportResult(raw: AudioImportResult_Serialize): AudioImportRes
     },
     peaks: raw.peaks,
     longAudioWarning: raw.longAudioWarning,
+  };
+}
+
+function normalizeGridAnalysis(raw: BindingsGridAnalysis): GridAnalysis {
+  return {
+    bpm: raw.bpm ?? 0,
+    beatsPerBar: raw.beatsPerBar,
+    beatUnit: raw.beatUnit,
+    firstDownbeatSec: raw.firstDownbeatSec ?? 0,
+    confidence: raw.confidence ?? 0,
+    bpmCandidates: raw.bpmCandidates.map((c) => ({
+      bpm: c.bpm ?? 0,
+      score: c.score ?? 0,
+    })),
+    tempoStability: raw.tempoStability ?? 0,
   };
 }
 
@@ -200,6 +220,26 @@ export class TauriBackend implements Backend {
         channel.onmessage = () => undefined;
       },
     };
+  }
+
+  async analyzeGrid(onProgress?: (progress: AnalysisProgress) => void): Promise<GridAnalysis> {
+    const channel = new Channel<AnalysisProgress>();
+    if (onProgress) {
+      channel.onmessage = onProgress;
+    }
+    return normalizeGridAnalysis(await commands.analysisGrid(channel));
+  }
+
+  cancelAnalysis(): Promise<void> {
+    return commands.analysisCancel();
+  }
+
+  async engineSetGrid(grid: Grid | null): Promise<void> {
+    await commands.engineSetGrid(grid);
+  }
+
+  async engineSetMetronome(settings: MetronomeSettings): Promise<void> {
+    await commands.engineSetMetronome({ enabled: settings.enabled, volume: settings.volume });
   }
 
   onFileDrop(listener: (event: FileDropEvent) => void): Promise<Unlisten> {

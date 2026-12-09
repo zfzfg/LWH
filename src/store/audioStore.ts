@@ -5,7 +5,9 @@ import { AudioClock, type FrameAnimator, type PositionListener } from '@/lib/aud
 import { fileNameFromPath } from '@/lib/audio/formats';
 import {
   MockBackend,
+  type AnalysisProgress,
   type Backend,
+  type GridAnalysis,
   type ImportProgress,
   type LoopRange,
   type PeakPyramidInfo,
@@ -15,9 +17,15 @@ import {
 import { createDemoProject } from '@/lib/demo/demo-project';
 import { describeError, errorForLog, isCommandError } from '@/lib/errors';
 import { createProjectFromAudioImport, type SongLanguage } from '@/lib/project/types';
+import { applyGrid, gridFromAnalysis, syncGridToEngine } from './grid-actions';
 import { useProjectStore } from './projectStore';
 
 export type ImportPhase = 'idle' | 'loading' | 'error';
+
+export type AnalysisPhase = 'idle' | 'running' | 'error';
+
+/** Outcome of {@link analyzeBeat}. */
+export type AnalyzeOutcome = 'done' | 'cancelled' | 'needsConfirmation' | 'error' | 'busy';
 
 export interface ImportErrorInfo {
   code: string;
@@ -42,6 +50,12 @@ interface AudioState {
   followPlayhead: boolean;
   followPausedByScroll: boolean;
 
+  analysisStatus: AnalysisPhase;
+  analysisProgress: AnalysisProgress | null;
+  analysis: GridAnalysis | null;
+  metronomeEnabled: boolean;
+  metronomeVolume: number;
+
   applyPlaybackStatus: (status: PlaybackStatus) => void;
   setDraggingFiles: (dragging: boolean) => void;
   clearImportError: () => void;
@@ -56,6 +70,7 @@ const DEFAULT_LOOP: LoopRange = { startSec: 0, endSec: 0, enabled: false };
 export const audioClock = new AudioClock();
 
 let activeImportId = 0;
+let activeAnalysisId = 0;
 let peakCacheEpoch = 0;
 const peakLevelCache = new Map<number, Int16Array>();
 const peakLevelPending = new Map<number, Promise<Int16Array | null>>();
@@ -160,6 +175,12 @@ export const useAudioStore = create<AudioState>((set, get) => ({
   loop: DEFAULT_LOOP,
   followPlayhead: true,
   followPausedByScroll: false,
+
+  analysisStatus: 'idle',
+  analysisProgress: null,
+  analysis: null,
+  metronomeEnabled: false,
+  metronomeVolume: 0.7,
 
   applyPlaybackStatus: (status) => {
     audioClock.applyStatus(status);
@@ -273,6 +294,95 @@ export async function jumpToStart(backend: Backend): Promise<void> {
   await seekAudio(backend, target);
 }
 
+/**
+ * Runs grid analysis for the imported audio and applies the result as an
+ * undoable edit. When the current grid was edited manually, the caller must
+ * confirm first (data-loss risk, plan §3.2) — returns `needsConfirmation`
+ * unless `options.force` is set.
+ */
+export async function analyzeBeat(
+  backend: Backend,
+  options: { force?: boolean } = {},
+): Promise<AnalyzeOutcome> {
+  const state = useAudioStore.getState();
+  if (state.analysisStatus === 'running') return 'busy';
+  const project = useProjectStore.getState().project;
+  if (!project) return 'error';
+  if ((project.grid?.source === 'manual' || project.grid?.locked) && !options.force) {
+    return 'needsConfirmation';
+  }
+
+  const analysisId = ++activeAnalysisId;
+  useAudioStore.setState({
+    analysisStatus: 'running',
+    analysisProgress: { stage: 'computingFeatures', percent: 0 },
+    liveAnnouncement: translate('grid.analyzingLive'),
+  });
+
+  try {
+    const result = await backend.analyzeGrid((progress) => {
+      if (analysisId === activeAnalysisId) {
+        useAudioStore.setState({ analysisProgress: progress });
+      }
+    });
+    if (analysisId !== activeAnalysisId) return 'cancelled';
+
+    useAudioStore.setState({ analysisStatus: 'idle', analysisProgress: null, analysis: result });
+    const applied = applyGrid(backend, gridFromAnalysis(result), 'analysis', {
+      force: options.force ?? false,
+    });
+    if (applied) {
+      useAudioStore.setState({
+        liveAnnouncement: translate('grid.analysisDoneLive', {
+          bpm: result.bpm,
+          meter: `${String(result.beatsPerBar)}/${String(result.beatUnit)}`,
+        }),
+      });
+    }
+    return applied ? 'done' : 'cancelled';
+  } catch (error) {
+    if (analysisId !== activeAnalysisId) return 'cancelled';
+    useAudioStore.setState({ analysisStatus: 'idle', analysisProgress: null });
+    if (isCommandError(error) && error.code === 'cancelled') {
+      useAudioStore.setState({ liveAnnouncement: translate('grid.analysisCancelledLive') });
+      return 'cancelled';
+    }
+    backend.log('error', `grid analysis failed: ${errorForLog(error)}`);
+    useAudioStore.setState({ analysisStatus: 'error' });
+    toast.error(describeError(error));
+    return 'error';
+  }
+}
+
+/** Cancels the running grid analysis, if any. */
+export function cancelBeatAnalysis(backend: Backend): void {
+  activeAnalysisId++;
+  useAudioStore.setState({
+    analysisStatus: 'idle',
+    analysisProgress: null,
+    liveAnnouncement: translate('grid.analysisCancelledLive'),
+  });
+  void backend.cancelAnalysis().catch((error: unknown) => {
+    backend.log('warn', `cancel analysis ignored error: ${errorForLog(error)}`);
+  });
+}
+
+/** Sets metronome on/off and volume (`0..=1`) in store and engine. */
+export function setMetronome(backend: Backend, enabled: boolean, volume: number): void {
+  const clamped = Math.min(1, Math.max(0, Number.isFinite(volume) ? volume : 0.7));
+  useAudioStore.setState({ metronomeEnabled: enabled, metronomeVolume: clamped });
+  void backend.engineSetMetronome({ enabled, volume: clamped }).catch((error: unknown) => {
+    backend.log('error', `set metronome failed: ${errorForLog(error)}`);
+    toast.error(describeError(error));
+  });
+}
+
+/** Toggles the metronome (Transport `K` key / button). */
+export function toggleMetronome(backend: Backend): void {
+  const s = useAudioStore.getState();
+  setMetronome(backend, !s.metronomeEnabled, s.metronomeVolume);
+}
+
 /** Imports an audio beat from `path`, updates peak pyramid metadata, and opens the new project. */
 export async function importBeatFromPath(backend: Backend, path: string): Promise<boolean> {
   const importId = ++activeImportId;
@@ -328,9 +438,16 @@ export async function importBeatFromPath(backend: Backend, path: string): Promis
       durationSec: result.audio.durationSec,
       loop: initialLoop,
       followPausedByScroll: false,
+      analysisStatus: 'idle',
+      analysisProgress: null,
+      analysis: null,
     });
 
     useProjectStore.getState().open(project);
+    // No grid for the new file yet: clear any previous project's engine grid,
+    // then detect tempo/meter in the background (progress in the toolbar).
+    syncGridToEngine(backend, null);
+    void analyzeBeat(backend);
 
     if (result.longAudioWarning) {
       toast.warning(translate('import.longAudioWarning'));
@@ -438,11 +555,18 @@ export async function openDemoProject(backend: Backend): Promise<void> {
     audioClock.reset();
   }
   useProjectStore.getState().open(demo);
+  useAudioStore.setState({
+    analysisStatus: 'idle',
+    analysisProgress: null,
+    analysis: null,
+  });
+  syncGridToEngine(backend, demo.grid);
 }
 
 /** Resets audio state (used when closing a project or between tests). */
 export function resetAudioState(): void {
   activeImportId++;
+  activeAnalysisId++;
   clearPeakCache();
   audioClock.reset();
   useAudioStore.setState({
@@ -459,5 +583,10 @@ export function resetAudioState(): void {
     loop: DEFAULT_LOOP,
     followPlayhead: true,
     followPausedByScroll: false,
+    analysisStatus: 'idle',
+    analysisProgress: null,
+    analysis: null,
+    metronomeEnabled: false,
+    metronomeVolume: 0.7,
   });
 }

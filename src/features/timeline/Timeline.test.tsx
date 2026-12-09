@@ -6,6 +6,7 @@ import { App } from '@/app/App';
 import { BackendContext, MockBackend } from '@/lib/backend';
 import { usePlatformStore } from '@/lib/platform';
 import { resetCommandHistory } from '@/lib/shortcuts/command-bus';
+import { snapToBeat } from '@/lib/grid/grid-math';
 import { openDemoProject, resetAudioState, useAudioStore } from '@/store/audioStore';
 import { useProjectStore } from '@/store/projectStore';
 import { bindSettings } from '@/store/settingsStore';
@@ -72,7 +73,18 @@ describe('Timeline & Transport interactions', () => {
     });
     const lastSeek = backend.calls.filter((c) => c.startsWith('playbackSeek:')).pop() ?? '';
     const seekedSec = Number(lastSeek.split(':')[1]);
-    expect(seekedSec).toBeCloseTo(duration * 0.25, 1);
+    // With a grid, waveform clicks snap to the nearest beat (S05)…
+    const grid = useProjectStore.getState().project?.grid;
+    expect(grid).not.toBeNull();
+    if (grid) expect(seekedSec).toBeCloseTo(snapToBeat(grid, duration * 0.25), 3);
+
+    // …while Alt+click seeks freely.
+    fireEvent.pointerDown(slider, { button: 0, clientX: 300, pointerId: 2, altKey: true });
+    fireEvent.pointerUp(slider, { button: 0, clientX: 300, pointerId: 2, altKey: true });
+    await waitFor(() => {
+      const seeks = backend.calls.filter((c) => c.startsWith('playbackSeek:'));
+      expect(Number((seeks.pop() ?? '').split(':')[1])).toBeCloseTo(duration * 0.3, 1);
+    });
 
     // Space still toggles play/pause while Timeline slider holds focus.
     expect(slider).toHaveFocus();
@@ -192,6 +204,33 @@ describe('Timeline & Transport interactions', () => {
     await user.click(unmuteBtn);
     expect((await backend.getSettings()).audioVolume).toBe(100);
     expect(backend.getMockVolume()).toBe(1);
+  });
+
+  it('alt-dragging the ruler shifts the grid as one undoable edit (S05)', async () => {
+    await renderDemoApp();
+    const slider = screen.getByRole('slider', { name: 'Timeline' });
+    mockTrackBox(slider, 1000);
+    fireEvent(window, new Event('resize'));
+
+    const duration = useAudioStore.getState().durationSec;
+    const timelineSection = screen.getByLabelText('Timeline', { selector: 'section' });
+    const ruler = timelineSection.firstElementChild as HTMLElement;
+    mockTrackBox(ruler, 1000, 28);
+
+    const origin = useProjectStore.getState().project?.grid?.firstDownbeatSec ?? 0;
+    fireEvent.pointerDown(ruler, { button: 0, clientX: 200, pointerId: 1, altKey: true });
+    fireEvent.pointerMove(ruler, { clientX: 210, pointerId: 1, altKey: true });
+    fireEvent.pointerUp(ruler, { clientX: 210, pointerId: 1, altKey: true });
+
+    const shifted = useProjectStore.getState().project?.grid?.firstDownbeatSec ?? 0;
+    expect(shifted).toBeCloseTo(origin + duration * 0.01, 1);
+    const { useHistoryStore } = await import('@/store/historyStore');
+    expect(useHistoryStore.getState().undoStack).toHaveLength(1);
+    expect(useHistoryStore.getState().undoStack[0]?.undoLabelKey).toBe('history.undoShift');
+
+    const user = userEvent.setup();
+    await user.keyboard('{Control>}z{/Control}');
+    expect(useProjectStore.getState().project?.grid?.firstDownbeatSec).toBeCloseTo(origin, 3);
   });
 
   it('updates playhead transform and played clip without React re-renders during playback', async () => {

@@ -3,6 +3,8 @@ export { DEFAULT_SETTINGS, SETTINGS_LIMITS } from './defaults';
 export { MockBackend, applySettingsPatch, type MockBackendOptions } from './mock-backend';
 export { createBackend } from './select';
 export type {
+  AnalysisProgress,
+  AnalysisStage,
   AppFolder,
   AppInfo,
   AppPathsInfo,
@@ -10,14 +12,17 @@ export type {
   AudioImportResult,
   Backend,
   BackendKind,
+  BpmCandidate,
   CommandError,
   DeviceChangedPayload,
   FileDropEvent,
+  GridAnalysis,
   ImportProgress,
   ImportStage,
   InspectorTab,
   LogLevel,
   LoopRange,
+  MetronomeSettings,
   PanelLayout,
   PeakLevelInfo,
   PeakPyramidInfo,

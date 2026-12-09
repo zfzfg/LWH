@@ -1,10 +1,11 @@
 import {
+  ChevronLeft,
+  ChevronRight,
   Metronome,
   Pause,
   Play,
   Repeat,
   SkipBack,
-  SkipForward,
   Volume1,
   Volume2,
   VolumeX,
@@ -15,6 +16,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { Slider } from '@/components/ui/Slider';
 import { useOptionalBackend } from '@/lib/backend';
 import { formatTime } from '@/lib/format/time';
+import { positionAt } from '@/lib/grid/grid-math';
 import type { Project } from '@/lib/project/types';
 import { executeCommand, isCommandAvailable, useCommandBus } from '@/lib/shortcuts/command-bus';
 import { useShortcutText } from '@/lib/shortcuts/format';
@@ -45,15 +47,52 @@ export function TransportBar({ project }: { project: Project }) {
   }, [liveVolume]);
 
   const isPlaying = playbackState === 'playing';
+  const metronomeEnabled = useAudioStore((s) => s.metronomeEnabled);
   const playShortcut = useShortcutText('playback.playPause');
   const loopShortcut = useShortcutText('playback.toggleLoop');
+  const metronomeShortcut = useShortcutText('playback.metronome');
   const beatsPerBar = project.grid?.beatsPerBar ?? 4;
   const elapsedRef = useRef<HTMLSpanElement>(null);
+  const positionRef = useRef<HTMLSpanElement>(null);
+  const beatDotsRef = useRef<(HTMLSpanElement | null)[]>([]);
+  // Keep grid/translate in refs so the rAF sync below never re-subscribes.
+  const gridRef = useRef(project.grid);
+  const translateRef = useRef(t);
+  useEffect(() => {
+    gridRef.current = project.grid;
+    translateRef.current = t;
+  });
 
   useEffect(() => {
     const sync = (positionSec: number) => {
       if (elapsedRef.current) {
         elapsedRef.current.textContent = formatTime(positionSec, i18n.language, { fraction: true });
+      }
+      // Musical position + visual metronome dots, straight on the DOM (§3.7.11).
+      const grid = gridRef.current;
+      if (positionRef.current) {
+        positionRef.current.textContent = !grid
+          ? translateRef.current('shell.transport.position', { bar: 1, beat: 1 })
+          : (() => {
+              const p = positionAt(grid, positionSec);
+              return p.preRoll
+                ? translateRef.current('grid.preRollPosition')
+                : translateRef.current('shell.transport.position', { bar: p.bar, beat: p.beat });
+            })();
+      }
+      if (grid) {
+        const p = positionAt(grid, positionSec);
+        const activeBeat = p.preRoll ? -1 : p.beat - 1;
+        beatDotsRef.current.forEach((dot, i) => {
+          if (!dot) return;
+          const isDownbeat = i === 0;
+          const isActive = i === activeBeat;
+          dot.className = isActive
+            ? 'size-2 rounded-full bg-ink'
+            : isDownbeat
+              ? 'size-2 rounded-full border border-fg-3'
+              : 'size-2 rounded-full border border-line-strong';
+        });
       }
     };
     sync(getPlaybackPosition());
@@ -95,13 +134,14 @@ export function TransportBar({ project }: { project: Project }) {
     >
       <div className="flex items-center gap-1">
         {button('playback.toStart', t('shell.transport.toStart'), <SkipBack />)}
+        {button('playback.previousBar', t('shell.transport.previousBar'), <ChevronLeft />)}
         {button(
           'playback.playPause',
           isPlaying ? t('shell.transport.pause') : t('shell.transport.play'),
           isPlaying ? <Pause /> : <Play />,
           playShortcut,
         )}
-        {button('playback.nextBar', t('shell.transport.nextBar'), <SkipForward />)}
+        {button('playback.nextBar', t('shell.transport.nextBar'), <ChevronRight />)}
       </div>
 
       <div className="tabular flex min-w-0 items-center gap-4 font-mono text-body whitespace-nowrap">
@@ -114,16 +154,23 @@ export function TransportBar({ project }: { project: Project }) {
             / {formatTime(project.audio.durationSec, i18n.language)}
           </span>
         </span>
-        <span className="text-fg-2 max-[640px]:hidden">
+        <span ref={positionRef} className="text-fg-2 max-[640px]:hidden">
           {t('shell.transport.position', { bar: 1, beat: 1 })}
         </span>
-        <span aria-hidden className="flex items-center gap-1.5 max-[640px]:hidden">
+        <span
+          aria-hidden
+          className="flex items-center gap-1.5 max-[640px]:hidden"
+          title={metronomeEnabled ? t('grid.metronome') : undefined}
+        >
           {Array.from({ length: beatsPerBar }, (_, beat) => (
             <span
               key={beat}
+              ref={(el) => {
+                beatDotsRef.current[beat] = el;
+              }}
               className={
                 beat === 0
-                  ? 'size-2 rounded-full bg-ink'
+                  ? 'size-2 rounded-full border border-fg-3'
                   : 'size-2 rounded-full border border-line-strong'
               }
             />
@@ -139,7 +186,13 @@ export function TransportBar({ project }: { project: Project }) {
           loopShortcut,
           loopEnabled,
         )}
-        {button('playback.metronome', t('shell.transport.metronome'), <Metronome />)}
+        {button(
+          'playback.metronome',
+          t('shell.transport.metronome'),
+          <Metronome />,
+          metronomeShortcut,
+          metronomeEnabled,
+        )}
         <div className="flex items-center gap-1.5 pl-1">
           <IconButton
             label={liveVolume === 0 ? t('shell.transport.unmute') : t('shell.transport.mute')}

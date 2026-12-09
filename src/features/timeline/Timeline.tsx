@@ -54,7 +54,14 @@ import {
   zoomViewportAt,
   type TimelineViewport,
 } from './viewport';
-import { drawRulerCanvas, drawWaveformLayers, readTimelineColors } from './waveform-draw';
+import {
+  computeGridLines,
+  drawRulerCanvas,
+  drawWaveformLayers,
+  readTimelineColors,
+} from './waveform-draw';
+import { positionAt, snapToBeat } from '@/lib/grid/grid-math';
+import { applyGrid, applyGridLive, commitLiveGridEdit } from '@/store/grid-actions';
 
 interface TimelineProps {
   project: Project;
@@ -171,12 +178,14 @@ export function Timeline({ project, height }: TimelineProps) {
   const sizeRef = useRef(size);
   const durationRef = useRef(durationSec);
   const followRef = useRef({ enabled: followEnabled, paused: followPaused });
+  const gridRef = useRef(grid);
 
   useLayoutEffect(() => {
     viewportRef.current = viewport;
     sizeRef.current = size;
     durationRef.current = durationSec;
     followRef.current = { enabled: followEnabled, paused: followPaused };
+    gridRef.current = grid;
   });
 
   // Track container CSS width and DPR via ResizeObserver.
@@ -363,6 +372,8 @@ export function Timeline({ project, height }: TimelineProps) {
         i18n.language,
         colors,
         RESERVED_CONTROLS_PX,
+        grid,
+        t('shell.timeline.preRoll'),
       );
     }
 
@@ -411,17 +422,20 @@ export function Timeline({ project, height }: TimelineProps) {
       waveHeight,
       dpr,
       colors,
+      computeGridLines(grid, viewport, durationSec),
     );
   }, [
     activePeaksInfo,
     backend,
     durationSec,
     fallback,
+    grid,
     i18n.language,
     overviewPeaks,
     peakEpoch,
     peaksInfo,
     size,
+    t,
     themeEpoch,
     viewport,
     waveHeight,
@@ -461,12 +475,20 @@ export function Timeline({ project, height }: TimelineProps) {
       if (trackRef.current && (forceAria || now - lastAriaSyncRef.current >= 500)) {
         lastAriaSyncRef.current = now;
         trackRef.current.setAttribute('aria-valuenow', pos.toFixed(2));
+        const liveGrid = gridRef.current;
         trackRef.current.setAttribute(
           'aria-valuetext',
-          t('shell.timeline.valueText', {
-            current: formatTime(pos, i18n.language),
-            total: formatTime(dur, i18n.language),
-          }),
+          liveGrid
+            ? t('shell.timeline.valueTextGrid', {
+                current: formatTime(pos, i18n.language),
+                total: formatTime(dur, i18n.language),
+                bar: positionAt(liveGrid, pos).bar,
+                beat: positionAt(liveGrid, pos).beat,
+              })
+            : t('shell.timeline.valueText', {
+                current: formatTime(pos, i18n.language),
+                total: formatTime(dur, i18n.language),
+              }),
         );
       }
     },
@@ -491,11 +513,18 @@ export function Timeline({ project, height }: TimelineProps) {
     return xToTime(clientX - rect.left, viewportRef.current, width, durationRef.current);
   };
 
+  // Seek targets snap to beats while a grid exists; Alt seeks freely (S05).
+  const snapSeek = (sec: number, free: boolean): number => {
+    const g = gridRef.current;
+    if (!g || free) return sec;
+    return Math.max(0, Math.min(durationRef.current, snapToBeat(g, sec)));
+  };
+
   const onWaveformPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || durationRef.current <= 0) return;
     event.currentTarget.focus();
     event.currentTarget.setPointerCapture(event.pointerId);
-    const targetSec = clientXToTime(event.clientX);
+    const targetSec = snapSeek(clientXToTime(event.clientX), event.altKey);
     seekAudioPreview(targetSec);
     waveDragRef.current = { active: true, lastIpcMs: event.timeStamp };
     void backend.playbackSeek(targetSec);
@@ -504,7 +533,7 @@ export function Timeline({ project, height }: TimelineProps) {
   const onWaveformPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const drag = waveDragRef.current;
     if (!drag?.active) return;
-    const targetSec = clientXToTime(event.clientX);
+    const targetSec = snapSeek(clientXToTime(event.clientX), event.altKey);
     seekAudioPreview(targetSec);
     if (event.timeStamp - drag.lastIpcMs >= SEEK_IPC_THROTTLE_MS) {
       drag.lastIpcMs = event.timeStamp;
@@ -519,32 +548,47 @@ export function Timeline({ project, height }: TimelineProps) {
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
-    const targetSec = clientXToTime(event.clientX);
+    const targetSec = snapSeek(clientXToTime(event.clientX), event.altKey);
     void seekAudio(backend, targetSec);
   };
 
-  // Ruler pointer interaction: click = seek, drag >= 4 px = define loop region.
+  // Ruler pointer interaction: click = seek, drag >= 4 px = define loop region,
+  // Alt+drag = shift the whole grid (one history entry on release, S05).
   const rulerDragRef = useRef<{
     startClientX: number;
     startSec: number;
     draggingLoop: boolean;
     lastIpcMs: number;
+    shifting: boolean;
+    originGrid: typeof grid;
   } | null>(null);
 
   const onRulerPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || durationRef.current <= 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
+    const shifting = event.altKey && Boolean(grid) && !grid?.locked;
     rulerDragRef.current = {
       startClientX: event.clientX,
       startSec: clientXToTime(event.clientX),
       draggingLoop: false,
       lastIpcMs: 0,
+      shifting,
+      originGrid: shifting ? grid : null,
     };
   };
 
   const onRulerPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const drag = rulerDragRef.current;
     if (!drag) return;
+    if (drag.shifting && drag.originGrid) {
+      const deltaSec = clientXToTime(event.clientX) - drag.startSec;
+      const first = Math.max(
+        0,
+        Math.min(durationRef.current, drag.originGrid.firstDownbeatSec + deltaSec),
+      );
+      applyGridLive(backend, { ...drag.originGrid, firstDownbeatSec: first, source: 'manual' });
+      return;
+    }
     const dist = Math.abs(event.clientX - drag.startClientX);
     if (!drag.draggingLoop && dist < MIN_LOOP_DRAG_PX) return;
     drag.draggingLoop = true;
@@ -572,8 +616,15 @@ export function Timeline({ project, height }: TimelineProps) {
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
+    if (drag.shifting && drag.originGrid) {
+      const current = gridRef.current;
+      if (current && current.firstDownbeatSec !== drag.originGrid.firstDownbeatSec) {
+        commitLiveGridEdit(backend, drag.originGrid, 'shift', current);
+      }
+      return;
+    }
     if (!drag.draggingLoop) {
-      void seekAudio(backend, drag.startSec);
+      void seekAudio(backend, snapSeek(drag.startSec, event.altKey));
       trackRef.current?.focus();
       return;
     }
@@ -988,6 +1039,38 @@ export function Timeline({ project, height }: TimelineProps) {
         >
           {t('shell.timeline.context.clearLoop')}
         </ContextMenuItem>
+        {grid && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem
+              disabled={grid.locked || durationSec <= 0}
+              onSelect={() => {
+                const sec = Math.max(
+                  0,
+                  Math.min(durationSec, contextPointSec ?? getPlaybackPosition()),
+                );
+                applyGrid(
+                  backend,
+                  { ...grid, firstDownbeatSec: sec, source: 'manual' },
+                  'downbeat',
+                );
+              }}
+            >
+              {t('shell.timeline.context.setDownbeatHere')}
+            </ContextMenuItem>
+            <ContextMenuItem
+              onSelect={() => {
+                applyGrid(backend, { ...grid, locked: !grid.locked, source: 'manual' }, 'lock', {
+                  force: true,
+                });
+              }}
+            >
+              {grid.locked
+                ? t('shell.timeline.context.unlockGrid')
+                : t('shell.timeline.context.lockGrid')}
+            </ContextMenuItem>
+          </>
+        )}
         <ContextMenuSeparator />
         <ContextMenuItem
           disabled={!canZoomOut}

@@ -112,10 +112,15 @@ export function createProjectFromAudioImport(
   };
 }
 
-/** Length of one bar in seconds for a grid. */
+/**
+ * Length of one bar in seconds for a grid.
+ * `bpm` counts beat units (the meter's denominator beat, plan §2.3/D09):
+ * `beatSec = 60 / bpm`, `barSec = beatsPerBar × beatSec`. (Corrected in S05:
+ * the earlier formula treated `bpm` as quarter-notes per minute, which made
+ * non-quarter meters like 6/8 halve/double incorrectly.)
+ */
 export function barSeconds(grid: Pick<Grid, 'bpm' | 'beatsPerBar' | 'beatUnit'>): number {
-  const quarter = 60 / grid.bpm;
-  return grid.beatsPerBar * quarter * (4 / grid.beatUnit);
+  return grid.beatsPerBar * (60 / grid.bpm);
 }
 
 /** Start time of bar `barIndex` (0-based) in seconds. */

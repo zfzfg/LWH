@@ -100,6 +100,32 @@ test('timeline zoom, seek, loop, and volume controls', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('grid popover and metronome toggle', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('/?demo=1&platform=windows');
+  await expect(page.getByRole('heading', { name: 'Nachtlicht', level: 1 })).toBeVisible();
+
+  // Grid chip opens the popover with the demo grid (92 BPM · 4/4).
+  await page.getByRole('button', { name: /Edit Grid|Raster bearbeiten/ }).click();
+  await expect(page.getByRole('spinbutton', { name: /Tempo/ })).toBeVisible();
+  await page.screenshot(shot('grid-popover'));
+  await page.keyboard.press('Escape');
+
+  // K toggles the metronome (focus outside text fields/controls first).
+  await page.getByRole('heading', { name: 'Nachtlicht', level: 1 }).click();
+  await page.keyboard.press('k');
+  await expect(page.getByRole('button', { name: /Metronome|Metronom/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.keyboard.press('k');
+  await expect(page.getByRole('button', { name: /Metronome|Metronom/ })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  expect(errors).toEqual([]);
+});
+
 test('settings window', async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto('/?platform=windows#/settings');

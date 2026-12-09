@@ -1,7 +1,8 @@
-import type { NormalizedAudioImport, ProjectAudio } from '@/lib/project/types';
+import type { Grid, NormalizedAudioImport, ProjectAudio } from '@/lib/project/types';
 import type { MenuItemSpec } from '@/lib/shortcuts/menu-model';
 import type { CommandId } from '@/lib/shortcuts/registry';
 import type {
+  AnalysisProgress,
   AppFolder,
   AppInfo,
   AudioDeviceInfo,
@@ -14,10 +15,13 @@ import type {
 } from './bindings';
 
 export type {
+  AnalysisProgress,
+  AnalysisStage,
   AppFolder,
   AppInfo,
   AppPathsInfo,
   AudioDeviceInfo,
+  BpmCandidate,
   CommandError,
   ImportProgress,
   ImportStage,
@@ -29,6 +33,23 @@ export type {
   SettingsPane,
   UiLanguageSetting,
 } from './bindings';
+
+/** Grid-analysis result with non-null floats after boundary normalization (S05). */
+export interface GridAnalysis {
+  bpm: number;
+  beatsPerBar: number;
+  beatUnit: number;
+  firstDownbeatSec: number;
+  confidence: number;
+  bpmCandidates: { bpm: number; score: number }[];
+  tempoStability: number;
+}
+
+/** Metronome on/off and volume (`0..=1`) as the engine expects it. */
+export interface MetronomeSettings {
+  enabled: boolean;
+  volume: number;
+}
 
 /** Settings as the backend delivers them. */
 export type Settings = Settings_Serialize;
@@ -144,6 +165,15 @@ export interface Backend {
   playbackSetVolume(volume: number): Promise<void>;
   /** Subscribes to live playback status snapshots (~30 Hz while playing). */
   subscribePlayback(listener: (status: PlaybackStatus) => void): Promise<PlaybackSubscription>;
+
+  /** Analyses tempo/beat/meter of the imported audio, streaming stage progress. */
+  analyzeGrid(onProgress?: (progress: AnalysisProgress) => void): Promise<GridAnalysis>;
+  /** Cancels any currently running grid analysis. */
+  cancelAnalysis(): Promise<void>;
+  /** Sets (or clears) the musical grid the engine metronome follows. */
+  engineSetGrid(grid: Grid | null): Promise<void>;
+  /** Enables/disables the metronome and sets its volume (`0..=1`). */
+  engineSetMetronome(settings: MetronomeSettings): Promise<void>;
 
   /** Subscribes to file drag-and-drop lifecycle events over the window. */
   onFileDrop(listener: (event: FileDropEvent) => void): Promise<Unlisten>;

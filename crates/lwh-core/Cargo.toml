@@ -15,7 +15,10 @@ audioadapter = { workspace = true }
 audioadapter-buffers = { workspace = true }
 blake3 = { workspace = true }
 log = { workspace = true }
+num-complex = { workspace = true }
+realfft = { workspace = true }
 rubato = { workspace = true }
+rustfft = { workspace = true }
 serde = { workspace = true }
 specta = { workspace = true, optional = true }
 symphonia = { workspace = true }

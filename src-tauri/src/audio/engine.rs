@@ -18,7 +18,8 @@ use tauri::ipc::Channel;
 use tauri::{AppHandle, Emitter, Runtime};
 
 use super::render::{
-    AudioRenderer, LoopRange, PlaybackBuffer, PlaybackState, PlaybackStatus, RenderCommand,
+    AudioRenderer, EngineGrid, LoopRange, MetronomeSettings, PlaybackBuffer, PlaybackState,
+    PlaybackStatus, RenderCommand,
 };
 
 /// Tauri event emitted when the active output device changes or fails.
@@ -387,6 +388,35 @@ impl AudioEngine {
         self.push_render_cmd(RenderCommand::SetLoop(range))?;
         let _ = self.control_tx.send(ControlMsg::ApplyPendingIfNoStream);
         let _ = self.control_tx.send(ControlMsg::NotifyStatus);
+        Ok(())
+    }
+
+    /// Sets (or clears) the musical grid the metronome clicks follow.
+    pub fn set_grid(&self, grid: Option<EngineGrid>) -> Result<()> {
+        if let Some(g) = &grid
+            && (!g.bpm.is_finite()
+                || g.bpm <= 0.0
+                || g.beats_per_bar == 0
+                || g.beat_unit == 0
+                || !g.first_downbeat_sec.is_finite()
+                || g.first_downbeat_sec < 0.0)
+        {
+            return Err(Error::InvalidArgument("invalid grid parameters".into()));
+        }
+        self.push_render_cmd(RenderCommand::SetGrid(grid))?;
+        let _ = self.control_tx.send(ControlMsg::ApplyPendingIfNoStream);
+        Ok(())
+    }
+
+    /// Enables/disables the metronome and sets its own volume (`0.0..=1.0`).
+    pub fn set_metronome(&self, settings: MetronomeSettings) -> Result<()> {
+        if !settings.volume.is_finite() {
+            return Err(Error::InvalidArgument(
+                "metronome volume must be finite".into(),
+            ));
+        }
+        self.push_render_cmd(RenderCommand::SetMetronome(settings))?;
+        let _ = self.control_tx.send(ControlMsg::ApplyPendingIfNoStream);
         Ok(())
     }
 

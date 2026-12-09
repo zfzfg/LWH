@@ -15,7 +15,7 @@ pub mod windows;
 use tauri::{AppHandle, Manager, Runtime};
 
 use crate::audio::AudioEngine;
-use crate::state::{AppState, AudioStore};
+use crate::state::{AnalysisStore, AppState, AudioStore};
 use crate::storage::paths::{AppPaths, OsDirs};
 use crate::storage::settings::{self, LoadOutcome, SettingsStore};
 
@@ -79,6 +79,7 @@ fn setup<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error
         paths,
         settings: SettingsStore::new(settings_path, settings),
         audio: AudioStore::default(),
+        analysis: AnalysisStore::default(),
         engine,
     });
     app.manage(windows::MainWindowBounds::default());

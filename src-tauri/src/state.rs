@@ -85,6 +85,64 @@ impl AudioStore {
     }
 }
 
+/// Cancellation state for the active grid analysis (plan S05).
+#[derive(Debug, Default)]
+pub struct AnalysisStore {
+    active_cancel: Mutex<Option<Arc<AtomicBool>>>,
+}
+
+impl AnalysisStore {
+    /// Cancels any previous in-flight analysis and issues a fresh token.
+    pub fn begin(&self) -> Arc<AtomicBool> {
+        let mut guard = self
+            .active_cancel
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(prev) = guard.take() {
+            prev.store(true, Ordering::Relaxed);
+        }
+        let next = Arc::new(AtomicBool::new(false));
+        *guard = Some(Arc::clone(&next));
+        next
+    }
+
+    /// Requests cancellation of the currently running analysis, if any.
+    pub fn cancel(&self) {
+        let guard = self
+            .active_cancel
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(token) = guard.as_ref() {
+            token.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Clears `token` on success if it is still the active analysis.
+    pub fn finish(&self, token: &Arc<AtomicBool>) -> bool {
+        let mut guard = self
+            .active_cancel
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let is_current = guard.as_ref().is_some_and(|cur| Arc::ptr_eq(cur, token));
+        if !is_current || token.load(Ordering::Relaxed) {
+            return false;
+        }
+        *guard = None;
+        true
+    }
+
+    /// Clears `token` on failure/cancellation if it is still active.
+    pub fn abort(&self, token: &Arc<AtomicBool>) {
+        let mut guard = self
+            .active_cancel
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if guard.as_ref().is_some_and(|cur| Arc::ptr_eq(cur, token)) {
+            *guard = None;
+        }
+    }
+}
+
 /// State available to every command via `tauri::State<AppState>`.
 #[derive(Debug)]
 pub struct AppState {
@@ -94,6 +152,8 @@ pub struct AppState {
     pub settings: SettingsStore,
     /// Currently imported audio & cancellation token.
     pub audio: AudioStore,
+    /// Grid-analysis cancellation token.
+    pub analysis: AnalysisStore,
     /// Dedicated cpal playback engine.
     pub engine: AudioEngine,
 }

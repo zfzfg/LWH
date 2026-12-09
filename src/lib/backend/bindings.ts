@@ -53,6 +53,21 @@ export const commands = {
 	playbackSetVolume: (volume: number | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("playback_set_volume", { volume }, options),
 	/** Subscribes to real-time playback status updates (~30 Hz while playing). */
 	playbackSubscribe: (channel: Channel<PlaybackStatus>, options?: InvokeOptions) => __TAURI_INVOKE<PlaybackStatus>("playback_subscribe", { channel }, options),
+	/**
+	 * Runs the grid analysis for the currently imported audio on a blocking
+	 * worker thread, streaming stage progress over `progress`.
+	 * 
+	 * Results are cached below the cache directory keyed by the audio content
+	 * hash, so reopening the same file reuses them (plan S05 acceptance). A
+	 * corrupt cache entry is ignored and recomputed.
+	 */
+	analysisGrid: (progress: Channel<AnalysisProgress>, options?: InvokeOptions) => __TAURI_INVOKE<GridAnalysis>("analysis_grid", { progress }, options),
+	/** Cancels any active grid analysis. */
+	analysisCancel: (options?: InvokeOptions) => __TAURI_INVOKE<void>("analysis_cancel", undefined, options),
+	/** Sets (or clears) the musical grid the engine metronome follows. */
+	engineSetGrid: (grid: Grid | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("engine_set_grid", { grid }, options),
+	/** Enables/disables the metronome and sets its volume. */
+	engineSetMetronome: (settings: MetronomeSettings, options?: InvokeOptions) => __TAURI_INVOKE<null>("engine_set_metronome", { settings }, options),
 };
 
 /** Built-in Tauri events */
@@ -92,6 +107,27 @@ export const tauriEvents = {
 };
 
 /* Types */
+/**  Progress update emitted while analysing a beat. */
+export type AnalysisProgress = {
+	/**  Current analysis step. */
+	stage: AnalysisStage,
+	/**  Overall percentage `0..=100`. */
+	percent: number,
+};
+
+/**  Stage of a grid analysis, sent to the UI over a progress channel. */
+export type AnalysisStage = 
+/**  STFT and onset-envelope extraction. */
+"computingFeatures" | 
+/**  Tempogram / tempo-candidate estimation. */
+"estimatingTempo" | 
+/**  Dynamic-programming beat tracking. */
+"trackingBeats" | 
+/**  Robust constant-grid fit. */
+"fittingGrid" | 
+/**  Meter and downbeat detection. */
+"detectingMeter";
+
 /**  Folders the user can open from the UI. */
 export type AppFolder = 
 /**  User data (settings live next to it in portable mode). */
@@ -218,6 +254,14 @@ export type AudioTags_Serialize = {
 	artist?: string,
 };
 
+/**  One tempo hypothesis with its score (`0..=1` typical range). */
+export type BpmCandidate = {
+	/**  Tempo in beats per minute. */
+	bpm: number | null,
+	/**  Normalised hypothesis score. */
+	score: number | null,
+};
+
 /**
  *  Serializable command error. The frontend translates `code` (`errors.<code>`);
  *  `message` is an English fallback for logs, `details` optional diagnostics.
@@ -293,6 +337,24 @@ export type Grid = {
 	locked: boolean,
 };
 
+/**  Result of the grid analysis: constant tempo, meter and first downbeat. */
+export type GridAnalysis = {
+	/**  Detected tempo in beats per minute (counts the grid's beat unit, D09). */
+	bpm: number | null,
+	/**  Beats (numerator) per bar. */
+	beatsPerBar: number,
+	/**  Beat unit (denominator: 2, 4 or 8). */
+	beatUnit: number,
+	/**  Position of the first downbeat (bar 1, beat 1) in seconds. */
+	firstDownbeatSec: number | null,
+	/**  Overall confidence `0..=1`. */
+	confidence: number | null,
+	/**  Ranked tempo hypotheses, best first (includes octave/half variants). */
+	bpmCandidates: BpmCandidate[],
+	/**  Tempo stability `0..=1` (1 = perfectly steady click). */
+	tempoStability: number | null,
+};
+
 /**  Origin of the beat grid. */
 export type GridSource = 
 /**  Automatically detected from the audio. */
@@ -344,6 +406,14 @@ export type LoopRange = {
 	endSec: number | null,
 	/**  Whether looping is active. */
 	enabled: boolean,
+};
+
+/**  Metronome on/off and its own relative volume (`0.0..=1.0`, plan S05). */
+export type MetronomeSettings = {
+	/**  Whether clicks are mixed into playback. */
+	enabled: boolean,
+	/**  Relative metronome volume (`0.0..=1.0`). */
+	volume: number | null,
 };
 
 /**  Lyrics preserved from a deleted section so work is never lost. */

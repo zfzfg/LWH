@@ -5,7 +5,9 @@ import { platformFromUserAgent } from '@/lib/platform';
 import type { MenuItemSpec } from '@/lib/shortcuts/menu-model';
 import type { CommandId } from '@/lib/shortcuts/registry';
 import { DEFAULT_SETTINGS, SETTINGS_LIMITS, clamp } from './defaults';
+import type { Grid } from '@/lib/project/types';
 import type {
+  AnalysisProgress,
   AppFolder,
   AppInfo,
   AudioDeviceInfo,
@@ -13,9 +15,11 @@ import type {
   Backend,
   DeviceChangedPayload,
   FileDropEvent,
+  GridAnalysis,
   ImportProgress,
   LogLevel,
   LoopRange,
+  MetronomeSettings,
   PeakLevelInfo,
   Platform,
   PlaybackStatus,
@@ -49,7 +53,29 @@ export interface MockBackendOptions {
   ) => Promise<AudioImportResult>;
   /** Initial simulated output devices. */
   audioDevices?: AudioDeviceInfo[];
+  /** Fixed result returned by `analyzeGrid` instead of the demo analysis. */
+  gridAnalysis?: GridAnalysis;
+  /** Custom grid-analysis simulator (tests: progress, cancellation, errors). */
+  onAnalyzeGrid?: (
+    onProgress?: (progress: AnalysisProgress) => void,
+    signal?: { cancelled: boolean },
+  ) => Promise<GridAnalysis>;
 }
+
+/** Demo analysis returned by the mock when no custom result is configured. */
+export const MOCK_GRID_ANALYSIS: GridAnalysis = {
+  bpm: 92,
+  beatsPerBar: 4,
+  beatUnit: 4,
+  firstDownbeatSec: 0.52,
+  confidence: 0.92,
+  bpmCandidates: [
+    { bpm: 92, score: 0.92 },
+    { bpm: 184, score: 0.61 },
+    { bpm: 46, score: 0.55 },
+  ],
+  tempoStability: 0.99,
+};
 
 /** Applies a patch with the same clamping as Rust (`Settings::apply`). */
 export function applySettingsPatch(settings: Settings, patch: SettingsPatch): Settings {
@@ -187,6 +213,11 @@ export class MockBackend implements Backend {
   private loopRange: LoopRange = { startSec: 0, endSec: 0, enabled: false };
   private statusTimer: ReturnType<typeof setInterval> | null = null;
   private volume = 1;
+  private readonly presetGridAnalysis?: GridAnalysis;
+  private readonly customAnalyze?: MockBackendOptions['onAnalyzeGrid'];
+  private activeAnalysisSignal: { cancelled: boolean } | null = null;
+  private engineGrid: Grid | null = null;
+  private metronomeSettings: MetronomeSettings = { enabled: false, volume: 0.7 };
 
   /** Last menu passed to {@link setMenu} (tests and debugging). */
   menu: MenuItemSpec[] = [];
@@ -218,6 +249,8 @@ export class MockBackend implements Backend {
         ? options.pickedAudioFile
         : '/demo/Sunset Boulevard.mp3';
     this.customImport = options.onImportAudio;
+    this.presetGridAnalysis = options.gridAnalysis;
+    this.customAnalyze = options.onAnalyzeGrid;
     this.devices = options.audioDevices ?? [
       { id: 'mock-default', name: 'Studio Output (Demo)', isDefault: true },
       { id: 'mock-headphones', name: 'Headphones (Demo)', isDefault: false },
@@ -558,6 +591,78 @@ export class MockBackend implements Backend {
         this.syncStatusTimer();
       },
     });
+  }
+
+  async analyzeGrid(onProgress?: (progress: AnalysisProgress) => void): Promise<GridAnalysis> {
+    this.calls.push('analyzeGrid');
+    if (!this.clock) {
+      throw commandError('invalidArgument', 'No audio imported');
+    }
+    if (this.activeAnalysisSignal) {
+      this.activeAnalysisSignal.cancelled = true;
+    }
+    const signal = { cancelled: false };
+    this.activeAnalysisSignal = signal;
+    try {
+      if (this.customAnalyze) {
+        const result = await this.customAnalyze(onProgress, signal);
+        if (signal.cancelled) {
+          throw commandError('cancelled', 'Grid analysis cancelled');
+        }
+        return result;
+      }
+      const stages: AnalysisProgress[] = [
+        { stage: 'computingFeatures', percent: 20 },
+        { stage: 'estimatingTempo', percent: 45 },
+        { stage: 'trackingBeats', percent: 65 },
+        { stage: 'fittingGrid', percent: 85 },
+        { stage: 'detectingMeter', percent: 100 },
+      ];
+      for (const step of stages) {
+        if (signal.cancelled) {
+          throw commandError('cancelled', 'Grid analysis cancelled');
+        }
+        onProgress?.(step);
+        await Promise.resolve();
+      }
+      return { ...(this.presetGridAnalysis ?? MOCK_GRID_ANALYSIS) };
+    } finally {
+      if (this.activeAnalysisSignal === signal) {
+        this.activeAnalysisSignal = null;
+      }
+    }
+  }
+
+  cancelAnalysis(): Promise<void> {
+    this.calls.push('cancelAnalysis');
+    if (this.activeAnalysisSignal) {
+      this.activeAnalysisSignal.cancelled = true;
+    }
+    return Promise.resolve();
+  }
+
+  engineSetGrid(grid: Grid | null): Promise<void> {
+    this.calls.push(`engineSetGrid:${grid ? String(grid.bpm) : 'none'}`);
+    this.engineGrid = grid ? { ...grid } : null;
+    return Promise.resolve();
+  }
+
+  /** Test helper: grid last pushed to the mock engine. */
+  getMockEngineGrid(): Grid | null {
+    return this.engineGrid ? { ...this.engineGrid } : null;
+  }
+
+  engineSetMetronome(settings: MetronomeSettings): Promise<void> {
+    this.calls.push(
+      `engineSetMetronome:${settings.enabled ? 'on' : 'off'}:${String(settings.volume)}`,
+    );
+    this.metronomeSettings = { ...settings };
+    return Promise.resolve();
+  }
+
+  /** Test helper: metronome settings last pushed to the mock engine. */
+  getMockMetronome(): MetronomeSettings {
+    return { ...this.metronomeSettings };
   }
 
   onFileDrop(listener: (event: FileDropEvent) => void): Promise<Unlisten> {

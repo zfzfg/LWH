@@ -2,12 +2,13 @@ import { AudioWaveform, PanelLeft, PanelRight, Upload } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
-import { Tooltip } from '@/components/ui/Tooltip';
-import { formatMeter, formatNumber } from '@/lib/format/time';
+import { GridPopover } from '@/features/grid/GridPopover';
+import { useOptionalBackend } from '@/lib/backend';
 import { usePlatform } from '@/lib/platform';
 import type { Project } from '@/lib/project/types';
 import { executeCommand, isCommandAvailable, useCommandBus } from '@/lib/shortcuts/command-bus';
 import { useShortcutText } from '@/lib/shortcuts/format';
+import { cancelBeatAnalysis, useAudioStore } from '@/store/audioStore';
 
 interface ToolbarProps {
   project: Project;
@@ -20,13 +21,16 @@ interface ToolbarProps {
  * panel toggle + project, song facts, actions. Every action is also in the menu.
  */
 export function Toolbar({ project, sidebarShown, inspectorShown }: ToolbarProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const platform = usePlatform();
+  const backend = useOptionalBackend();
   // Re-render when commands come and go, so disabled states stay current.
   useCommandBus((s) => s.handlers);
   const sidebarShortcut = useShortcutText('view.toggleSidebar');
   const inspectorShortcut = useShortcutText('view.toggleInspector');
-  const grid = project.grid;
+  const analysisStatus = useAudioStore((s) => s.analysisStatus);
+  const analysisPercent = useAudioStore((s) => s.analysisProgress?.percent ?? 0);
+  const analyzing = analysisStatus === 'running';
 
   return (
     <header
@@ -47,38 +51,38 @@ export function Toolbar({ project, sidebarShown, inspectorShown }: ToolbarProps)
         {project.meta.title}
       </h1>
 
-      <div data-tauri-drag-region className="flex min-w-0 flex-1 justify-center">
-        {grid && (
-          <Tooltip content={t('shell.toolbar.gridHint')}>
-            <span className="tabular inline-flex h-6 min-w-0 items-center gap-2 overflow-hidden rounded-control bg-fill-subtle px-2.5 font-mono text-footnote whitespace-nowrap text-fg-2">
-              <span>
-                {t('shell.toolbar.grid', {
-                  bpm: formatNumber(grid.bpm, i18n.language),
-                  meter: formatMeter(grid.beatsPerBar, grid.beatUnit),
-                })}
-              </span>
-              <span aria-hidden>·</span>
-              <span
-                aria-label={t('shell.toolbar.songLanguage', {
-                  language: project.meta.songLanguage.toUpperCase(),
-                })}
-              >
-                {project.meta.songLanguage.toUpperCase()}
-              </span>
-            </span>
-          </Tooltip>
-        )}
+      <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center justify-center gap-2">
+        <GridPopover project={project} />
+        <span className="tabular hidden font-mono text-footnote text-fg-3 min-[900px]:inline">
+          <span
+            aria-label={t('shell.toolbar.songLanguage', {
+              language: project.meta.songLanguage.toUpperCase(),
+            })}
+          >
+            {project.meta.songLanguage.toUpperCase()}
+          </span>
+        </span>
       </div>
 
       <div className="flex items-center gap-1">
         <Button
           variant="ghost"
-          disabled={!isCommandAvailable('structure.analyze')}
-          onClick={() => executeCommand('structure.analyze', 'ui')}
+          disabled={!analyzing && !isCommandAvailable('structure.analyze')}
+          onClick={() => {
+            if (analyzing) {
+              if (backend) cancelBeatAnalysis(backend);
+            } else {
+              executeCommand('structure.analyze', 'ui');
+            }
+          }}
         >
           <AudioWaveform aria-hidden />
           {/* Narrow windows (or 200 % size): icon only, the name stays for screen readers. */}
-          <span className="max-[760px]:sr-only">{t('shell.toolbar.analyze')}</span>
+          <span className="max-[760px]:sr-only">
+            {analyzing
+              ? `${t('grid.analyzing')} ${String(analysisPercent)}%`
+              : t('shell.toolbar.analyze')}
+          </span>
         </Button>
         <Button
           variant="ghost"

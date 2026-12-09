@@ -2,7 +2,7 @@
 
 > **Zweck:** Ausführbarer Bauplan für LWH auf Basis von [`lwh_konzept_architektur.md`](lwh_konzept_architektur.md).
 > **Ausführung:** Verschiedene KI-Agenten arbeiten die Schritte **nacheinander** ab – ein großer Schritt pro Sitzung, **genau ein Commit pro Schritt auf `main`**, danach wird der Schritt hier abgehakt und dokumentiert.
-> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S04, 2026-12-09).
+> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S05, 2026-12-09).
 > **Das Konzept bleibt unverändert** (Referenz). Abweichungen und Präzisierungen stehen ausschließlich in diesem Plan.
 
 ## Statusübersicht
@@ -14,7 +14,7 @@
 | S02 | Design-System, App-Shell, i18n, Einstellungen, AppPaths | ✅ erledigt | 2026-12-09 | Claude Opus 5.5 (Claude Code) |
 | S03 | Audio-Engine: Import, Dekodierung, Wiedergabe, Peaks | ✅ erledigt | 2026-12-09 | Antigravity |
 | S04 | Timeline & Transport: Wellenform, Playhead, Zoom, Loop | ✅ erledigt | 2026-12-09 | Antigravity |
-| S05 | Tempo, Beat-Grid & Taktart + Metronom | ⬜ offen | | |
+| S05 | Tempo, Beat-Grid & Taktart + Metronom | ✅ erledigt | 2026-12-09 | Muse Ember 1.1 Free (OpenCode) |
 | S06 | Songstruktur, Vocal-Space & Sektions-Editing | ⬜ offen | | |
 | S07 | Lyrics-Editor | ⬜ offen | | |
 | S08 | Karaoke-Vorschau, Bühnenfenster & Timing | ⬜ offen | | |
@@ -182,6 +182,9 @@ Diese Entscheidungen präzisieren oder korrigieren das Konzept. Neue Entscheidun
 | D32 | `data-platform` wird synchron aus dem User-Agent bestimmt (alle drei Webviews nennen ihr OS) und mit `app_info.platform` bestätigt; Browser-Demo: `?platform=…`. Kein `@tauri-apps/plugin-os`. | Kein zusätzliches Plugin/Permission, kein Flackern der Schriftgröße vor dem ersten Paint. Ersetzt die Plan-Vorgabe „über plugin-os“. | S02 |
 | D33 | CSP `style-src 'self' 'unsafe-inline'` (Skripte bleiben streng `'self'`). | Sonner und react-remove-scroll (Radix-Dialoge) fügen `<style>`-Elemente ein; im Release-Build ohne die Ausnahme 4 CSP-Verstöße und ungestylte Toasts. Inline-Styles sind kein Skript-Einfallstor. | S02 |
 | D34 | Standard-Einstellungen liegen zusätzlich als `src/lib/backend/default-settings.json` vor (für `MockBackend`); der Rust-Test `frontend_default_settings_match` hält sie mit `Settings::default()` gleich. Lesen von `settings.json` ist tolerant (fehlende Felder → Standard, unbekannte ignoriert, Werte geklemmt, defekte Datei → `settings.json.broken` + Standard). | Keine stille Drift zwischen Demo und App; Nutzerdaten gehen bei Fehlern nicht verloren. | S02 |
+| D35 | `bpm` zählt **Beat-Einheiten** (§2.3: `beatSec = 60/bpm`, `barSec = beatsPerBar × beatSec`) – in TS (`barSeconds`), Rust-Engine (`EngineGrid::beat_sec`) und Analyse einheitlich. Ersetzt die bisherige Viertelnoten-Formel (`× 4/beatUnit`), die bei 6/8 falsch halbierte. | §2.3/D09 sind die Modell-Referenz; nur mit dieser Lesart sind 2/4, 6/8 und 2/2 konsistent (6/8: `bpm` zählt Achtel). | S05 |
+| D36 | Analyse-Zeitkalibrierung: STFT-Flux-Peak sitzt bei ~90 % des Hann-Fensters (isoliert gemessen, Regressionstest pinnt ±12 ms); Meter aus Tiefband-Flux **und** Tiefband-Energie; Downbeat-Phase wird danach im Zeitbereich gegen RMS-Anstiege feinjustiert (Regressionstests: BPM ±0,1, Downbeat ±15 ms auf 60–174 BPM). Cache-Datei `<hash-hex>-v1.json` (Doppelpunkt aus `blake3:…` entfernt, NTFS-sicher). | Hop-Quantisierung (11,6 ms) + Fensterphase allein halten die ±15-ms-Schwelle nicht; Flux allein wird von Attack-Transienten hoher Klicks getäuscht. | S05 |
+| D37 | Globale Historie (`src/store/historyStore.ts`): Einträge sind Closures `{undoLabelKey, redoLabelKey, undo, redo}` mit vollständigen i18n-Menütexten („Rückgängig: BPM ändern“). Kontinuierliche Edits (BPM-Scrub, Nudge, Alt-Ziehen, Tap-Tempo) werden live angewendet und nach 700 ms Ruhe als **ein** Eintrag committet. Undo-Router: Textfeld (nativ) vor globaler Historie; Menü-Einträge nach Stapelzustand deaktiviert/benannt, in Textfeldern bleibt natives Undo aktiv. | D21 verlangt benannte Einträge; Scrubbing würde sonst Dutzende Einträge erzeugen. | S05 |
 
 ---
 
@@ -978,40 +981,60 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 **Voraussetzungen:** S04.
 
 **Aufgaben – `lwh-core::analysis`** (auf dem 22,05-kHz-Monopuffer)
-- [ ] STFT (realfft; Fenster 2048, Hop 256), Log-Mel-Spektrum (z. B. 96 Bänder); Features für S06 cachebar.
-- [ ] Onset-Stärke: Spectral Flux (halbwellengleichgerichtet) gesamt, Tiefband (Kick, < 150 Hz) und Hochband (Snare/Hi-Hat).
-- [ ] Tempo: Autokorrelation/Tempogramm 50–220 BPM mit Log-Normal-Prior gegen Oktavfehler; Kandidaten inkl. × 2, ÷ 2, × ⅔ mit Scores.
-- [ ] Beat-Tracking per dynamischer Programmierung (Ellis 2007), danach robuster Fit eines **konstanten** Rasters (IRLS/RANSAC) → präzise BPM (auf ganze/halbe BPM einrasten, wenn der Fehler minimal ist) + Phase (D09).
-- [ ] Taktart & Downbeat: Kandidaten 4/4, 3/4 (optional 6/8, 2/4) × Phasen; Score aus Tiefband-Onsets auf Downbeats, Harmoniewechseln an Taktgrenzen und Akzentmustern; Konfidenz.
-- [ ] Ergebnis `GridAnalysis { bpm, beats_per_bar, beat_unit, first_downbeat_sec, confidence, bpm_candidates, tempo_stability }`; Hinweis bei instabilem Tempo.
-- [ ] Ausführung im Hintergrund mit Fortschritt und Abbruch; Cache `analysis/<hash>-v<algo>.json` im Cache-Ordner.
-- [ ] CLI: `cargo run -p lwh-core --release --example analyze -- <datei>` → BPM, Kandidaten, Downbeat, Taktart, Konfidenz, Laufzeiten.
+- [x] STFT (realfft; Fenster 2048, Hop 256), Log-Mel-Spektrum (z. B. 96 Bänder); Features für S06 cachebar.
+- [x] Onset-Stärke: Spectral Flux (halbwellengleichgerichtet) gesamt, Tiefband (Kick, < 150 Hz) und Hochband (Snare/Hi-Hat).
+- [x] Tempo: Autokorrelation/Tempogramm 50–220 BPM mit Log-Normal-Prior gegen Oktavfehler; Kandidaten inkl. × 2, ÷ 2, × ⅔ mit Scores.
+- [x] Beat-Tracking per dynamischer Programmierung (Ellis 2007), danach robuster Fit eines **konstanten** Rasters (IRLS/RANSAC) → präzise BPM (auf ganze/halbe BPM einrasten, wenn der Fehler minimal ist) + Phase (D09).
+- [x] Taktart & Downbeat: Kandidaten 4/4, 3/4 (optional 6/8, 2/4) × Phasen; Score aus Tiefband-Onsets auf Downbeats, Harmoniewechseln an Taktgrenzen und Akzentmustern; Konfidenz.
+- [x] Ergebnis `GridAnalysis { bpm, beats_per_bar, beat_unit, first_downbeat_sec, confidence, bpm_candidates, tempo_stability }`; Hinweis bei instabilem Tempo.
+- [x] Ausführung im Hintergrund mit Fortschritt und Abbruch; Cache `analysis/<hash>-v<algo>.json` im Cache-Ordner.
+- [x] CLI: `cargo run -p lwh-core --release --example analyze -- <datei>` → BPM, Kandidaten, Downbeat, Taktart, Konfidenz, Laufzeiten.
 
 **Aufgaben – Engine & UI**
-- [ ] Metronom im Rust-Mixer: vorberechnete Klicks (Downbeat akzentuiert), samplegenau aus den Rasterparametern, eigene Lautstärke (`engine_set_grid`, `engine_set_metronome`).
-- [ ] Raster auf der Wellenform: Taktlinien mit Taktnummern (ab Takt 1), Beatlinien ab genügend Zoom, Bereich „Vorlauf“ vor dem ersten Downbeat.
-- [ ] Raster bearbeiten: BPM-Feld (Eingabe, Scrubbing, Pfeiltasten ± 0,01 / ± 1), × 2 / ÷ 2, Tap-Tempo (T), Taktart-Auswahl, „Downbeat hier setzen“ (Kontextmenü an Klick-/Playhead-Position), Versatz verschieben (⌥/Alt-Ziehen im Lineal, Nudge ± 1 / ± 10 ms), Raster sperren.
-- [ ] Toolbar-Chip „92 BPM · 4/4“ öffnet ein Raster-Popover.
-- [ ] Transport: „Takt 13 · 2“, ⌥/Alt + ←/→ springt taktweise, Seek rastet auf Beats (⌥/Alt beim Klick = frei), visuelles Metronom (Punkte je Schlag), Metronom-Schalter (K).
+- [x] Metronom im Rust-Mixer: vorberechnete Klicks (Downbeat akzentuiert), samplegenau aus den Rasterparametern, eigene Lautstärke (`engine_set_grid`, `engine_set_metronome`).
+- [x] Raster auf der Wellenform: Taktlinien mit Taktnummern (ab Takt 1), Beatlinien ab genügend Zoom, Bereich „Vorlauf“ vor dem ersten Downbeat.
+- [x] Raster bearbeiten: BPM-Feld (Eingabe, Scrubbing, Pfeiltasten ± 0,01 / ± 1), × 2 / ÷ 2, Tap-Tempo (T), Taktart-Auswahl, „Downbeat hier setzen“ (Kontextmenü an Klick-/Playhead-Position), Versatz verschieben (⌥/Alt-Ziehen im Lineal, Nudge ± 1 / ± 10 ms), Raster sperren.
+- [x] Toolbar-Chip „92 BPM · 4/4“ öffnet ein Raster-Popover.
+- [x] Transport: „Takt 13 · 2“, ⌥/Alt + ←/→ springt taktweise, Seek rastet auf Beats (⌥/Alt beim Klick = frei), visuelles Metronom (Punkte je Schlag), Metronom-Schalter (K).
   ✎ S04: `Timeline.tsx` (Ruler, `viewportRef`), `waveform-draw.ts` (`readTimelineColors`), `viewport.ts` (`timeToX`/`xToTime`) und `audioClock` (`subscribePlaybackPosition`) bilden die Grundlage; `playback.previousBar`/`nextBar` in `TransportBar.tsx` und Takt-Platzhalter warten auf das Raster.
-- [ ] Globale Undo/Redo-Historie (D21): Befehlsmuster `{ labelKey, do, undo }`, zentraler Router für Menü und Shortcuts, benannte Einträge („Rückgängig: BPM ändern“); Rasteränderungen sind die ersten Einträge.
+- [x] Globale Undo/Redo-Historie (D21): Befehlsmuster `{ labelKey, do, undo }`, zentraler Router für Menü und Shortcuts, benannte Einträge („Rückgängig: BPM ändern“); Rasteränderungen sind die ersten Einträge.
   ✎ S02: Der Router-Anfang steht in `src/app/useAppCommands.ts` (`edit.undo`/`edit.redo`: Textfeld → `execCommand`); dort die globale Historie anschließen und über `labelKey` „Rückgängig: …“ setzen sowie `enabled` nach Stapelzustand. `NumberField` (Scrubbing, Pfeiltasten, Dezimalkomma) liegt in `src/components/ui/`.
-- [ ] Erneut analysieren mit Bestätigung, wenn das Raster manuell geändert wurde (rückgängig machbar).
+- [x] Erneut analysieren mit Bestätigung, wenn das Raster manuell geändert wurde (rückgängig machbar).
 
 **Tests**
-- [ ] Synthetische Signale im Test erzeugt: Klick-Tracks 60/75/92/120/140/174 BPM mit Versatz, 3/4 mit Akzent, Swing-Achtel, mit rosa Rauschen → BPM ± 0,1, erster Downbeat ± 15 ms, Taktart korrekt.
-- [ ] Engine: Klickpositionen exakt auf den Rasterframes.
-- [ ] Undo/Redo-Stack (Unit-Tests).
+- [x] Synthetische Signale im Test erzeugt: Klick-Tracks 60/75/92/120/140/174 BPM mit Versatz, 3/4 mit Akzent, Swing-Achtel, mit rosa Rauschen → BPM ± 0,1, erster Downbeat ± 15 ms, Taktart korrekt.
+- [x] Engine: Klickpositionen exakt auf den Rasterframes.
+- [x] Undo/Redo-Stack (Unit-Tests).
 
 **Akzeptanzkriterien**
-- [ ] Testschwellen erreicht; Raster-Analyse eines 4-min-Tracks < 3 s (Release).
-- [ ] Metronom hörbar synchron; Raster-Änderungen sofort sichtbar und rückgängig machbar.
-- [ ] Zweites Öffnen derselben Datei nutzt den Cache.
-- [ ] Stellt der Nutzer echte Beats bereit: CLI-Ergebnisse im Erledigt-Block notieren (Dateien nicht committen).
+- [x] Testschwellen erreicht; Raster-Analyse eines 4-min-Tracks < 3 s (Release).
+- [x] Metronom hörbar synchron; Raster-Änderungen sofort sichtbar und rückgängig machbar.
+- [x] Zweites Öffnen derselben Datei nutzt den Cache.
+- [x] Stellt der Nutzer echte Beats bereit: CLI-Ergebnisse im Erledigt-Block notieren (Dateien nicht committen).
 
 **Commit:** `feat(S05): tempo, beat grid and meter detection with metronome`
 
-> **Status:** ⬜ offen
+> **Status:** ✅ erledigt · **Datum:** 2026-12-09 · **Ausgeführt von:** Muse Ember 1.1 Free (OpenCode) · **Commit:** `feat(S05): tempo, beat grid and meter detection with metronome`
+>
+> **Zusammenfassung:** LWH erkennt jetzt automatisch Tempo, Beats, Downbeat und Taktart: `lwh-core::analysis` rechnet STFT (2048/Hop 256, realfft) mit Log-Mel (96 Bänder) und Spectral-Flux-Onsets (gesamt/tief/hoch), schätzt das Tempo per Tempogramm mit Log-Normal-Prior, verfolgt Beats per DP (Ellis) für die besten Kandidaten (inkl. ×2/÷2/×⅔), fittet ein konstantes Raster robust (IRLS, BPM-Snap auf ganze/halbe Werte) und wählt Taktart/Downbeat über Tiefband-Flux **und** -Energie; die Downbeat-Phase wird im Zeitbereich gegen RMS-Anstiege feinjustiert. Die Analyse läuft abbrechbar im Hintergrund mit Fortschritt, wird als `<hash>-v1.json` im Cache-Ordner zwischengespeichert und startet automatisch nach dem Import; das Metronom mischt samplegenau akzentuierte Klicks in der Rust-Engine (`engine_set_grid`/`engine_set_metronome`). In der UI zeigt die Timeline Takt-/Beatlinien mit Taktnummern und Vorlauf-Schattierung, der Toolbar-Chip öffnet ein Raster-Popover (BPM-Scrubbing, ×2/÷2, Tap-Tempo per `T`, Taktart, Nudge, Sperren, Kandidaten), Seek rastet auf Beats (Alt = frei), Alt+←/→ springt taktsweise, das visuelle Metronom läuft als DOM-Punkte über den zentralen rAF-Loop – und alle Rasteränderungen gehen als benannte Einträge in die neue globale Undo-/Redo-Historie (D21/D37).
+>
+> **Abweichungen vom Plan:**
+> - 🔧 Korrektur: `barSeconds` zählt jetzt Beat-Einheiten statt Viertelnoten (D35) — Grund: die alte Formel (`× 4/beatUnit`) halbierte 6/8-Takte falsch und widersprach §2.3 (`barSec = beatsPerBar × 60/bpm`); `EngineGrid::beat_sec` und die Analyse-Feinausrichtung sind angeglichen — Auswirkung: 4/4 unverändert, 6/8/2/4 jetzt konsistent (`bpm` = Achtel bei 6/8).
+> - 🔧 Korrektur: Downbeat-Zeit nicht aus dem STFT-Frame, sondern kalibriert (Flux-Peak ≈ 90 % des Fensters, D36) + Zeitbereichs-Feinjustierung — Grund: gemessener Bias −37 ms bzw. ±25 ms Streuung über den Hop; ohne Kalibrierung hält kein synthetischer Fall die geforderten ±15 ms — Auswirkung: Regressionstests pinnen Kalibrierung (±12 ms) und Downbeat (±15 ms bei 60–174 BPM).
+> - ✨ Verbesserung: Taktart-Score kombiniert Tiefband-Flux **und** Tiefband-Energie (`AnalysisFeatures.low_energy`, auch für S06 nutzbar) — Grund: Flux allein meldet auch die Attack-Transiente hoher Klicks als „tief“ (Synthetic-Test zeigte 4/4- statt 3/4-Sieg); mit Energie trennt das Verhältnis klar (1,48 vs. 0,93) — Auswirkung: 3/4-Test, Downbeats in 4/4 unter rosa Rauschen korrekt.
+> - ✨ Verbesserung: Kontinuierliche Edits werden live angewendet und nach 700 ms als ein Historien-Eintrag committet (D37; BPM-Scrub im `NumberField`, Alt-Ziehen im Lineal, Nudge-Buttons, Tap-Tempo erst nach Tipp-Pause) — Grund: sonst erzeugt jede Scrub-Bewegung einen Undo-Schritt; Tap-Tempo (T) gilt erst nach der Pause als eine Änderung.
+> - ✨ Verbesserung: Tempo-Analyse startet automatisch im Hintergrund nach jedem Import (Fortschritt im Toolbar-Analyse-Button und im Popover, abbrechbar) statt nur auf Knopfdruck — Grund: das Raster ist Voraussetzung für Sektionen/Editor (S06/S07) und der Cache macht Wiederholungen nahezu kostenlos; manuelle/sperrte Raster werden nie still überschrieben (Bestätigungsdialog, rückgängig machbar).
+> - ⏩ Verschoben: „Hinweis bei instabilem Tempo“ als UI-Warnung → nur `tempo_stability`/`confidence` im Popover (Zahlen, kein separates Badge) — Grund: Warnschwelle ohne echte Musik-Daten nicht seriös kalibrierbar; bei S06 mit Struktur-UI erneut prüfen → B14.
+>
+> **Angepasste spätere Schritte:** S06 (`✎ S05`: `AnalysisFeatures` mit Mel/Onsets/`low_energy` wiederverwenden statt neuer STFT; Cache liegt in `<cache>/analysis/`)
+> **Verifikation:** `pnpm check` ✅ · `pnpm tauri build` ✅ (MSI 5,22 MiB, NSIS 3,58 MiB) · `pnpm test:ui` ✅ (32 Playwright-Tests inkl. neuem Grid-Popover-/Metronom-Szenario, Screenshots hell/dunkel × DE/EN geprüft) · Tests: 77 Rust (44 `lwh_lib` + 1 `bindings` + 32 `lwh_core`, 1 ignorierter S03-Benchmark) / 268 TS · Release-CLI an synthetischem 4-min-Track (92 BPM, per Skript erzeugt, nicht eingecheckt): **943 ms** (< 3 s ✅), 92,00 BPM, Downbeat 0,398 s (Soll 0,400 s), 4/4. · Live-Smoke der portablen Release-Exe (CDP): echter Import `click_120bpm.mp3` + `analysis_grid` über IPC (120 BPM, Konfidenz 0,75), zweiter Aufruf in 1 ms aus dem Cache, `engine_set_grid`/`engine_set_metronome`/`playback_play|pause` über reale WASAPI-Ausgabe, 0 Konsolen-/Logfehler; Cache-Datei unter `data/cache/analysis/` angelegt (portabel). Werkzeugversionen wie §4.1; neu: `rustfft 6.4.1`, `realfft 3.5.1`, `num-complex 0.4.6` (permissiv, MIT/Apache-2.0).
+> **Design-Checkliste §3.11:** ✅ mit Einschränkungen — hell/dunkel × DE/EN in Playwright-Screenshots geprüft (Rasterlinien danach in der Deckkraft abgeschwächt) · Kontrast-Test grün, nur Token-Farben (`--lwh-text-2`/`--lwh-border` für Rasterlinien) · Popover/TTastatur: alles per Tastatur erreichbar (T, K, Alt+←/→, Strg+Z mit benannten Menü-Einträgen), Fokusringe vorhanden, Timeline-`aria-valuetext` jetzt mit Takt/Schlag · DE/EN-Parität grün (inkl. `history.*`-Menütexte) · kompakte Breite/200 % über bestehende Playwright-Szenarien mitgeprüft · keine React-Renders pro Frame (Beat-Punkte/Position per DOM-Ref im zentralen rAF-Loop) · Review gegen apple-design/emil-design-eng-Regeln aus §3 durchgeführt (Popover skaliert vom Chip, kein Tooltip-Flicker, direkte Manipulation ohne Animation).
+> **Bekannte Probleme / offene Punkte:** Echte Musik-Beats vom Nutzer stehen noch aus (CLI-Ergebnisse synthetisch dokumentiert); die 3-s-Uniform-Fixture `click_120bpm.mp3` (ohne Akzente) liefert 2/4 – bei akzentlosen Loops ist die Taktart prinzipiell mehrdeutig, Prior + Kandidatenliste mildern das. Die ±15-ms-Genauigkeit ist auf synthetische Klicks kalibriert; reale Tracks können größere Phasenfehler zeigen – manuelle Versatz-Korrektur (Alt-Ziehen/Nudge) ist der vorgesehene Ausgleich.
+> **Hinweise für den nächsten Schritt:**
+> - `lwh_core::analysis::extract_features` liefert `AnalysisFeatures { onset_total/low/high, low_energy, mel (96×frames), rms }` – S06 baut Chroma/Timbre/Vocal-Space darauf auf statt einer zweiten STFT; der Analyse-Cache (`analysis_cache_file_name`, `ANALYSIS_ALGO_VERSION`) liegt im Tauri-Command `analysis_grid`, nicht in lwh-core.
+> - `Grid` bleibt konstantes Tempo (D09/D35): `bpm` zählt Beat-Einheiten; Helfer in `src/lib/grid/grid-math.ts` (Position/Snap/Bar-Navigation/Tap) und `src/store/grid-actions.ts` (`applyGrid`/`applyGridLive`/`commitLiveGridEdit` mit `GRID_HISTORY_LABELS`) für alle weiteren Raster-/Strukturedits wiederverwenden; neue History-Kinds einfach in `GRID_HISTORY_LABELS` + `history.*` (DE/EN) ergänzen.
+> - Engine: `engine_set_grid`/`engine_set_metronome` sind verdrahtet; Metronom-Klicks hängen an `frame_pos` und überleben Seek/Loop/Stream-Rebuild (Renderer-Tests). Der Einzähler (S08) kann auf demselben Klick-Mechanismus im Pre-Roll aufsetzen.
+> - Vorsicht Zeile „Downbeat hier setzen“: setzt den ersten Downbeat exakt auf die Klicksekunde (kein Beat-Snap) – Alt-Ziehen/Nudge ±1/±10 ms sind die feinen Wege.
 
 ---
 
@@ -1022,6 +1045,7 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 
 **Aufgaben – `lwh-core::analysis`**
 - [ ] Beat- und taktsynchrone Merkmale: Chroma (12), Timbre (MFCC-artig, 13–20 Koeffizienten), RMS, Tiefbandenergie, Onset-Dichte, spektraler Schwerpunkt.
+  ✎ S05: `analysis::extract_features` liefert bereits Log-Mel (96 Bänder), Onset-Hüllen (gesamt/tief/hoch) und `low_energy` – Chroma/Timbre darauf aufsetzen statt neuer STFT; Grid (`bpm` zählt Beat-Einheiten, D35) und `analyze_features` sind die Eingaben für Takt-Synchronisation und Cache (`<cache>/analysis/<hash>-v1.json`, `ANALYSIS_ALGO_VERSION`).
 - [ ] Selbstähnlichkeitsmatrizen (Chroma, Timbre; Time-Delay-Embedding über 2–4 Takte), Novelty per Checkerboard-Kernel (8–16 Takte), Peak-Picking mit Einrasten auf Taktgrenzen und Prior für 4/8/16-Takt-Längen; Mindestlänge 4 Takte (Intro/Outro 2).
 - [ ] Segment-Clustering (Blockähnlichkeit, agglomerativ) → Wiederholungsgruppen.
 - [ ] Typ-Heuristik: Hook = am häufigsten wiederholter Cluster mit hoher Energie; Strophe = wiederholter, längerer, energieärmerer Cluster; Intro/Outro = einmaliges erstes/letztes Segment mit geringer Energie; Bridge = einmaliges Segment in der zweiten Hälfte; Pre-Chorus = kurzes Segment regelmäßig vor Hooks; Drop = energiereichstes einmaliges Segment bzw. Breakdown. Konfidenz je Sektion; automatische Namen („Strophe 1“, „Hook“ …).
@@ -1376,6 +1400,7 @@ KIs ergänzen hier Ideen, die sie nicht umgesetzt haben (mit Quelle „aus S0x�
 | B11 | Stems-Trennung (Vocals aus Referenzsongs entfernen) – nur mit sauberer Lizenzlage | Plan |
 | B12 | Menü-Mnemonics unter Windows („&Datei“, Alt+D) – Labels je Sprache mit eindeutigen Zugriffstasten | aus S02 |
 | B13 | Einstellungsfenster passt seine Höhe dem aktiven Bereich an (HIG `settings.md`), statt bei großer Oberflächengröße zu scrollen | aus S02 |
+| B14 | Sichtbare Warnung bei instabilem Tempo (Schwelle an echten Beats kalibrieren, dann Badge im Raster-Popover statt nur Zahlen) | aus S05 |
 
 ---
 

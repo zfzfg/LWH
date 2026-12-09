@@ -77,6 +77,97 @@ pub struct PlaybackStatus {
     pub r#loop: LoopRange,
 }
 
+/// Musical grid parameters the metronome clicks are derived from (plan S05).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineGrid {
+    /// Beats per minute (counts `beat_unit` beats).
+    pub bpm: f64,
+    /// Beats (numerator) per bar.
+    pub beats_per_bar: u32,
+    /// Beat unit (denominator: 2, 4 or 8).
+    pub beat_unit: u32,
+    /// Position of the first downbeat in seconds.
+    pub first_downbeat_sec: f64,
+}
+
+impl EngineGrid {
+    /// Seconds per beat unit (`bpm` counts beat units, plan §2.3/D09).
+    pub fn beat_sec(&self) -> f64 {
+        if self.bpm > 0.0 && self.beat_unit > 0 {
+            60.0 / self.bpm
+        } else {
+            0.0
+        }
+    }
+}
+
+impl From<&lwh_core::project::Grid> for EngineGrid {
+    fn from(grid: &lwh_core::project::Grid) -> Self {
+        Self {
+            bpm: grid.bpm,
+            beats_per_bar: grid.beats_per_bar,
+            beat_unit: grid.beat_unit,
+            first_downbeat_sec: grid.first_downbeat_sec,
+        }
+    }
+}
+
+/// Metronome on/off and its own relative volume (`0.0..=1.0`, plan S05).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct MetronomeSettings {
+    /// Whether clicks are mixed into playback.
+    pub enabled: bool,
+    /// Relative metronome volume (`0.0..=1.0`).
+    pub volume: f32,
+}
+
+impl Default for MetronomeSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            volume: 0.7,
+        }
+    }
+}
+
+/// One scheduled metronome click at an absolute buffer frame.
+#[derive(Debug, Clone, Copy)]
+struct ClickEvent {
+    frame: usize,
+    accent: bool,
+}
+
+/// A currently sounding click (fixed pool, no allocation in the callback).
+#[derive(Debug, Clone, Copy)]
+struct ClickVoice {
+    offset: usize,
+    accent: bool,
+    active: bool,
+}
+
+/// Builds (normal, accent) click waveforms for `sample_rate`.
+fn build_clicks(sample_rate: u32) -> (Vec<f32>, Vec<f32>) {
+    let len = ((CLICK_DURATION_SEC * f64::from(sample_rate.max(1))).round() as usize).max(1);
+    let make = |freq: f64, amp: f32| -> Vec<f32> {
+        (0..len)
+            .map(|i| {
+                let t = i as f64 / f64::from(sample_rate.max(1));
+                (2.0 * std::f64::consts::PI * freq * t).sin() as f32
+                    * (-t * 90.0).exp() as f32
+                    * amp
+            })
+            .collect()
+    };
+    (make(CLICK_NORMAL_FREQ, 0.55), make(CLICK_ACCENT_FREQ, 0.9))
+}
+
+const CLICK_VOICES: usize = 4;
+const CLICK_DURATION_SEC: f64 = 0.06;
+const CLICK_NORMAL_FREQ: f64 = 1_000.0;
+const CLICK_ACCENT_FREQ: f64 = 1_800.0;
+
 /// Lock-free commands sent from the control side into the audio callback.
 #[derive(Debug)]
 pub enum RenderCommand {
@@ -92,6 +183,10 @@ pub enum RenderCommand {
     SetLoop(LoopRange),
     /// Set relative playback volume (`0.0..=1.0`).
     SetVolume(f32),
+    /// Set (or clear) the musical grid the metronome clicks follow.
+    SetGrid(Option<EngineGrid>),
+    /// Enable/disable the metronome and set its volume.
+    SetMetronome(MetronomeSettings),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -119,6 +214,13 @@ pub struct AudioRenderer {
     loop_end_frame: usize,
     xfade: Option<Crossfade>,
     loop_in_fade: Option<(usize, usize)>,
+    grid: Option<EngineGrid>,
+    metronome: MetronomeSettings,
+    click_events: Vec<ClickEvent>,
+    click_idx: usize,
+    click_normal: Vec<f32>,
+    click_accent: Vec<f32>,
+    voices: [ClickVoice; CLICK_VOICES],
 }
 
 impl AudioRenderer {
@@ -126,6 +228,7 @@ impl AudioRenderer {
     pub fn new(sample_rate: u32, channels: u16) -> Self {
         let rate = sample_rate.max(1);
         let ramp_frames = ((f64::from(rate) * RAMP_DURATION_SEC).ceil() as usize).max(1);
+        let (click_normal, click_accent) = build_clicks(rate);
         Self {
             buffer: None,
             sample_rate: rate,
@@ -141,7 +244,75 @@ impl AudioRenderer {
             loop_end_frame: 0,
             xfade: None,
             loop_in_fade: None,
+            grid: None,
+            metronome: MetronomeSettings::default(),
+            click_events: Vec::new(),
+            click_idx: 0,
+            click_normal,
+            click_accent,
+            voices: [ClickVoice {
+                offset: 0,
+                accent: false,
+                active: false,
+            }; CLICK_VOICES],
         }
+    }
+
+    /// Builds the normal/accent click waveforms for a sample rate (60 ms decay).
+    fn rebuild_click_samples(&mut self) {
+        let (normal, accent) = build_clicks(self.sample_rate);
+        self.click_normal = normal;
+        self.click_accent = accent;
+    }
+
+    /// Rebuilds scheduled click events from the current grid + buffer length
+    /// and re-aims the event cursor at the current playhead frame.
+    fn rebuild_click_events(&mut self) {
+        self.click_events.clear();
+        self.voices.iter_mut().for_each(|v| v.active = false);
+        if let (Some(grid), Some(buf)) = (self.grid, self.buffer.as_ref()) {
+            let beat_sec = grid.beat_sec();
+            if beat_sec > 0.0 && grid.beats_per_bar > 0 && buf.frames > 0 {
+                let sr = f64::from(self.sample_rate);
+                let mut k: usize = 0;
+                loop {
+                    let sec = grid.first_downbeat_sec + k as f64 * beat_sec;
+                    let frame = (sec * sr).round();
+                    if frame < 0.0 || frame as usize >= buf.frames {
+                        if sec * sr > buf.frames as f64 {
+                            break;
+                        }
+                    } else {
+                        self.click_events.push(ClickEvent {
+                            frame: frame as usize,
+                            accent: k.is_multiple_of(grid.beats_per_bar as usize),
+                        });
+                    }
+                    k += 1;
+                    if k > 1_000_000 {
+                        break;
+                    }
+                }
+            }
+        }
+        self.sync_click_idx();
+    }
+
+    /// Points the event cursor at the first click at or after `frame_pos`.
+    fn sync_click_idx(&mut self) {
+        self.click_idx = self
+            .click_events
+            .partition_point(|e| e.frame < self.frame_pos);
+    }
+
+    /// Current metronome settings.
+    pub fn metronome(&self) -> MetronomeSettings {
+        self.metronome
+    }
+
+    /// Current engine grid, if any.
+    pub fn grid(&self) -> Option<EngineGrid> {
+        self.grid
     }
 
     /// Reconfigures output format (after stream rebuild); preserves position and loop.
@@ -155,6 +326,8 @@ impl AudioRenderer {
         self.loop_in_fade = None;
         self.recompute_loop_frames();
         self.frame_pos = self.sec_to_frame(old_pos_sec);
+        self.rebuild_click_samples();
+        self.rebuild_click_events();
     }
 
     /// Applies one control command. If a buffer is replaced, returns the old
@@ -170,6 +343,7 @@ impl AudioRenderer {
                 self.xfade = None;
                 self.loop_in_fade = None;
                 self.recompute_loop_frames();
+                self.rebuild_click_events();
                 prev
             }
             RenderCommand::Play => {
@@ -185,6 +359,7 @@ impl AudioRenderer {
             }
             RenderCommand::Pause => {
                 self.playing = false;
+                self.voices.iter_mut().for_each(|v| v.active = false);
                 None
             }
             RenderCommand::SeekSec(sec) => {
@@ -201,11 +376,32 @@ impl AudioRenderer {
                 }
                 self.frame_pos = target;
                 self.loop_in_fade = None;
+                self.voices.iter_mut().for_each(|v| v.active = false);
+                self.sync_click_idx();
                 None
             }
             RenderCommand::SetLoop(range) => {
                 self.loop_range = range;
                 self.recompute_loop_frames();
+                None
+            }
+            RenderCommand::SetGrid(grid) => {
+                self.grid = grid;
+                self.rebuild_click_events();
+                None
+            }
+            RenderCommand::SetMetronome(settings) => {
+                self.metronome = MetronomeSettings {
+                    enabled: settings.enabled,
+                    volume: if settings.volume.is_finite() {
+                        settings.volume.clamp(0.0, 1.0)
+                    } else {
+                        0.7
+                    },
+                };
+                if !self.metronome.enabled {
+                    self.voices.iter_mut().for_each(|v| v.active = false);
+                }
                 None
             }
             RenderCommand::SetVolume(vol) => {
@@ -369,6 +565,9 @@ impl AudioRenderer {
                         self.loop_in_fade = Some((0, fade_len));
                     }
                     self.frame_pos = loop_start;
+                    self.click_idx = self
+                        .click_events
+                        .partition_point(|e| e.frame < self.frame_pos);
                 } else {
                     // Playhead was past loop_end when loop was activated.
                     let offset = (self.frame_pos - loop_start) % loop_len;
@@ -381,12 +580,16 @@ impl AudioRenderer {
                         });
                     }
                     self.frame_pos = target;
+                    self.click_idx = self
+                        .click_events
+                        .partition_point(|e| e.frame < self.frame_pos);
                 }
             } else if self.frame_pos >= buf.frames {
                 self.playing = false;
                 self.gain = 0.0;
                 self.xfade = None;
                 self.loop_in_fade = None;
+                self.voices.iter_mut().for_each(|v| v.active = false);
                 self.frame_pos = buf.frames;
                 out_slice.fill(0.0);
                 continue;
@@ -410,6 +613,26 @@ impl AudioRenderer {
                     self.loop_in_fade = None;
                 } else {
                     self.loop_in_fade = Some((elapsed + 1, total));
+                }
+            }
+
+            // Metronome: trigger clicks scheduled exactly at this frame.
+            // (Inlined instead of method calls: `buf` borrows `self.buffer`
+            // for the whole render pass, so `&mut self` methods cannot run.)
+            if self.playing && self.metronome.enabled {
+                while self.click_idx < self.click_events.len()
+                    && self.click_events[self.click_idx].frame <= self.frame_pos
+                {
+                    let event = self.click_events[self.click_idx];
+                    if event.frame == self.frame_pos {
+                        let slot = self.voices.iter().position(|v| !v.active).unwrap_or(0);
+                        self.voices[slot] = ClickVoice {
+                            offset: 0,
+                            accent: event.accent,
+                            active: true,
+                        };
+                    }
+                    self.click_idx += 1;
                 }
             }
 
@@ -445,6 +668,38 @@ impl AudioRenderer {
                 }
             }
 
+            // Mix any sounding metronome clicks (own volume, not the music gain).
+            if self.metronome.enabled && self.metronome.volume > 0.0 {
+                let mut click_mix = 0.0f32;
+                let mut any_click = false;
+                for voice in &mut self.voices {
+                    if !voice.active {
+                        continue;
+                    }
+                    let samples = if voice.accent {
+                        &self.click_accent
+                    } else {
+                        &self.click_normal
+                    };
+                    if voice.offset < samples.len() {
+                        click_mix += samples[voice.offset];
+                        any_click = true;
+                        voice.offset += 1;
+                        if voice.offset >= samples.len() {
+                            voice.active = false;
+                        }
+                    } else {
+                        voice.active = false;
+                    }
+                }
+                if any_click {
+                    let scaled = click_mix * self.metronome.volume;
+                    for sample in out_slice.iter_mut().take(ch) {
+                        *sample = (*sample + scaled).clamp(-1.0, 1.0);
+                    }
+                }
+            }
+
             self.frame_pos += 1;
 
             if let Some((loop_start, loop_end)) = active_loop
@@ -463,6 +718,9 @@ impl AudioRenderer {
                     self.loop_in_fade = Some((0, fade_len));
                 }
                 self.frame_pos = loop_start;
+                self.click_idx = self
+                    .click_events
+                    .partition_point(|e| e.frame < self.frame_pos);
             }
         }
     }
@@ -596,5 +854,120 @@ mod tests {
         // First sample blends 80% old (+1.0) and 20% new (-1.0) = +0.6 (step 0.4 instead of 2.0)
         assert!((after_seek[0] - 0.6).abs() < 1e-4, "got {}", after_seek[0]);
         assert!((after_seek[4] + 1.0).abs() < 1e-4, "got {}", after_seek[4]);
+    }
+
+    fn metronome_renderer(sr: u32, frames: usize) -> AudioRenderer {
+        let mut r = AudioRenderer::new(sr, 1);
+        r.apply_command(RenderCommand::LoadBuffer(Some(Arc::new(
+            PlaybackBuffer::new(vec![0.0f32; frames], sr, 1),
+        ))));
+        // 120 BPM, 4/4, first downbeat at frame 10 (sr=1000 → 10 ms);
+        // beats every 500 frames, downbeats at 10, 2010, 4010, …
+        r.apply_command(RenderCommand::SetGrid(Some(EngineGrid {
+            bpm: 120.0,
+            beats_per_bar: 4,
+            beat_unit: 4,
+            first_downbeat_sec: 0.010,
+        })));
+        r.apply_command(RenderCommand::SetMetronome(MetronomeSettings {
+            enabled: true,
+            volume: 1.0,
+        }));
+        r
+    }
+
+    fn window_max(out: &[f32], start: usize, len: usize) -> f32 {
+        out[start..start + len]
+            .iter()
+            .fold(0.0f32, |m, v| m.max(v.abs()))
+    }
+
+    #[test]
+    fn metronome_clicks_land_exactly_on_grid_frames() {
+        // sr=8000: downbeat at frame 80 (10 ms), beats every 4000 frames
+        // (0.5 s at 120 BPM), click length 480 frames (60 ms).
+        let sr = 8000;
+        let mut r = metronome_renderer(sr, 26000);
+        r.apply_command(RenderCommand::Play);
+        let mut out = vec![0.0f32; 26000];
+        r.render(&mut out);
+        // Click waveform is 60 ms; the first samples of a sine burst are near
+        // zero, so check the energy window starting at the grid frame.
+        assert!(window_max(&out, 80, 480) > 0.1, "downbeat click missing");
+        assert!(window_max(&out, 4080, 480) > 0.05, "beat 2 click missing");
+        assert!(window_max(&out, 8080, 480) > 0.05, "beat 3 click missing");
+        assert!(window_max(&out, 12080, 480) > 0.05, "beat 4 click missing");
+        assert!(window_max(&out, 16080, 480) > 0.1, "next downbeat missing");
+        // Accent (1800 Hz, amp 0.9) is louder than a normal click (amp 0.55).
+        assert!(window_max(&out, 80, 480) > window_max(&out, 4080, 480));
+        // Silence between clicks (music buffer is silent here).
+        assert!(window_max(&out, 1600, 1600) < 1e-6, "click leaked off-grid");
+        assert!(window_max(&out, 5600, 1600) < 1e-6, "click leaked off-grid");
+    }
+
+    #[test]
+    fn metronome_disabled_and_zero_volume_stay_silent() {
+        let sr = 8000;
+        let mut r = metronome_renderer(sr, 8000);
+        r.apply_command(RenderCommand::SetMetronome(MetronomeSettings {
+            enabled: false,
+            volume: 1.0,
+        }));
+        r.apply_command(RenderCommand::Play);
+        let mut out = vec![0.0f32; 8000];
+        r.render(&mut out);
+        assert!(out.iter().all(|v| *v == 0.0));
+
+        let mut r = metronome_renderer(sr, 8000);
+        r.apply_command(RenderCommand::SetMetronome(MetronomeSettings {
+            enabled: true,
+            volume: 0.0,
+        }));
+        r.apply_command(RenderCommand::Play);
+        let mut out = vec![0.0f32; 8000];
+        r.render(&mut out);
+        assert!(out.iter().all(|v| *v == 0.0));
+    }
+
+    #[test]
+    fn metronome_seek_reaims_click_cursor() {
+        let sr = 8000;
+        let mut r = metronome_renderer(sr, 26000);
+        r.apply_command(RenderCommand::Play);
+        // Seek just before the beat at 1.51 s (frame 12080), then render past it.
+        r.apply_command(RenderCommand::SeekSec(1.500));
+        let mut out = vec![0.0f32; 1000];
+        r.render(&mut out);
+        assert!(window_max(&out, 80, 480) > 0.05, "click after seek missing");
+        // Seeking back before a click must replay it (cursor re-aimed).
+        r.apply_command(RenderCommand::SeekSec(0.0));
+        let mut out = vec![0.0f32; 1000];
+        r.render(&mut out);
+        assert!(window_max(&out, 80, 480) > 0.1, "downbeat replay missing");
+    }
+
+    #[test]
+    fn metronome_clicks_repeat_across_loop_wrap() {
+        let sr = 8000;
+        let mut r = metronome_renderer(sr, 26000);
+        r.apply_command(RenderCommand::SetLoop(LoopRange {
+            start_sec: 0.010,
+            end_sec: 0.510,
+            enabled: true,
+        }));
+        r.apply_command(RenderCommand::SeekSec(0.010));
+        r.apply_command(RenderCommand::Play);
+        // Two loop passes of 4000 frames: click at pass start each time, and
+        // the beat at the pass boundary becomes the next pass start click.
+        let mut out = vec![0.0f32; 8000];
+        r.render(&mut out);
+        assert!(
+            window_max(&out, 0, 480) > 0.1,
+            "first pass downbeat missing"
+        );
+        assert!(
+            window_max(&out, 4000, 480) > 0.05,
+            "second pass click missing (cursor not re-aimed at wrap)"
+        );
     }
 }
