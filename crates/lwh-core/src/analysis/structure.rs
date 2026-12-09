@@ -107,25 +107,17 @@ pub fn structure_cache_file_name(hash: &str) -> String {
     format!("{stem}-structure-v{STRUCTURE_CACHE_VERSION}.json")
 }
 
-/// Bar length in seconds for `grid` (`bpm` counts beat units, D09/D35).
-fn bar_sec(grid: &Grid) -> f64 {
-    grid.beats_per_bar as f64 * 60.0 / grid.bpm.max(1e-9)
-}
-
-/// Beat-unit length in seconds for `grid`.
-fn beat_sec(grid: &Grid) -> f64 {
-    60.0 / grid.bpm.max(1e-9)
-}
-
-/// Total bars covered by `duration_sec` under `grid` (last partial bar counts).
+/// Total bars covered by `duration_sec` under `grid` (last partial bar
+/// counts). Piecewise under a tempo map (S06b, D39).
 pub fn total_bars_for(grid: &Grid, duration_sec: f64) -> u32 {
-    let bar = bar_sec(grid);
-    if bar.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater)
+    if grid.bpm.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater)
         || duration_sec <= grid.first_downbeat_sec
     {
         return 1;
     }
-    (((duration_sec - grid.first_downbeat_sec) / bar).ceil() as u32).max(1)
+    let starts = grid.bar_start_times(duration_sec);
+    // `bar_start_times` appends the first start at/after the duration.
+    (starts.iter().filter(|&&t| t < duration_sec).count() as u32).max(1)
 }
 
 /// Bar-synchronous aggregates for one bar.
@@ -139,8 +131,15 @@ struct BarFeatures {
     centroid: f64,
 }
 
-fn aggregate_bars(features: &AnalysisFeatures, grid: &Grid, total_bars: usize) -> Vec<BarFeatures> {
-    let bar = bar_sec(grid);
+fn aggregate_bars(
+    features: &AnalysisFeatures,
+    grid: &Grid,
+    total_bars: usize,
+    duration_sec: f64,
+) -> Vec<BarFeatures> {
+    // Piecewise bar starts (S06b): a frame belongs to the bar whose start
+    // time is the greatest start ≤ its time.
+    let bar_starts = grid.bar_start_times(duration_sec);
     struct Acc {
         chroma: [f64; CHROMA_BINS],
         timbre: [f64; TIMBRE_COEFFS],
@@ -163,11 +162,14 @@ fn aggregate_bars(features: &AnalysisFeatures, grid: &Grid, total_bars: usize) -
         .collect();
     for frame in 0..features.frame_count {
         let t = frame_time_sec(frame as f64, features.sample_rate);
-        let rel = (t - grid.first_downbeat_sec) / bar;
-        if rel < 0.0 || rel >= total_bars as f64 {
+        if bar_starts.first().is_none_or(|&s| t < s) {
             continue;
         }
-        let acc = &mut accs[rel.floor() as usize];
+        let bar_index = bar_starts.partition_point(|&s| s <= t).saturating_sub(1);
+        if bar_index >= total_bars {
+            continue;
+        }
+        let acc = &mut accs[bar_index];
         acc.count += 1.0;
         if let Some(row) = features
             .chroma
@@ -662,22 +664,34 @@ fn estimate_key(features: &AnalysisFeatures) -> Option<KeyEstimate> {
 /// Vocal-space score per beat (`0..=1`, 1 = much room for singing): music
 /// that already fills the vocal band loudly and densely leaves less space.
 fn vocal_space_per_beat(features: &AnalysisFeatures, grid: &Grid, duration_sec: f64) -> Vec<f64> {
-    let beat = beat_sec(grid);
-    if beat.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
+    if grid.bpm.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
         return Vec::new();
     }
-    let beat_count = (((duration_sec - grid.first_downbeat_sec) / beat).ceil() as usize).max(1);
+    // Piecewise beat starts (S06b).
+    let mut beat_times: Vec<f64> = Vec::new();
+    let mut beat_index = 0i64;
+    while beat_times.len() <= 1_000_000 {
+        let t = grid.beat_time_sec(beat_index);
+        if t >= duration_sec {
+            break;
+        }
+        beat_times.push(t);
+        beat_index += 1;
+    }
+    let beat_count = beat_times.len().max(1);
     let mut ratio = vec![0.0f64; beat_count];
     let mut flatness = vec![0.0f64; beat_count];
     let mut loud = vec![0.0f64; beat_count];
     let mut counts = vec![0.0f64; beat_count];
     for frame in 0..features.frame_count {
         let t = frame_time_sec(frame as f64, features.sample_rate);
-        let rel = (t - grid.first_downbeat_sec) / beat;
-        if rel < 0.0 || rel >= beat_count as f64 {
+        if beat_times.first().is_none_or(|&s| t < s) {
             continue;
         }
-        let idx = rel.floor() as usize;
+        let idx = beat_times.partition_point(|&s| s <= t).saturating_sub(1);
+        if idx >= beat_count {
+            continue;
+        }
         ratio[idx] += f64::from(features.vocal_ratio.get(frame).copied().unwrap_or(0.0));
         flatness[idx] += f64::from(features.vocal_flatness.get(frame).copied().unwrap_or(0.0));
         loud[idx] += f64::from(features.rms.get(frame).copied().unwrap_or(0.0));
@@ -736,7 +750,7 @@ pub fn analyze_structure_features(
     check_cancelled(cancel)?;
 
     let total_bars = total_bars_for(grid, duration_sec) as usize;
-    let bars = aggregate_bars(features, grid, total_bars);
+    let bars = aggregate_bars(features, grid, total_bars, duration_sec);
     let novelty = novelty_curve(&bars);
     let boundaries = pick_boundaries(&novelty, total_bars);
 
@@ -860,6 +874,34 @@ mod tests {
 
     const SR: u32 = 22_050;
 
+    #[test]
+    fn total_bars_respects_tempo_segments() {
+        // S06b: 8 bars at 120 BPM (2 s/bar) from 0.5 s, then 60 BPM (4 s/bar);
+        // at 24.5 s ten bars have started (16.5 s and 20.5 s in segment 1).
+        let grid = Grid {
+            bpm: 120.0,
+            beats_per_bar: 4,
+            beat_unit: 4,
+            first_downbeat_sec: 0.5,
+            source: GridSource::Analysis,
+            locked: false,
+            tempo_segments: vec![
+                crate::project::TempoSegment {
+                    start_bar: 0,
+                    bpm: 120.0,
+                    start_sec: 0.5,
+                },
+                crate::project::TempoSegment {
+                    start_bar: 8,
+                    bpm: 60.0,
+                    start_sec: 16.5,
+                },
+            ],
+        };
+        assert_eq!(total_bars_for(&grid, 24.5), 10);
+        assert_eq!(total_bars_for(&grid, 16.5), 8);
+    }
+
     fn test_grid() -> Grid {
         Grid {
             bpm: 120.0,
@@ -868,6 +910,7 @@ mod tests {
             first_downbeat_sec: 0.4,
             source: GridSource::Analysis,
             locked: false,
+            tempo_segments: vec![],
         }
     }
 

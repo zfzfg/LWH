@@ -26,7 +26,8 @@ pub const HOP_SIZE: usize = 256;
 /// Number of log-mel bands.
 pub const MEL_BANDS: usize = 96;
 /// Algorithm version; part of the on-disk analysis cache file name.
-pub const ANALYSIS_ALGO_VERSION: u32 = 1;
+/// v2 (S06b): results carry `tempo_segments` (variable-tempo detection).
+pub const ANALYSIS_ALGO_VERSION: u32 = 2;
 /// Lowest tempo considered by the tempogram (BPM).
 pub const MIN_BPM: f64 = 50.0;
 /// Highest tempo considered by the tempogram (BPM).
@@ -96,6 +97,10 @@ pub struct GridAnalysis {
     pub bpm_candidates: Vec<BpmCandidate>,
     /// Tempo stability `0..=1` (1 = perfectly steady click).
     pub tempo_stability: f64,
+    /// Detected tempo segments when the tempo changes during the track
+    /// (S06b); empty = one constant tempo at `bpm`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tempo_segments: Vec<crate::project::TempoSegment>,
 }
 
 impl GridAnalysis {
@@ -108,6 +113,7 @@ impl GridAnalysis {
             first_downbeat_sec: self.first_downbeat_sec,
             source: crate::project::GridSource::Analysis,
             locked: false,
+            tempo_segments: self.tempo_segments,
         }
     }
 }
@@ -740,7 +746,8 @@ fn refit_phase(times: &[f64], period_sec: f64, first_approx: f64) -> Option<(f64
     Some((first_beat, rms))
 }
 
-/// Scores a fitted grid: explained strong onsets + mean onset at beats + prior.
+/// Scores a fitted grid over the whole track: explained strong onsets +
+/// mean onset at beats + prior.
 fn score_grid(
     fit: &GridFit,
     onset: &[f32],
@@ -748,14 +755,30 @@ fn score_grid(
     sample_rate: u32,
     bpm: f64,
 ) -> f64 {
+    let duration = onset.len() as f64 * HOP_SIZE as f64 / f64::from(sample_rate);
+    score_grid_range(fit, onset, peaks, sample_rate, bpm, 0.0, duration)
+}
+
+/// [`score_grid`] restricted to `[start_sec, end_sec)` (used to verify
+/// candidate tempo segments in S06b).
+fn score_grid_range(
+    fit: &GridFit,
+    onset: &[f32],
+    peaks: &[(usize, f32)],
+    sample_rate: u32,
+    bpm: f64,
+    start_sec: f64,
+    end_sec: f64,
+) -> f64 {
     let period_frames = fit.period_sec * f64::from(sample_rate) / HOP_SIZE as f64;
-    // Mean onset strength at grid beats.
-    let duration_frames = onset.len() as f64;
+    // Mean onset strength at grid beats inside the range.
     let mut beat_sum = 0.0f32;
     let mut beat_n = 0usize;
     let mut t = fit.first_beat_sec;
-    let duration = duration_frames * HOP_SIZE as f64 / f64::from(sample_rate);
-    while t < duration {
+    while t < start_sec && fit.period_sec > 0.0 {
+        t += fit.period_sec;
+    }
+    while t < end_sec {
         let frame = sec_to_frame(t, sample_rate);
         beat_sum += envelope_at(onset, frame);
         beat_n += 1;
@@ -774,8 +797,11 @@ fn score_grid(
     let mut explained = 0.0f64;
     let mut total = 0.0f64;
     for &(frame, mag) in peaks {
-        total += f64::from(mag);
         let time = frame_time_sec(frame as f64, sample_rate);
+        if time < start_sec || time >= end_sec {
+            continue;
+        }
+        total += f64::from(mag);
         let phase = (time - fit.first_beat_sec) / fit.period_sec;
         if (phase - phase.round()).abs() * period_frames <= tol_frames {
             explained += f64::from(mag);
@@ -913,6 +939,390 @@ fn detect_meter(
     best
 }
 
+/// Fits a constant grid for `bpm_tactus` inside `[start_sec, end_sec]` by
+/// DP beat tracking + robust fit (same snapping as the global fit).
+fn fit_grid_in_range(
+    onset: &[f32],
+    fps: f64,
+    sample_rate: u32,
+    bpm_tactus: f64,
+    start_sec: f64,
+    end_sec: f64,
+) -> Option<GridFit> {
+    let first = (sec_to_frame(start_sec, sample_rate).ceil() as i64).clamp(0, onset.len() as i64);
+    let last = (sec_to_frame(end_sec, sample_rate).floor() as i64).clamp(first, onset.len() as i64);
+    let slice = onset.get(first as usize..last as usize)?;
+    if slice.len() < 32 || bpm_tactus <= 0.0 {
+        return None;
+    }
+    let period_frames = fps * 60.0 / bpm_tactus;
+    let beat_frames = track_beats_dp(slice, period_frames, 100.0);
+    if beat_frames.len() < 6 {
+        return None;
+    }
+    let times: Vec<f64> = beat_frames
+        .iter()
+        .map(|&f| frame_time_sec(first as f64 + refined_frame(slice, f), sample_rate))
+        .collect();
+    let mut fit = fit_constant_grid(&times)?;
+    // Snap the tactus tempo to a whole/half BPM when it costs almost nothing.
+    let fitted_bpm = 60.0 / fit.period_sec;
+    for snap in [fitted_bpm.round(), (fitted_bpm * 2.0).round() / 2.0] {
+        if snap <= 0.0 || (snap - fitted_bpm).abs() < 1e-9 {
+            continue;
+        }
+        let period = 60.0 / snap;
+        if let Some((first_beat, rms)) = refit_phase(&times, period, fit.first_beat_sec) {
+            let tolerance = (fit.rms_sec * 2.0).max(fit.rms_sec + 0.004);
+            if rms <= tolerance {
+                fit.period_sec = period;
+                fit.first_beat_sec = first_beat;
+                fit.rms_sec = rms;
+                break;
+            }
+        }
+    }
+    Some(fit)
+}
+
+/// One candidate deviant-tempo region verified against the global grid.
+#[derive(Debug, Clone)]
+struct SegmentSpec {
+    /// `[start, end]` seconds this segment's fit was verified on (its core).
+    core_start: f64,
+    core_end: f64,
+    /// Estimated transition times (centres of the first/last deviant
+    /// windows) used to place the segment boundary.
+    hint_in: f64,
+    hint_out: f64,
+    fit: GridFit,
+    /// Grid-unit BPM (counts `beat_unit` beats).
+    bpm: f64,
+}
+
+/// Detects tempo segments (S06b): sliding 6 s window tempogram (1 s hop)
+/// finds regions whose local tactus differs from the global fit by > ~4.5 %
+/// for several windows; each candidate must then beat the global grid's
+/// localised score inside its core by a clear margin. Returns the segment
+/// list (first BPM = segment 0) plus the worst segment fit ratio.
+fn detect_tempo_segments(
+    onset: &[f32],
+    peaks: &[(usize, f32)],
+    features: &AnalysisFeatures,
+    global_fit: &GridFit,
+    meter: &MeterChoice,
+) -> (Vec<crate::project::TempoSegment>, f64) {
+    use crate::project::TempoSegment;
+    let fps = f64::from(features.sample_rate) / features.hop_size as f64;
+    let duration = onset.len() as f64 * HOP_SIZE as f64 / f64::from(features.sample_rate);
+    let global_tactus_bpm = 60.0 / global_fit.period_sec.max(1e-9);
+    // Grid-unit BPM per tactus BPM (6/8: 3 eighth units per dotted quarter).
+    let units_per_tact = f64::from(meter.beats_per_bar) / meter.tact_per_bar.max(1e-9);
+    if duration < 18.0 || global_tactus_bpm <= 0.0 {
+        return (
+            Vec::new(),
+            global_fit.rms_sec / global_fit.period_sec.max(1e-9),
+        );
+    }
+
+    // --- Local tempo trace -------------------------------------------------
+    let win_frames = (6.0 * fps) as usize;
+    let hop_frames = fps as usize;
+    let mut locals: Vec<(f64, f64, f64)> = Vec::new(); // (t0, t1, tactus bpm)
+    let mut scores: Vec<f64> = Vec::new();
+    let mut start = 0usize;
+    while start + win_frames <= onset.len() {
+        let slice = &onset[start..start + win_frames];
+        if let Some(&(bpm, score)) = tempogram(slice, fps).first() {
+            // Snap octave equivalents to the global tactus frame so a
+            // double-time window does not read as a tempo change. (×1.5/÷1.5
+            // are *not* equivalents here: they would pull a genuinely
+            // different tempo back towards the global one.)
+            let mut best = bpm;
+            let mut best_dist = f64::INFINITY;
+            for mult in [1.0f64, 2.0, 0.5] {
+                let cand = bpm * mult;
+                let dist = (cand / global_tactus_bpm).ln().abs();
+                if dist < best_dist {
+                    best_dist = dist;
+                    best = cand;
+                }
+            }
+            let t0 = frame_time_sec(start as f64, features.sample_rate);
+            let t1 = frame_time_sec((start + win_frames) as f64, features.sample_rate);
+            locals.push((t0, t1, best));
+            scores.push(score);
+        }
+        start += hop_frames;
+    }
+    if locals.len() < 4 {
+        return (
+            Vec::new(),
+            global_fit.rms_sec / global_fit.period_sec.max(1e-9),
+        );
+    }
+    // Median filter (width 3) against single-window outliers.
+    let smoothed: Vec<f64> = locals
+        .iter()
+        .enumerate()
+        .map(|(i, _)| {
+            let lo = i.saturating_sub(1);
+            let hi = (i + 2).min(locals.len());
+            let mut window: Vec<f64> = locals[lo..hi].iter().map(|l| l.2).collect();
+            window.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            window[window.len() / 2]
+        })
+        .collect();
+    let deviant: Vec<bool> = smoothed
+        .iter()
+        .zip(&scores)
+        .map(|(&bpm, &score)| (bpm / global_tactus_bpm).ln().abs() > 1.045f64.ln() && score >= 0.22)
+        .collect();
+
+    // --- Candidate runs (merge gaps of ≤ 2 windows) ------------------------
+    let mut runs: Vec<(usize, usize)> = Vec::new(); // window index ranges
+    let mut i = 0usize;
+    while i < locals.len() {
+        if !deviant[i] {
+            i += 1;
+            continue;
+        }
+        let mut j = i;
+        let mut last_deviant = i;
+        while j + 1 < locals.len() {
+            j += 1;
+            if deviant[j] {
+                last_deviant = j;
+            } else if j - last_deviant > 2 {
+                break;
+            }
+        }
+        runs.push((i, last_deviant));
+        i = last_deviant + 1;
+    }
+
+    // --- Verify each run with a local grid fit -----------------------------
+    let mut accepted: Vec<SegmentSpec> = Vec::new();
+    for &(first_w, last_w) in &runs {
+        if last_w + 1 - first_w < 2 {
+            continue;
+        }
+        let core_start = (locals[first_w].0 + 1.0).max(0.0);
+        let core_end = (locals[last_w].1 - 1.0).min(duration);
+        if core_end - core_start < 3.0 {
+            continue;
+        }
+        let mut window_bpms: Vec<f64> = smoothed[first_w..=last_w].to_vec();
+        window_bpms.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let median_bpm = window_bpms[window_bpms.len() / 2];
+        let Some(fit) = fit_grid_in_range(
+            onset,
+            fps,
+            features.sample_rate,
+            median_bpm,
+            (core_start - 2.0).max(0.0),
+            (core_end + 2.0).min(duration),
+        ) else {
+            continue;
+        };
+        if fit.rms_sec / fit.period_sec.max(1e-9) > 0.09 {
+            continue;
+        }
+        let bpm_grid = (60.0 / fit.period_sec) * units_per_tact;
+        let seg_score = score_grid_range(
+            &fit,
+            onset,
+            peaks,
+            features.sample_rate,
+            bpm_grid,
+            core_start,
+            core_end,
+        );
+        let global_score = score_grid_range(
+            global_fit,
+            onset,
+            peaks,
+            features.sample_rate,
+            global_tactus_bpm * units_per_tact,
+            core_start,
+            core_end,
+        );
+        if seg_score > global_score + 0.07 && seg_score > global_score * 1.12 {
+            accepted.push(SegmentSpec {
+                core_start,
+                core_end,
+                hint_in: (locals[first_w].0 + locals[first_w].1) / 2.0,
+                hint_out: (locals[last_w].0 + locals[last_w].1) / 2.0,
+                fit,
+                bpm: bpm_grid,
+            });
+        }
+    }
+    if accepted.is_empty() {
+        return (
+            Vec::new(),
+            global_fit.rms_sec / global_fit.period_sec.max(1e-9),
+        );
+    }
+
+    // --- Assemble ordered specs (global grid fills the gaps) ---------------
+    struct OrderedSpec {
+        fit: GridFit,
+        bpm: f64,
+        /// Estimated transition time into this spec (boundary search centre).
+        hint: f64,
+    }
+    let mut ordered: Vec<OrderedSpec> = Vec::new();
+    let mut cursor = 0.0f64;
+    let mut prev_hint_out = 0.0f64;
+    for spec in &accepted {
+        if spec.core_start > cursor + 3.0 {
+            ordered.push(OrderedSpec {
+                fit: global_fit.clone(),
+                bpm: 60.0 / global_fit.period_sec * units_per_tact,
+                hint: spec.hint_in,
+            });
+        }
+        ordered.push(OrderedSpec {
+            fit: spec.fit.clone(),
+            bpm: spec.bpm,
+            hint: if ordered.is_empty() {
+                spec.hint_out
+            } else {
+                prev_hint_out.max(spec.hint_in.min(spec.core_start + 3.0))
+            },
+        });
+        prev_hint_out = spec.hint_out;
+        cursor = spec.core_end;
+    }
+    if cursor < duration - 3.0 || ordered.is_empty() {
+        ordered.push(OrderedSpec {
+            fit: global_fit.clone(),
+            bpm: 60.0 / global_fit.period_sec * units_per_tact,
+            hint: prev_hint_out,
+        });
+    }
+    // If the first spec is a deviant one its core starts after 0; that is
+    // fine (its fit covers the head backwards). If the first spec is the
+    // global filler it likewise covers the head.
+
+    // --- Assign bars / start times -----------------------------------------
+    let tact_per_bar = meter.tact_per_bar.max(1e-9);
+    let mut segments: Vec<TempoSegment> = Vec::new();
+    let mut worst_ratio = 0.0f64;
+    for (idx, spec) in ordered.iter().enumerate() {
+        let fit = &spec.fit;
+        worst_ratio = worst_ratio.max(fit.rms_sec / fit.period_sec.max(1e-9));
+        let bar_dur = tact_per_bar * fit.period_sec;
+        // First downbeat of this spec's grid (phase beats after a tactus beat).
+        let mut downbeat = fit.first_beat_sec + meter.phase as f64 * fit.period_sec;
+        while downbeat - bar_dur >= 0.0 {
+            downbeat -= bar_dur;
+        }
+        while downbeat < 0.0 {
+            downbeat += bar_dur;
+        }
+        if idx == 0 {
+            segments.push(TempoSegment {
+                start_bar: 0,
+                bpm: spec.bpm,
+                start_sec: downbeat,
+            });
+            continue;
+        }
+        // Boundary: the downbeat pair (prev segment × this segment) closest
+        // to the estimated transition time. At a real tempo change both
+        // grids share the boundary bar line, so the closest pair coincides.
+        let hint = spec.hint;
+        let Some(prev) = segments.last().cloned() else {
+            continue;
+        };
+        let prev_bar_dur = tact_per_bar * 60.0 / (prev.bpm / units_per_tact).max(1e-9);
+        let base_prev = ((hint - prev.start_sec) / prev_bar_dur).round();
+        let base_new = ((hint - downbeat) / bar_dur).round();
+        let mut best_pair: Option<(f64, f64, f64)> = None; // (diff, prev_t, new_t)
+        for dp in -2i64..=2 {
+            let prev_bars = base_prev + dp as f64;
+            if prev_bars < 1.0 {
+                continue;
+            }
+            let prev_t = prev.start_sec + prev_bars * prev_bar_dur;
+            for dn in -2i64..=2 {
+                let new_t = downbeat + (base_new + dn as f64) * bar_dur;
+                if new_t <= prev.start_sec {
+                    continue;
+                }
+                let diff = (prev_t - new_t).abs();
+                if best_pair.is_none_or(|(d, _, _)| diff < d) {
+                    best_pair = Some((diff, prev_t, new_t));
+                }
+            }
+        }
+        let (diff, prev_t, new_t) = best_pair.unwrap_or((0.0, hint, hint));
+        let continuity = diff <= 0.30 * prev_bar_dur.min(bar_dur);
+        let (start_sec, start_bar) = if continuity {
+            let bars = ((prev_t - prev.start_sec) / prev_bar_dur).round().max(1.0);
+            (prev_t, prev.start_bar + bars as u32)
+        } else {
+            let bars = (((new_t - prev.start_sec) / prev_bar_dur).floor() as i64).max(1);
+            (new_t, prev.start_bar + bars as u32)
+        };
+        segments.push(TempoSegment {
+            start_bar,
+            bpm: spec.bpm,
+            start_sec,
+        });
+    }
+
+    // Drop segments spanning < 2 bars (except a lone segment), and merge
+    // near-equal neighbours; renumber start bars after drops.
+    let total_bars_est = segments.last().map_or(0, |s| {
+        s.start_bar
+            + (((duration - s.start_sec) / (tact_per_bar * 60.0 / (s.bpm / units_per_tact))).ceil()
+                as u32)
+    });
+    let mut kept: Vec<TempoSegment> = Vec::new();
+    for (i, seg) in segments.iter().enumerate() {
+        let end_bar = if i + 1 < segments.len() {
+            segments[i + 1].start_bar
+        } else {
+            total_bars_est
+        };
+        let span = end_bar.saturating_sub(seg.start_bar);
+        if segments.len() > 1 && span < 2 {
+            continue;
+        }
+        if let Some(prev) = kept.last()
+            && (prev.bpm / seg.bpm).ln().abs() < 1.02f64.ln()
+        {
+            continue;
+        }
+        kept.push(seg.clone());
+    }
+    if kept.is_empty() {
+        kept = segments;
+    }
+    // Renumber: dropped segments are absorbed by their predecessor, so the
+    // kept start bars stay valid times-wise; ensure strict monotonicity.
+    // A dropped head segment is absorbed by extrapolating the new first
+    // segment backwards over its bars.
+    let head_shift = kept.first().map_or(0, |s| s.start_bar);
+    if head_shift > 0 {
+        let dur0 = tact_per_bar * 60.0 / (kept[0].bpm / units_per_tact).max(1e-9);
+        kept[0].start_sec -= f64::from(head_shift) * dur0;
+        for seg in &mut kept {
+            seg.start_bar -= head_shift;
+        }
+    }
+    let mut bar_cursor = 0u32;
+    for seg in &mut kept {
+        seg.start_bar = seg.start_bar.max(bar_cursor + u32::from(bar_cursor > 0));
+        bar_cursor = seg.start_bar;
+    }
+    kept.truncate(6);
+    (kept, worst_ratio)
+}
+
 /// Refines the downbeat phase against time-domain attacks.
 ///
 /// The STFT flux peak localises a beat only to about a hop (11.6 ms) plus a
@@ -924,18 +1334,26 @@ fn detect_meter(
 /// clicks; the regression tests pin the result to ±15 ms).
 const REFINE_CAL_SEC: f64 = 0.004;
 
-fn refine_downbeat_phase(samples: &[f32], sample_rate: u32, analysis: &mut GridAnalysis) {
+/// Best RMS-rise shift (seconds, `|shift| ≤ ~40 ms`) for beats starting at
+/// `first_beat_sec` stepping `unit_sec`, scored only inside
+/// `[range_start, range_end]`. `None` when no clear attack alignment exists.
+fn refined_shift_sec(
+    samples: &[f32],
+    sample_rate: u32,
+    unit_sec: f64,
+    first_beat_sec: f64,
+    range_start: f64,
+    range_end: f64,
+) -> Option<f64> {
     let sr = f64::from(sample_rate);
-    // `bpm` counts beat units (plan §2.3), so the unit period is just 60/bpm.
-    let unit_sec = 60.0 / analysis.bpm;
     if unit_sec <= 0.0 || samples.is_empty() || sample_rate == 0 {
-        return;
+        return None;
     }
     const WIN: usize = 192;
     const HOP: usize = 64;
     let blocks = samples.len() / HOP;
     if blocks < 4 {
-        return;
+        return None;
     }
     // RMS envelope per block (window starts at block*hop).
     let mut env = vec![0.0f32; blocks];
@@ -953,15 +1371,18 @@ fn refine_downbeat_phase(samples: &[f32], sample_rate: u32, analysis: &mut GridA
         rise[b] = (env[b] - env[b - 1]).max(0.0);
     }
 
-    let duration = samples.len() as f64 / sr;
+    let duration = (samples.len() as f64 / sr).min(range_end);
     let mut beat_blocks: Vec<i64> = Vec::new();
-    let mut t = analysis.first_downbeat_sec;
+    let mut t = first_beat_sec;
+    if t < range_start && unit_sec > 0.0 {
+        t += ((range_start - t) / unit_sec).ceil() * unit_sec;
+    }
     while t < duration - 0.05 {
         beat_blocks.push((t * sr / HOP as f64).round() as i64);
         t += unit_sec;
     }
     if beat_blocks.len() < 4 {
-        return;
+        return None;
     }
     let score_at = |shift_blocks: i64| -> f64 {
         beat_blocks
@@ -987,7 +1408,7 @@ fn refine_downbeat_phase(samples: &[f32], sample_rate: u32, analysis: &mut GridA
         }
     }
     if best_score <= 0.0 {
-        return;
+        return None;
     }
     // Parabolic interpolation of the peak.
     let (s_prev, s_next) = (score_at(best_shift - 1), score_at(best_shift + 1));
@@ -999,8 +1420,25 @@ fn refine_downbeat_phase(samples: &[f32], sample_rate: u32, analysis: &mut GridA
     };
     let shift_sec = (best_shift as f64 + frac) * HOP as f64 / sr + REFINE_CAL_SEC;
     if shift_sec.abs() > 0.04 {
-        return;
+        return None;
     }
+    Some(shift_sec)
+}
+
+fn refine_downbeat_phase(samples: &[f32], sample_rate: u32, analysis: &mut GridAnalysis) {
+    // `bpm` counts beat units (plan §2.3), so the unit period is just 60/bpm.
+    let unit_sec = 60.0 / analysis.bpm;
+    let duration = samples.len() as f64 / f64::from(sample_rate.max(1));
+    let Some(shift_sec) = refined_shift_sec(
+        samples,
+        sample_rate,
+        unit_sec,
+        analysis.first_downbeat_sec,
+        analysis.first_downbeat_sec,
+        duration,
+    ) else {
+        return;
+    };
     let bar_sec = unit_sec * analysis.beats_per_bar as f64;
     let mut first = analysis.first_downbeat_sec + shift_sec;
     while first < 0.0 && bar_sec > 0.0 {
@@ -1023,7 +1461,35 @@ pub fn analyze_grid(
 ) -> Result<GridAnalysis> {
     let features = extract_features(samples, sample_rate, cancel, on_progress)?;
     let mut analysis = analyze_features(&features, cancel, on_progress)?;
-    refine_downbeat_phase(samples, sample_rate, &mut analysis);
+    if analysis.tempo_segments.len() > 1 {
+        // S06b: refine each segment's phase inside its own time range.
+        let duration = samples.len() as f64 / f64::from(sample_rate.max(1));
+        let segments = analysis.tempo_segments.clone();
+        for (i, seg) in segments.iter().enumerate() {
+            let end = segments.get(i + 1).map_or(duration, |n| n.start_sec);
+            let unit_sec = 60.0 / seg.bpm.max(1e-9);
+            if let Some(shift) = refined_shift_sec(
+                samples,
+                sample_rate,
+                unit_sec,
+                seg.start_sec,
+                seg.start_sec,
+                end,
+            ) {
+                // Keep the refined value on the same bar as fitted.
+                let bar_sec = unit_sec * analysis.beats_per_bar as f64;
+                let mut refined = seg.start_sec + shift;
+                if bar_sec > 0.0 {
+                    let k = ((seg.start_sec - refined) / bar_sec).round();
+                    refined += k * bar_sec;
+                }
+                analysis.tempo_segments[i].start_sec = refined;
+            }
+        }
+        analysis.first_downbeat_sec = analysis.tempo_segments[0].start_sec;
+    } else {
+        refine_downbeat_phase(samples, sample_rate, &mut analysis);
+    }
     Ok(analysis)
 }
 
@@ -1189,13 +1655,36 @@ pub fn analyze_features(
         first_downbeat += bar_sec;
     }
 
+    // S06b: variable-tempo segments (e.g. a faster intro over a steady main
+    // tempo). Detection is verified against the global grid per region; on
+    // truly constant tracks it returns no segments.
+    check_cancelled(cancel)?;
+    let (tempo_segments, worst_ratio) =
+        detect_tempo_segments(&onset, &peaks, features, &fit, &meter);
+    let segmented = !tempo_segments.is_empty();
+    let (grid_bpm, grid_first_downbeat) = if segmented {
+        (tempo_segments[0].bpm, tempo_segments[0].start_sec)
+    } else {
+        (meter.bpm, first_downbeat)
+    };
+
     // Confidence: grid score, fit quality and meter margin.
-    let fit_quality = (-(final_rms / final_period) * 10.0).exp().clamp(0.0, 1.0);
+    let segmented_quality = (-(worst_ratio) * 10.0).exp().clamp(0.0, 1.0);
+    let fit_quality = if segmented {
+        segmented_quality
+    } else {
+        (-(final_rms / final_period) * 10.0).exp().clamp(0.0, 1.0)
+    };
     let meter_quality = (0.45 + meter.margin * 2.0).clamp(0.0, 1.0);
     let confidence =
         (0.45 * best.score.clamp(0.0, 1.0) + 0.35 * fit_quality + 0.20 * meter_quality)
             .clamp(0.0, 1.0);
-    let tempo_stability = (1.0 - (final_rms / final_period).clamp(0.0, 1.0)).clamp(0.0, 1.0);
+    let stability_ratio = if segmented {
+        worst_ratio
+    } else {
+        final_rms / final_period
+    };
+    let tempo_stability = (1.0 - stability_ratio.clamp(0.0, 1.0)).clamp(0.0, 1.0);
 
     // Deduplicate hypotheses that converged to (nearly) the same tempo from
     // different seeds.
@@ -1236,13 +1725,14 @@ pub fn analyze_features(
     });
 
     Ok(GridAnalysis {
-        bpm: meter.bpm,
+        bpm: grid_bpm,
         beats_per_bar: meter.beats_per_bar,
         beat_unit: meter.beat_unit,
-        first_downbeat_sec: first_downbeat,
+        first_downbeat_sec: grid_first_downbeat,
         confidence,
         bpm_candidates,
         tempo_stability,
+        tempo_segments,
     })
 }
 
@@ -1343,6 +1833,50 @@ mod tests {
         samples
     }
 
+    /// Two-tempo click track (S06b): `intro_bars` bars at `intro_bpm`, then
+    /// `main_bars` bars at `main_bpm`, starting at `offset` (4/4 accents).
+    fn two_tempo_track(
+        intro_bpm: f64,
+        intro_bars: usize,
+        main_bpm: f64,
+        main_bars: usize,
+        offset: f64,
+    ) -> Vec<f32> {
+        let total_sec = offset
+            + intro_bars as f64 * 4.0 * 60.0 / intro_bpm
+            + main_bars as f64 * 4.0 * 60.0 / main_bpm
+            + 2.0;
+        let mut samples = vec![0.0f32; (total_sec * SR as f64) as usize];
+        let click = |samples: &mut Vec<f32>, at_sec: f64, freq: f64, amp: f32| {
+            let start = (at_sec * SR as f64).round() as usize;
+            let len = (0.09 * SR as f64) as usize;
+            for i in 0..len {
+                if start + i >= samples.len() {
+                    break;
+                }
+                let t = i as f64 / SR as f64;
+                let env = (-t * 55.0).exp();
+                samples[start + i] +=
+                    (2.0 * std::f64::consts::PI * freq * t).sin() as f32 * env as f32 * amp;
+            }
+        };
+        let mut t = offset;
+        let mut beat_in_bar = 0usize;
+        for (bpm, bars) in [(intro_bpm, intro_bars), (main_bpm, main_bars)] {
+            let beat_sec = 60.0 / bpm;
+            for _ in 0..bars * 4 {
+                if beat_in_bar == 0 {
+                    click(&mut samples, t, 110.0, 0.95);
+                } else {
+                    click(&mut samples, t, 880.0, 0.55);
+                }
+                beat_in_bar = (beat_in_bar + 1) % 4;
+                t += beat_sec;
+            }
+        }
+        samples
+    }
+
     fn analyse(samples: &[f32]) -> GridAnalysis {
         let cancel = AtomicBool::new(false);
         analyze_grid(samples, SR, &cancel, &mut |_| {}).unwrap()
@@ -1378,8 +1912,8 @@ mod tests {
 
     #[test]
     fn cache_file_name_is_colon_safe() {
-        assert_eq!(analysis_cache_file_name("blake3:abc123"), "abc123-v1.json");
-        assert_eq!(analysis_cache_file_name(""), "audio-v1.json");
+        assert_eq!(analysis_cache_file_name("blake3:abc123"), "abc123-v2.json");
+        assert_eq!(analysis_cache_file_name(""), "audio-v2.json");
     }
 
     #[test]
@@ -1419,6 +1953,57 @@ mod tests {
                 result.first_downbeat_sec
             );
         }
+    }
+
+    #[test]
+    fn detects_tempo_change_intro_faster_than_main() {
+        // S06b regression: 4 bars at 120 BPM, then 16 bars at 90 BPM.
+        let offset = 0.3;
+        let samples = two_tempo_track(120.0, 4, 90.0, 16, offset);
+        let result = analyse(&samples);
+        assert!(
+            result.tempo_segments.len() >= 2,
+            "expected ≥2 tempo segments, got {result:?}"
+        );
+        let seg0 = &result.tempo_segments[0];
+        let seg1 = &result.tempo_segments[1];
+        assert!(
+            (seg0.bpm - 120.0).abs() <= 2.0,
+            "intro bpm {} vs 120 (segments {:?})",
+            seg0.bpm,
+            result.tempo_segments
+        );
+        assert!(
+            (seg1.bpm - 90.0).abs() <= 2.0,
+            "main bpm {} vs 90 (segments {:?})",
+            seg1.bpm,
+            result.tempo_segments
+        );
+        assert!(
+            (i64::from(seg1.start_bar) - 4).abs() <= 1,
+            "change bar {} vs 4",
+            seg1.start_bar
+        );
+        let boundary = offset + 4.0 * 4.0 * 60.0 / 120.0;
+        assert!(
+            (seg1.start_sec - boundary).abs() <= 0.08,
+            "change at {}s vs {boundary}s",
+            seg1.start_sec
+        );
+        assert!(
+            (result.bpm - seg0.bpm).abs() < 1e-9,
+            "bpm must be segment 0"
+        );
+    }
+
+    #[test]
+    fn constant_tempo_yields_no_segments() {
+        let samples = click_track(120.0, 0.25, 4, 30.0, false, 0.0, 5);
+        let result = analyse(&samples);
+        assert!(
+            result.tempo_segments.is_empty(),
+            "constant track must not invent segments: {result:?}"
+        );
     }
 
     #[test]

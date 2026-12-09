@@ -1,6 +1,6 @@
 import type { Backend } from '@/lib/backend';
 import type { OrphanedLyric, Project, Section, SectionKind } from '@/lib/project/types';
-import { barSeconds } from '@/lib/project/types';
+import { barStartSec } from '@/lib/project/types';
 import {
   changeSectionKind,
   defaultSectionName,
@@ -230,10 +230,9 @@ export function sectionTimeRange(
 ): { startSec: number; endSec: number } | null {
   const grid = project.grid;
   if (!grid) return null;
-  const barSec = barSeconds(grid);
   return {
-    startSec: grid.firstDownbeatSec + section.startBar * barSec,
-    endSec: grid.firstDownbeatSec + (section.startBar + section.barCount) * barSec,
+    startSec: barStartSec(grid, section.startBar),
+    endSec: barStartSec(grid, section.startBar + section.barCount),
   };
 }
 

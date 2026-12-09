@@ -156,9 +156,21 @@ describe('barIndexAtSec', () => {
       firstDownbeatSec: 0.4,
       source: 'analysis' as const,
       locked: false,
+      tempoSegments: [],
     };
     expect(barIndexAtSec(grid, 0.4)).toBe(0);
     expect(barIndexAtSec(grid, 0.4 + 2.5 * 2)).toBe(2);
     expect(barIndexAtSec(grid, 0.1)).toBe(-1);
+    // S06b: after bar 2 (at 4.4 s) the tempo halves to 60 BPM (4 s bars).
+    const segmented = {
+      ...grid,
+      tempoSegments: [
+        { startBar: 0, bpm: 120, startSec: 0.4 },
+        { startBar: 2, bpm: 60, startSec: 4.4 },
+      ],
+    };
+    expect(barIndexAtSec(segmented, 4.4)).toBe(2);
+    expect(barIndexAtSec(segmented, 8.3)).toBe(2);
+    expect(barIndexAtSec(segmented, 8.5)).toBe(3);
   });
 });

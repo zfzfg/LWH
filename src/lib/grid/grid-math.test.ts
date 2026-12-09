@@ -19,6 +19,7 @@ const grid: Grid = {
   firstDownbeatSec: 0.5,
   source: 'analysis',
   locked: false,
+  tempoSegments: [],
 };
 
 describe('grid-math', () => {
@@ -32,6 +33,7 @@ describe('grid-math', () => {
       firstDownbeatSec: 0,
       source: 'analysis',
       locked: false,
+      tempoSegments: [],
     };
     expect(beatUnitSeconds(sixEight)).toBeCloseTo(0.25);
   });
@@ -70,6 +72,45 @@ describe('grid-math', () => {
     expect(shiftGrid(grid, -5).firstDownbeatSec).toBe(0);
     expect(shiftGrid(grid, 99, 10).firstDownbeatSec).toBe(10);
     expect(shiftGrid(grid, 0.01).source).toBe('manual');
+  });
+
+  it('resolves bars, beats and snaps piecewise across a tempo change (S06b)', () => {
+    // 120 BPM (2 s bars) for bars 1–4 from 0.5 s, then 60 BPM (4 s bars).
+    const segmented: Grid = {
+      bpm: 120,
+      beatsPerBar: 4,
+      beatUnit: 4,
+      firstDownbeatSec: 0.5,
+      source: 'analysis',
+      locked: false,
+      tempoSegments: [
+        { startBar: 0, bpm: 120, startSec: 0.5 },
+        { startBar: 4, bpm: 60, startSec: 8.5 },
+      ],
+    };
+    expect(barIndexStartSec(segmented, 3)).toBeCloseTo(6.5, 6);
+    expect(barIndexStartSec(segmented, 4)).toBeCloseTo(8.5, 6);
+    expect(barIndexStartSec(segmented, 5)).toBeCloseTo(12.5, 6);
+    expect(positionAt(segmented, 6.5)).toMatchObject({ bar: 4, beat: 1, bpm: 120 });
+    expect(positionAt(segmented, 8.5)).toMatchObject({ bar: 5, beat: 1, bpm: 60 });
+    expect(positionAt(segmented, 10.6)).toMatchObject({ bar: 5, beat: 3, bpm: 60 });
+    expect(snapToBeat(segmented, 10.4)).toBeCloseTo(10.5, 6); // 1 s beats at 60 BPM
+    expect(snapToBar(segmented, 10.4)).toBeCloseTo(8.5, 6);
+    expect(nextBarSec(segmented, 7.0)).toBeCloseTo(8.5, 6);
+    expect(previousBarSec(segmented, 9.0)).toBeCloseTo(8.5, 6);
+  });
+
+  it('shifts all segment starts together and clears segments on manual BPM', () => {
+    const segmented: Grid = {
+      ...grid,
+      tempoSegments: [
+        { startBar: 0, bpm: 120, startSec: 0.5 },
+        { startBar: 4, bpm: 60, startSec: 8.5 },
+      ],
+    };
+    const shifted = shiftGrid(segmented, 0.25);
+    expect(shifted.tempoSegments[1]?.startSec).toBeCloseTo(8.75, 6);
+    expect(barIndexStartSec(shifted, 4)).toBeCloseTo(8.75, 6);
   });
 
   it('estimates BPM from taps with outlier rejection', () => {

@@ -11,9 +11,16 @@ import type {
   Section as GeneratedSection,
   SectionKind,
   SongLanguage,
+  TempoSegment as GeneratedTempoSegment,
 } from '@/lib/backend/bindings';
 
 export type { GridSource, OrphanedLyric, SectionKind, SongLanguage };
+
+/** One constant-tempo stretch of a variable-tempo grid (plan S06b). */
+export type TempoSegment = Omit<GeneratedTempoSegment, 'bpm' | 'startSec'> & {
+  bpm: number;
+  startSec: number;
+};
 export type ProjectMeta = GeneratedProjectMeta;
 
 /** Reference to imported backing audio (non-null duration after boundary normalization). */
@@ -22,10 +29,15 @@ export type ProjectAudio = Omit<GeneratedProjectAudio, 'durationSec'> & {
 };
 
 /** Musical beat grid (plan D09, populated from S05 onwards). */
-export type Grid = Omit<GeneratedGrid, 'bpm' | 'beatUnit' | 'firstDownbeatSec'> & {
+export type Grid = Omit<
+  GeneratedGrid,
+  'bpm' | 'beatUnit' | 'firstDownbeatSec' | 'tempoSegments'
+> & {
   bpm: number;
   beatUnit: 2 | 4 | 8;
   firstDownbeatSec: number;
+  /** Tempo segments (S06b); empty = constant tempo at `bpm`. */
+  tempoSegments: TempoSegment[];
 };
 
 /** Manual per-line timing override (S08). */
@@ -123,7 +135,41 @@ export function barSeconds(grid: Pick<Grid, 'bpm' | 'beatsPerBar' | 'beatUnit'>)
   return grid.beatsPerBar * (60 / grid.bpm);
 }
 
-/** Start time of bar `barIndex` (0-based) in seconds. */
+/** Effective tempo segments (a synthetic constant segment when empty, S06b). */
+export function tempoSegmentsOf(grid: Grid): TempoSegment[] {
+  if (grid.tempoSegments.length > 0) return grid.tempoSegments;
+  return [{ startBar: 0, bpm: grid.bpm, startSec: grid.firstDownbeatSec }];
+}
+
+/** Segment governing 0-based `barIndex` (greatest `startBar` ≤ bar). */
+export function tempoSegmentAtBar(grid: Grid, barIndex: number): TempoSegment {
+  const bar = Math.max(0, barIndex);
+  let best = tempoSegmentsOf(grid).at(0) ?? {
+    startBar: 0,
+    bpm: grid.bpm,
+    startSec: grid.firstDownbeatSec,
+  };
+  for (const seg of tempoSegmentsOf(grid)) {
+    if (seg.startBar <= bar) best = seg;
+  }
+  return best;
+}
+
+/** Bar length in seconds of 0-based `barIndex` under the tempo map (S06b). */
+export function barSecondsAt(grid: Grid, barIndex: number): number {
+  const seg = tempoSegmentAtBar(grid, barIndex);
+  return grid.beatsPerBar * (60 / seg.bpm);
+}
+
+/**
+ * Start time of bar `barIndex` (0-based, may be negative) in seconds.
+ * Piecewise under a tempo map (S06b); negative bars extrapolate segment 0.
+ */
 export function barStartSec(grid: Grid, barIndex: number): number {
-  return grid.firstDownbeatSec + barIndex * barSeconds(grid);
+  if (barIndex < 0) {
+    const seg = tempoSegmentAtBar(grid, 0);
+    return seg.startSec + barIndex * barSecondsAt(grid, 0);
+  }
+  const seg = tempoSegmentAtBar(grid, barIndex);
+  return seg.startSec + (barIndex - seg.startBar) * (grid.beatsPerBar * (60 / seg.bpm));
 }

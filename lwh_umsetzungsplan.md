@@ -2,7 +2,7 @@
 
 > **Zweck:** Ausführbarer Bauplan für LWH auf Basis von [`lwh_konzept_architektur.md`](lwh_konzept_architektur.md).
 > **Ausführung:** Verschiedene KI-Agenten arbeiten die Schritte **nacheinander** ab – ein großer Schritt pro Sitzung, **genau ein Commit pro Schritt auf `main`**, danach wird der Schritt hier abgehakt und dokumentiert.
-> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S06, 2026-12-09).
+> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S06b, 2026-12-09).
 > **Das Konzept bleibt unverändert** (Referenz). Abweichungen und Präzisierungen stehen ausschließlich in diesem Plan.
 
 ## Statusübersicht
@@ -16,6 +16,7 @@
 | S04 | Timeline & Transport: Wellenform, Playhead, Zoom, Loop | ✅ erledigt | 2026-12-09 | Antigravity |
 | S05 | Tempo, Beat-Grid & Taktart + Metronom | ✅ erledigt | 2026-12-09 | Muse Ember 1.1 Free (OpenCode) |
 | S06 | Songstruktur, Vocal-Space & Sektions-Editing | ✅ erledigt | 2026-12-09 | Muse Ember 1.1 Free (OpenCode) |
+| S06b | Tempo-Map: variable BPM-Erkennung (🔧 Korrektur zu D09) | ✅ erledigt | 2026-12-09 | Muse Ember 1.1 Free (OpenCode) |
 | S07 | Lyrics-Editor | ⬜ offen | | |
 | S08 | Karaoke-Vorschau, Bühnenfenster & Timing | ⬜ offen | | |
 | S09 | Projektdateien, Autosave & Export | ⬜ offen | | |
@@ -156,7 +157,7 @@ Diese Entscheidungen präzisieren oder korrigieren das Konzept. Neue Entscheidun
 | D06 | Wiedergabe in Rust über cpal mit eigenem Callback; Audio vollständig dekodiert im RAM, einmal per rubato auf die Geräterate resampelt. Kein Webview-Audio. | Formatunabhängig von Webview-Codecs, samplegenaue Loops, Metronom und Einzähler, später Aufnahme im selben Takt. | S00 |
 | D07 | Dekodierung mit symphonia 0.6.x; **Opus über `symphonia-adapter-libopus`**; optionaler Fallback über ein im PATH vorhandenes ffmpeg (nie gebündelt). | 🔧 Korrektur am Konzept: symphonia hat kein natives Opus (auch 0.6 verweist auf den libopus-Adapter). HE-AAC wird von symphonia ebenfalls nicht unterstützt. | S00 |
 | D08 | Tempo, Beats, Downbeats und Struktur per **eigener DSP-Implementierung** in Rust; ONNX nur optional (S14, Feature `ml`). | 🔧 Korrektur: `aubio-rs` ist eine C-Bindung, nicht mehr gepflegt und auf Windows schwer zu bauen; DSP-Basis funktioniert offline ohne Modelle. | S00 |
-| D09 | Raster-Modell mit **konstantem Tempo** (`bpm`, `beatsPerBar`, `beatUnit`, `firstDownbeatSec`). Sektionen und Zeilen referenzieren **Takte**, nicht Sekunden. | Manuelle Raster-Korrekturen verschieben alles konsistent; Beats aus DAWs haben fast immer konstantes Tempo. Tempo-Maps → Backlog B01. | S00 |
+| D09 | Raster-Modell mit **konstantem Tempo** (`bpm`, `beatsPerBar`, `beatUnit`, `firstDownbeatSec`). Sektionen und Zeilen referenzieren **Takte**, nicht Sekunden. | Manuelle Raster-Korrekturen verschieben alles konsistent; Beats aus DAWs haben fast immer konstantes Tempo. Tempo-Maps → Backlog B01. ✎ S06b: **ersetzt durch D39** (Tempo-Map) — echte Beats des Nutzers wechseln nachweislich das Tempo (s. S06b). | S00 |
 | D10 | Sektionen bilden eine **lückenlose Partition** des Songs ab dem ersten Downbeat; Audio davor ist „Vorlauf“. | Einfache Invarianten, keine Lücken/Überlappungen, property-testbar. | S00 |
 | D11 | Eigener Canvas-Wellenform-Renderer statt wavesurfer.js. | Wiedergabe liegt in Rust; volle Designkontrolle; Performance (Peaks-Pyramide, keine DOM-Last). | S00 |
 | D12 | Editor: CodeMirror 6, eine Instanz pro Sektion, visuell ein durchgehendes Lyric-Sheet. | Starke Decorations (Reime), Gutter (Takte/Silben), robuste History; Sektionen bleiben strukturell sauber getrennt. | S00 |
@@ -186,6 +187,7 @@ Diese Entscheidungen präzisieren oder korrigieren das Konzept. Neue Entscheidun
 | D36 | Analyse-Zeitkalibrierung: STFT-Flux-Peak sitzt bei ~90 % des Hann-Fensters (isoliert gemessen, Regressionstest pinnt ±12 ms); Meter aus Tiefband-Flux **und** Tiefband-Energie; Downbeat-Phase wird danach im Zeitbereich gegen RMS-Anstiege feinjustiert (Regressionstests: BPM ±0,1, Downbeat ±15 ms auf 60–174 BPM). Cache-Datei `<hash-hex>-v1.json` (Doppelpunkt aus `blake3:…` entfernt, NTFS-sicher). | Hop-Quantisierung (11,6 ms) + Fensterphase allein halten die ±15-ms-Schwelle nicht; Flux allein wird von Attack-Transienten hoher Klicks getäuscht. | S05 |
 | D37 | Globale Historie (`src/store/historyStore.ts`): Einträge sind Closures `{undoLabelKey, redoLabelKey, undo, redo}` mit vollständigen i18n-Menütexten („Rückgängig: BPM ändern“). Kontinuierliche Edits (BPM-Scrub, Nudge, Alt-Ziehen, Tap-Tempo) werden live angewendet und nach 700 ms Ruhe als **ein** Eintrag committet. Undo-Router: Textfeld (nativ) vor globaler Historie; Menü-Einträge nach Stapelzustand deaktiviert/benannt, in Textfeldern bleibt natives Undo aktiv. | D21 verlangt benannte Einträge; Scrubbing würde sonst Dutzende Einträge erzeugen. | S05 |
 | D38 | Struktur-Analyse (`analysis::structure`): Novelty als Checkerboard-Distanz kollabiert auf Segment-Mittelwerte (8-Takt-Fenster, Chroma+MFCC-artiges Timbre+Onset/Tiefband/Schwerpunkt), Peak-Picking nur auf lokalen Maxima (±2 Takte) mit 4/8/16-Längenprior; agglomeratives Clustering (Ø-Linkage) → Typ-Heuristik. Alle Sektions-Ops laufen über reine Funktionen (`lib/structure/section-ops.ts`) mit Partitions-Invariante und werden als eine Snapshot-Historie (`structure-actions.ts`) gebucht; Löschen verschiebt Text bereits hier nach `orphanedLyrics`. Vocal-Space/Tonart sind transiente Store-Daten (`audioStore.structureResult`), Persistenz folgt mit S09. | Volle SSM×Checkerboard-Faltung ist für denselben Boundary-Score unnötig teuer; reine Ops sind property-testbar und ohne UI testbar. | S06 |
+| D39 | **Tempo-Map statt Konstant-Tempo** (ersetzt D09): `Grid.tempoSegments: Vec<TempoSegment{startBar, bpm, startSec}>` (leer = konstant, Abwärtskompatibel zu alten Cache-/Projektständen; Analyse-Cache → `-v2`). Segmente partitionieren die Takte, jedes mit eigenem `startSec` (Downbeat des Starttakts) und eigener gefitteter Phase; Sektionen/Zeilen referenzieren weiter Takte (D10 bleibt). Alle Zeit↔Takt-Umrechnungen laufen piecewise über `Grid::bar_duration_sec/bar_start_sec/beat_time_sec/bar_index_at_sec` (Rust) bzw. `barSecondsAt/barStartSec/barIndexAtSec/beatTimeSec` (`lib/project/types` + `lib/grid/grid-math`); `bpm` des Grids = Tempo des ersten Segments. Manuelles BPM-Setzen (Popover/Tap/×2/÷2) ersetzt die Karte durch ein konstantes Tempo; Nudge/Shift verschiebt alle Segment-Starts. Detektion (`analysis::detect_tempo_segments`): gleitendes 6‑s-Fenster-Tempogramm (1‑s-Hop), Oktav-Äquivalente aufs globale Taktus-Frame gesnappt, Runs > 4,5 % Abweichung über ≥ 2 Fenster, Verifikation per lokalem Grid-Fit + `score_grid_range`-Vorsprung (> 0,07 und > ×1,12), Grenze = nächstes Downbeat-Paar beider Tempi um die geschätzte Wechselzeit, Phase pro Segment per RMS-Anstieg feinjustiert. | An den zwei echten Beats des Nutzers gemessen: beide wechseln das Tempo im Intro („dizzy“ 102→86 BPM ab Takt 5; „it's all my fault“ 85→102 BPM, im globalen Doppel-Taktus 170→202 ab ~7,9 s) — mit Konstant-Raster liefen Taktlinien dort sichtbar weg. Explizite Segment-Starts vermeiden Phasenzwang an der Grenze; leere Liste hält Altbestände lesbar. B01 damit erledigt. | S06b |
 
 ---
 
@@ -1097,6 +1099,51 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 
 ---
 
+### S06b – Tempo-Map: variable Tempo-Erkennung (🔧 Korrektur zu D09)
+
+**Ziel:** Beats, die an manchen Stellen ein anderes Tempo spielen (z. B. schnelleres Intro, Double-Time-Passage), werden als Tempo-Segmente erkannt — Taktlinien, Metronom, Sektions- und Vocal-Space-Zeiten folgen der Karte statt eines Konstant-Rasters. Als 🔧 **Korrektur** zwischen S06 und S07 eingeschoben (Nutzer-Vorgabe): Die Analyse der zwei echten Beats des Nutzers (`C:\Users\zfzfg\Music\OnionMedia\Heruntergeladen\Beats`) zeigte echte Tempo-Wechsel in beiden Dateien; D09 („DAW-Beats sind konstant“) ist damit für die Praxis widerlegt → D39, B01 erledigt.
+**Voraussetzungen:** S05, S06.
+
+**Aufgaben**
+- [x] Vorab-Analyse der echten Beats mit dem bestehenden Programm (lokale Tempogramm-Spuren, 4‑s-/8‑s-Fenster): „dizzy“: Intro 0–~6 s bei 102 BPM, Hauptteil konstant 86 BPM (globale Analyse fand 86/2‑4, Intro-Taktlinien liefen weg); „it's all my fault“: Intro 0–~8 s bei 85 BPM, Hauptteil 101/102 BPM (global fälschlich 202 Doppel-Taktus). Keine durchgehenden Double-Time-Teile (Onset-Dichte konstant); nur kurze Übergangsfenster (~169 BPM bei „dizzy“ um 52,9 s / 96,9 s) — Kandidatenfilter muss solche Fills verwerfen.
+- [x] Modell: `TempoSegment { startBar, bpm, startSec }` in `lwh-core::project::Grid` (`tempo_segments`, serde-default = leer/konstant) + `GridAnalysis.tempo_segments`, `into_grid` übernimmt; piecewise Helfer (`segment_at_bar`, `bar_duration_sec`, `bar_start_sec`, `beat_time_sec`, `bar_index_at_sec`, `beat_index_at_sec`, `bar_start_times`) mit Unit-Tests (inkl. Konstant-Kompatibilität).
+- [x] Detektion in `lwh-core::analysis` (`detect_tempo_segments`, D39): Fenster-Tempogramm-Runs > 4,5 % Abweichung → lokaler Grid-Fit (DP + IRLS + Snap) → Verifikation per `score_grid_range` gegen das globale Raster → Segment-Assemblierung mit Downbeat-Paar-Grenze → Phasen-Feinschliff pro Segment (`refined_shift_sec`); Analyse-Cache-Version 1 → 2.
+- [x] Struktur-Analyse piecewise: `total_bars_for`, Bar-Aggregation und Vocal-Space pro Beat nutzen `bar_start_times`/`beat_time_sec` statt konstanter Bar-/Beat-Länge.
+- [x] Engine: `EngineGrid.tempo_segments` (`EngineTempoSegment`), Klick-Events werden segmentweise gebaut (Renderer-Test mit Tempo-Wechsel).
+- [x] Frontend: `grid-math.ts` vollständig piecewise (`positionAt` inkl. `bpm`, `snapToBeat/Bar`, `next/previousBarSec`, `beatTimeSec`, `barIndexAtSec`; `withBpm` löscht die Karte, `shiftGrid` verschiebt alle Starts); `types.ts` (`tempoSegmentsOf`, `tempoSegmentAtBar`, `barSecondsAt`, `barStartSec` piecewise); `waveform-draw` (Rasterlinien + Taktzahlen), `SectionTrack`, `VocalSpaceStrip`, `sectionTimeRange`, `section-ops`, Timeline-Kontextmenü, Mock-Struktur auf die Helfer umgestellt; Grid-Popover zeigt die erkannten Wechsel (DE/EN) mit Hinweis, dass manuelles Tempo die Karte ersetzt.
+- [x] CLI (`examples/analyze`) gibt die Segmente aus; Bindings neu generiert (`pnpm bindings`).
+
+**Tests**
+- [x] Synthetischer Zwei-Tempo-Track (4 Takte 120 BPM → 16 Takte 90 BPM): Segmente, BPMs ±2, Wechsel bei Takt 4 ±1 und ±80 ms erkannt; Konstant-Track (120 BPM, 30 s) liefert keine Segmente.
+- [x] Rust: `project::Grid` piecewise (Bar-/Beat-Zeiten, Sekunde→Takt über die Grenze), `structure::total_bars_for` mit Segmenten, Engine-Klicks folgen der Karte (kein Klick auf alter Rasterposition).
+- [x] TS: `grid-math` piecewise (Position/Snap/Navigation über die Grenze, Shift aller Starts), `section-ops::barIndexAtSec` mit Segmenten.
+
+**Akzeptanzkriterien**
+- [x] Beide echten Beats segmentieren korrekt (Zahlen unten); Konstant-Beats bleiben segmentfrei (synthetischer Regressionstest).
+- [x] `pnpm check` grün; Raster-Analyse bleibt im 3‑s-Budget (2‑min-Tracks < 0,65 s gemessen).
+
+**Commit:** `feat(S06b): tempo-map detection for sections with different tempo`
+
+> **Status:** ✅ erledigt · **Datum:** 2026-12-09 · **Ausgeführt von:** Muse Ember 1.1 Free (OpenCode) · **Commit:** `feat(S06b): tempo-map detection for sections with different tempo`
+>
+> **Zusammenfassung:** LWH erkennt jetzt Tempo-Wechsel innerhalb eines Beats: Die Raster-Analyse vergleicht gleitende Fenster-Tempi mit dem globalen Fit, verifiziert abweichende Regionen mit einem eigenen Grid-Fit und baut eine Tempo-Map (`tempo_segments`) — begrenzt auf das nächste gemeinsame Downbeat-Paar, mit feinjustierter Phase je Segment. Raster, Metronom (Engine), Struktur- und Vocal-Space-Analyse sowie alle Frontend-Zeitumrechnungen laufen piecewise über die Karte; das Grid-Popover listet die Wechsel. Echte Beats (nicht eingecheckt): „dizzy“ → 102 BPM Takte 1–4 (0,652–5,327 s), dann 86 BPM ab Takt 5; „it's all my fault“ → 170 BPM Takte 1–5 (0,843–7,943 s), dann 202 BPM ab Takt 6 (die globalen Darüber-Oktavwerte 85/101 ×2; der Taktus-Oktavfehler des Konstant-Fits bleibt vorbekannt und wird nur konsistent mitsegmentiert).
+>
+> **Abweichungen vom Plan:**
+> - 🔧 Korrektur: D09 (Konstant-Tempo) durch Tempo-Map D39 ersetzt; Schritt als S06b zwischen S06 und S07 eingeschoben (Nutzer-Vorgabe) — Grund: beide echten Beats wechseln nachweislich das Tempo (Intro 102 vs. 86 BPM bzw. 85 vs. 102 BPM in der lokalen Analyse) — Auswirkung: `Grid`/`GridAnalysis` um `tempo_segments` erweitert, Analyse-Cache `-v2`, B01 erledigt; S07 baut auf den piecewise Helfern auf.
+> - ✨ Verbesserung: Segment-`startSec` wird explizit gespeichert statt aus dem Vorgängersegment abgeleitet — Grund: jedes Segment trägt seine eigene gefittete Phase; eine Grenze muss nicht exakt auf der Vorgänger-Taktlinie liegen — Auswirkung: robuste Grenzen auch bei leicht versetzten DAW-Tempo-Automationen.
+> - ⏩ Verschoben: manuelles Editieren einzelner Segmente im Popover (BPM je Segment) → Backlog (B15) — Grund: die Karte ist Analyseergebnis; manuelles Setzen kollabiert bewusst zum Konstant-Tempo (dokumentiert in der UI).
+>
+> **Angepasste spätere Schritte:** S07 (`✎ S06b`: Editor-Zeiten nur über `grid-math`-Helfer — `barIndexStartSec`/`positionAt`/`snapToBeat` sind bereits piecewise; `sectionTimeRange` ebenso), S08 (`✎ S06b`: Einzähler/Karaoke-Timing über dieselben Helfer; Metronom-Klicks in der Engine folgen der Karte bereits)
+> **Verifikation:** `pnpm check` ✅ · `pnpm tauri build` ✅ · Tests: 89 Rust (45 `lwh_lib` + 1 `bindings` + 43 `lwh_core`, 1 ignorierter S03-Benchmark) / 287 TS · Release-CLI an den zwei echten Beats: „dizzy“ (102,24 s) Grid 482 ms → Segmente 102 BPM (0,652–5,327 s) / 86 BPM ab Takt 5, Struktur 440 ms; „it's all my fault“ (131,03 s) Grid 617 ms → 170 BPM (0,843–7,943 s) / 202 BPM ab Takt 6, Struktur 564 ms · synthetisch: Zwei-Tempo-Track exakt (120→90 BPM, Grenze Takt 5/8,30 s), Konstant-Track segmentfrei.
+> **Design-Checkliste §3.11:** ✅ mit Einschränkungen — Segment-Liste im Popover nur aus Tokens/DE+EN (`grid.tempoSegments*`), als Text (nie nur Farbe), Tastatur unverändert bedienbar · übrige Punkte wie S05/S06 mitgeprüft (Playwright-Screenshots im `pnpm check` bzw. `pnpm test:ui`-Lauf) · macOS/Linux nur per Code/CI wie bisher.
+> **Bekannte Probleme / offene Punkte:** Oktavfehler des globalen Fits (z. B. 202 statt 101 BPM bei „it's all my fault“) werden durch die Segmentierung nicht korrigiert — die Karte ist relativ zum globalen Taktus konsistent (Taktlängen stimmen, Taktart-Zählung bleibt die des Konstant-Fits). Sehr kurze Tempo-Passagen (< ~5 s / < 2 Fenster) werden bewusst nicht segmentiert (Fill-Schutz). Manuelles BPM im Popover löscht die Karte (UI-Hinweis vorhanden).
+> **Hinweise für den nächsten Schritt:**
+> - Alle Zeit↔Takt-Umrechnungen über `src/lib/grid/grid-math.ts` bzw. `barStartSec`/`barSecondsAt` aus `lib/project/types.ts` — nie `grid.firstDownbeatSec + bar * barSeconds(grid)` selbst rechnen (das ist nur für Segment 0 richtig). `Grid.bpm` = Tempo von Segment 0; bei >1 Segmenten zeigt das Popover die Karte.
+> - `GridAnalysis.tempoSegments`/`Grid.tempoSegments` sind `[]` bei Konstant-Tempo (Altprojekte/-caches ohne Feld laden weiter); Analyse-Cache ist jetzt `<hash>-v2.json`.
+> - `EngineGrid` ist nicht mehr `Copy` (Segmentliste); Metronom-Klicks entstehen aus `segments()` im Renderer.
+
+---
+
 ### S07 – Lyrics-Editor
 
 **Ziel:** Das Herzstück – ein Lyric-Sheet, dessen Zeilen an Sektionen und Takte gebunden sind.
@@ -1107,6 +1154,7 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 - [ ] Bereiche „Notizen“ (zeitlos, für Ideen) und „Nicht zugeordnet“ (Texte gelöschter Sektionen, in Sektionen verschiebbar).
 - [ ] Synchronisation Struktur ↔ Editor: neue/geteilte/zusammengeführte/gelöschte Sektionen aktualisieren den Editor; Löschen einer Sektion mit Text verschiebt den Text nach „Nicht zugeordnet“ (rückgängig machbar); Umbenennen wirkt in beide Richtungen.
   ✎ S06: Ops + Undo + Orphan-Verschiebung sind bereits implementiert (`structure-actions.ts`); S07 ergänzt nur die Editor-Synchronisation und die „Nicht zugeordnet“-UI.
+  ✎ S06b: Das Raster kann eine Tempo-Map sein (`grid.tempoSegments`, D39): Zeilenzeiten ausschließlich über `grid-math`/`barStartSec` ableiten (piecewise), nie mit konstanter Barlänge rechnen.
 - [ ] CodeMirror: Theme aus Tokens (Lyrics-Font 17 px, Zeilenhöhe 1,65), History, Zeilenumbruch, Platzhalter „Schreib die erste Zeile…“, Rechtschreibprüfung mit `lang` = Song-Sprache; Esc verlässt den Editor (danach wirkt die Leertaste als Play/Pause); eigene Keymap überschreibt `Mod-Enter` (Play/Pause).
 - [ ] Linker Gutter: Taktnummer(n) je Zeile gemäß „Zeilen pro Takt“ (D13); Leerzeile = Pausentakt (gedimmt); Zeilen jenseits der Sektionslänge markiert („+2 Takte über Sektionsende“); Rest-Hinweis („4 Takte frei“).
 - [ ] Rechter Gutter (Basis): Silbenzahl je Zeile über `phonetics_analyze_lines` (lwh-core, vorerst heuristisch: Vokalgruppen + einfache Sprachregeln DE/EN; Batch, 150 ms Debounce, Cache je Zeilentext). Die API so gestalten, dass S10 nur das Backend austauscht.
@@ -1408,7 +1456,7 @@ KIs ergänzen hier Ideen, die sie nicht umgesetzt haben (mit Quelle „aus S0x�
 
 | ID | Idee | Quelle |
 |---|---|---|
-| B01 | Tempo-Map (variable BPM, Live-Aufnahmen) | Plan (D09) |
+| B01 | ~~Tempo-Map (variable BPM, Live-Aufnahmen)~~ ✅ erledigt in S06b (D39) | Plan (D09) |
 | B02 | Übungstempo mit tonhöhenerhaltendem Time-Stretching | Plan |
 | B03 | Flow-Raster: Silben auf ein 16tel-Raster pro Takt legen und Flow-Patterns gestalten | Plan |
 | B04 | Mehrere Beat-Versionen bzw. Spuren pro Projekt | Plan |
@@ -1422,6 +1470,7 @@ KIs ergänzen hier Ideen, die sie nicht umgesetzt haben (mit Quelle „aus S0x�
 | B12 | Menü-Mnemonics unter Windows („&Datei“, Alt+D) – Labels je Sprache mit eindeutigen Zugriffstasten | aus S02 |
 | B13 | Einstellungsfenster passt seine Höhe dem aktiven Bereich an (HIG `settings.md`), statt bei großer Oberflächengröße zu scrollen | aus S02 |
 | B14 | Sichtbare Warnung bei instabilem Tempo (Schwelle an echten Beats kalibrieren, dann Badge im Raster-Popover statt nur Zahlen) | aus S05 |
+| B15 | Tempo-Segmente manuell editieren (BPM/Grenze je Segment im Raster-Popover) statt nur „löschen durch manuelles Tempo“ | aus S06b |
 
 ---
 

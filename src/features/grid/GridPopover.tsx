@@ -316,15 +316,12 @@ export function GridPopover({ project }: { project: Project }) {
                   size="sm"
                   disabled={locked}
                   onClick={() => {
+                    const target = Math.max(
+                      0,
+                      Math.min(project.audio.durationSec, getPlaybackPosition()),
+                    );
                     discreteEdit(
-                      {
-                        ...grid,
-                        firstDownbeatSec: Math.max(
-                          0,
-                          Math.min(project.audio.durationSec, getPlaybackPosition()),
-                        ),
-                        source: 'manual',
-                      },
+                      shiftGrid(grid, target - grid.firstDownbeatSec, project.audio.durationSec),
                       'downbeat',
                     );
                   }}
@@ -402,6 +399,26 @@ export function GridPopover({ project }: { project: Project }) {
                   }}
                 />
               </div>
+
+              {grid.tempoSegments.length > 1 && (
+                <div
+                  className="flex flex-col gap-1 border-t border-line pt-2"
+                  data-testid="tempo-segments"
+                >
+                  <p className="text-footnote text-fg-2">{t('grid.tempoSegments')}</p>
+                  <ul className="flex flex-col gap-0.5">
+                    {grid.tempoSegments.map((seg) => (
+                      <li key={seg.startBar} className="tabular text-footnote text-fg-1">
+                        {t('grid.tempoSegment', {
+                          bar: seg.startBar + 1,
+                          bpm: formatNumber(seg.bpm, i18n.language, 1),
+                        })}
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="text-footnote text-fg-3">{t('grid.tempoSegmentsHint')}</p>
+                </div>
+              )}
 
               {analysis && (
                 <div className="flex flex-col gap-1 border-t border-line pt-2">

@@ -36,7 +36,7 @@ import { useBackend, type PeakPyramidInfo } from '@/lib/backend';
 import { createDemoPeaks } from '@/lib/demo/demo-project';
 import { formatTime } from '@/lib/format/time';
 import { usePlatform } from '@/lib/platform';
-import { barSeconds, barStartSec, type Project } from '@/lib/project/types';
+import { barStartSec, type Project } from '@/lib/project/types';
 import { executeCommand, useCommand, useCommandBus } from '@/lib/shortcuts/command-bus';
 import { useShortcutText } from '@/lib/shortcuts/format';
 import {
@@ -72,7 +72,7 @@ import {
   drawWaveformLayers,
   readTimelineColors,
 } from './waveform-draw';
-import { positionAt, snapToBeat } from '@/lib/grid/grid-math';
+import { barIndexAtSec, positionAt, snapToBeat } from '@/lib/grid/grid-math';
 import { applyGrid, applyGridLive, commitLiveGridEdit } from '@/store/grid-actions';
 import { useProjectStore } from '@/store/projectStore';
 
@@ -826,10 +826,7 @@ export function Timeline({ project, height }: TimelineProps) {
             const g = gridRef.current;
             setContextSectionId(
               g
-                ? (sectionAtBar(
-                    project.sections,
-                    Math.max(0, Math.floor((sec - g.firstDownbeatSec) / barSeconds(g))),
-                  )?.id ?? null)
+                ? (sectionAtBar(project.sections, Math.max(0, barIndexAtSec(g, sec)))?.id ?? null)
                 : null,
             );
           }}

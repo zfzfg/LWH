@@ -109,6 +109,7 @@ export function createDemoProject(): Project {
       firstDownbeatSec: FIRST_DOWNBEAT,
       source: 'analysis',
       locked: false,
+      tempoSegments: [],
     },
     sections,
     notes: 'Hook vielleicht eine Oktave höher?\nBridge: Kick allein, dann alles zurück.',

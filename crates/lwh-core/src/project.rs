@@ -103,12 +103,31 @@ pub struct ProjectAudio {
     pub channels: u16,
 }
 
-/// Constant-tempo musical beat grid (plan D09).
+/// One constant-tempo stretch of a variable-tempo grid (plan S06b, extends D09).
+///
+/// Segments partition the bars: segment *i* covers bars
+/// `[start_bar, start_bar_of_next)` (the last one extends to the audio end).
+/// `start_sec` is the downbeat time of `start_bar`; keeping it explicit lets
+/// each segment carry its own fitted phase, so a tempo change does not have to
+/// land exactly on the previous segment's bar line.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct TempoSegment {
+    /// 0-based index of the first bar played at this tempo.
+    pub start_bar: u32,
+    /// Beats per minute inside this segment (counts `beat_unit` beats).
+    pub bpm: f64,
+    /// Downbeat time of `start_bar` in seconds.
+    pub start_sec: f64,
+}
+
+/// Musical beat grid (plan D09; variable tempo via `tempo_segments`, S06b).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct Grid {
-    /// Beats per minute.
+    /// Beats per minute of the first (or only) tempo segment.
     pub bpm: f64,
     /// Beats (numerator) per bar.
     pub beats_per_bar: u32,
@@ -120,6 +139,130 @@ pub struct Grid {
     pub source: GridSource,
     /// Prevents accidental edits or overwrites during re-analysis.
     pub locked: bool,
+    /// Tempo segments; empty means constant tempo at `bpm` (legacy grids).
+    /// When non-empty the first segment starts at bar 0 and its `bpm` equals
+    /// this `bpm` field.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tempo_segments: Vec<TempoSegment>,
+}
+
+impl Grid {
+    /// Effective tempo segments (a synthetic constant segment when empty).
+    pub fn segments(&self) -> Vec<TempoSegment> {
+        if self.tempo_segments.is_empty() {
+            vec![TempoSegment {
+                start_bar: 0,
+                bpm: self.bpm,
+                start_sec: self.first_downbeat_sec,
+            }]
+        } else {
+            self.tempo_segments.clone()
+        }
+    }
+
+    /// Segment governing `bar` (greatest `start_bar` ≤ `bar`).
+    pub fn segment_at_bar(&self, bar: u32) -> TempoSegment {
+        let segments = self.segments();
+        let mut best: Option<&TempoSegment> = None;
+        for seg in &segments {
+            if seg.start_bar <= bar {
+                best = Some(seg);
+            }
+        }
+        // `segments()` never yields an empty list.
+        best.cloned().unwrap_or(TempoSegment {
+            start_bar: 0,
+            bpm: self.bpm,
+            start_sec: self.first_downbeat_sec,
+        })
+    }
+
+    /// Bar length in seconds for a tempo of `bpm` unit beats per minute.
+    pub fn bar_duration_for_bpm(&self, bpm: f64) -> f64 {
+        f64::from(self.beats_per_bar.max(1)) * 60.0 / bpm.max(1e-9)
+    }
+
+    /// Bar length of `bar` in seconds under this grid's tempo map.
+    pub fn bar_duration_sec(&self, bar: u32) -> f64 {
+        self.bar_duration_for_bpm(self.segment_at_bar(bar).bpm)
+    }
+
+    /// Start time of 0-based `bar` (negative bars extrapolate segment 0).
+    pub fn bar_start_sec(&self, bar: i64) -> f64 {
+        if bar < 0 {
+            let seg = self.segment_at_bar(0);
+            let dur = self.bar_duration_for_bpm(seg.bpm);
+            return seg.start_sec + bar as f64 * dur;
+        }
+        let seg = self.segment_at_bar(bar as u32);
+        let dur = self.bar_duration_for_bpm(seg.bpm);
+        seg.start_sec + (bar as f64 - f64::from(seg.start_bar)) * dur
+    }
+
+    /// Time of global 0-based beat `beat_index` (0 = first downbeat's beat 1).
+    pub fn beat_time_sec(&self, beat_index: i64) -> f64 {
+        let per_bar = i64::from(self.beats_per_bar.max(1));
+        let bar = beat_index.div_euclid(per_bar);
+        let in_bar = beat_index.rem_euclid(per_bar);
+        let seg = self.segment_at_bar(bar.max(0) as u32);
+        let unit = 60.0 / seg.bpm.max(1e-9);
+        self.bar_start_sec(bar) + in_bar as f64 * unit
+    }
+
+    /// All bar start times from bar 0 while `start < duration_sec`
+    /// (plus the first start at/after the duration, for range checks).
+    pub fn bar_start_times(&self, duration_sec: f64) -> Vec<f64> {
+        let mut starts = Vec::new();
+        let mut bar: i64 = 0;
+        loop {
+            let t = self.bar_start_sec(bar);
+            starts.push(t);
+            if t >= duration_sec || starts.len() > 1_000_000 {
+                break;
+            }
+            bar += 1;
+        }
+        starts
+    }
+
+    /// 0-based bar index containing `sec` (negative in the pre-roll; the
+    /// segment governing `sec` is found by `start_sec`, so a bar that is
+    /// truncated/extended at a tempo change still maps consistently).
+    pub fn bar_index_at_sec(&self, sec: f64) -> i64 {
+        let segments = self.segments();
+        // Segment whose start_sec is the greatest one ≤ sec (segment 0 in
+        // the pre-roll, extrapolated backwards).
+        let mut idx = 0usize;
+        for (i, seg) in segments.iter().enumerate() {
+            if seg.start_sec <= sec {
+                idx = i;
+            } else {
+                break;
+            }
+        }
+        let seg = &segments[idx];
+        let dur = self.bar_duration_for_bpm(seg.bpm);
+        if dur <= 0.0 {
+            return 0;
+        }
+        let rel = (sec - seg.start_sec) / dur;
+        #[allow(clippy::cast_possible_truncation)]
+        let bars_in = rel.floor() as i64;
+        i64::from(seg.start_bar) + bars_in
+    }
+
+    /// Global 0-based beat index containing `sec` (may be negative).
+    pub fn beat_index_at_sec(&self, sec: f64) -> i64 {
+        let bar = self.bar_index_at_sec(sec);
+        let seg = self.segment_at_bar(bar.max(0) as u32);
+        let unit = 60.0 / seg.bpm.max(1e-9);
+        if unit <= 0.0 {
+            return bar * i64::from(self.beats_per_bar.max(1));
+        }
+        let in_bar = ((sec - self.bar_start_sec(bar)) / unit).floor() as i64;
+        let in_bar = in_bar.clamp(0, i64::from(self.beats_per_bar.max(1)) - 1);
+        bar * i64::from(self.beats_per_bar.max(1)) + in_bar
+    }
 }
 
 /// Manual timing override for a single lyric line (tap-to-sync, S08).
@@ -227,6 +370,7 @@ mod tests {
                 first_downbeat_sec: 0.5,
                 source: GridSource::Analysis,
                 locked: false,
+                tempo_segments: vec![],
             }),
             sections: vec![Section {
                 id: "sec-1".into(),
@@ -249,5 +393,69 @@ mod tests {
         assert!(json["meta"].get("mood").is_none());
         let parsed: Project = serde_json::from_value(json).unwrap();
         assert_eq!(parsed, project);
+    }
+
+    fn grid_with_segments() -> Grid {
+        // 4/4: bars 0..8 at 120 BPM (2 s/bar) from 0.5 s, then 60 BPM (4 s/bar).
+        Grid {
+            bpm: 120.0,
+            beats_per_bar: 4,
+            beat_unit: 4,
+            first_downbeat_sec: 0.5,
+            source: GridSource::Analysis,
+            locked: false,
+            tempo_segments: vec![
+                TempoSegment {
+                    start_bar: 0,
+                    bpm: 120.0,
+                    start_sec: 0.5,
+                },
+                TempoSegment {
+                    start_bar: 8,
+                    bpm: 60.0,
+                    start_sec: 16.5,
+                },
+            ],
+        }
+    }
+
+    #[test]
+    fn grid_piecewise_bar_and_beat_times() {
+        let grid = grid_with_segments();
+        assert!((grid.bar_start_sec(0) - 0.5).abs() < 1e-9);
+        assert!((grid.bar_start_sec(7) - 14.5).abs() < 1e-9);
+        assert!((grid.bar_start_sec(8) - 16.5).abs() < 1e-9);
+        assert!((grid.bar_start_sec(9) - 20.5).abs() < 1e-9);
+        // Backwards extrapolation into the pre-roll uses segment 0.
+        assert!((grid.bar_start_sec(-1) + 1.5).abs() < 1e-9);
+        // Beat 32 = bar 8 beat 1; beat 35 = bar 8 beat 4 (1 s at 60 BPM).
+        assert!((grid.beat_time_sec(32) - 16.5).abs() < 1e-9);
+        assert!((grid.beat_time_sec(35) - 19.5).abs() < 1e-9);
+        // Seconds -> bar/beat round trips on both sides of the change.
+        assert_eq!(grid.bar_index_at_sec(15.0), 7);
+        assert_eq!(grid.bar_index_at_sec(16.5), 8);
+        assert_eq!(grid.bar_index_at_sec(20.4), 8);
+        assert_eq!(grid.beat_index_at_sec(19.5), 35);
+        assert_eq!(grid.beat_index_at_sec(0.4), -1);
+        let starts = grid.bar_start_times(21.0);
+        assert_eq!(starts.len(), 11); // bars 0..10 (20.5 < 21 ≤ 24.5)
+        assert!((starts[10] - 24.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn grid_without_segments_is_constant() {
+        let grid = Grid {
+            bpm: 92.0,
+            beats_per_bar: 4,
+            beat_unit: 4,
+            first_downbeat_sec: 0.5,
+            source: GridSource::Manual,
+            locked: false,
+            tempo_segments: vec![],
+        };
+        let bar = 4.0 * 60.0 / 92.0;
+        assert!((grid.bar_start_sec(10) - (0.5 + 10.0 * bar)).abs() < 1e-9);
+        assert_eq!(grid.bar_index_at_sec(0.5 + 10.0 * bar + 0.01), 10);
+        assert_eq!(grid.segments().len(), 1);
     }
 }

@@ -34,6 +34,16 @@ export type {
   UiLanguageSetting,
 } from './bindings';
 
+/** One constant-tempo stretch of a variable-tempo grid (non-null floats, S06b). */
+export interface TempoSegment {
+  /** 0-based index of the first bar played at this tempo. */
+  startBar: number;
+  /** Grid-unit BPM inside this segment. */
+  bpm: number;
+  /** Downbeat time of `startBar` in seconds. */
+  startSec: number;
+}
+
 /** Grid-analysis result with non-null floats after boundary normalization (S05). */
 export interface GridAnalysis {
   bpm: number;
@@ -43,6 +53,8 @@ export interface GridAnalysis {
   confidence: number;
   bpmCandidates: { bpm: number; score: number }[];
   tempoStability: number;
+  /** Detected tempo segments; empty = constant tempo at `bpm` (S06b). */
+  tempoSegments: TempoSegment[];
 }
 
 /** One detected section (non-null floats after boundary normalization, S06). */

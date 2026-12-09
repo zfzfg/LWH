@@ -1,6 +1,6 @@
 import { translate } from '@/i18n';
+import { barIndexAtSec as gridBarIndexAtSec } from '@/lib/grid/grid-math';
 import type { Grid, Section, SectionKind } from '@/lib/project/types';
-import { barSeconds } from '@/lib/project/types';
 
 /**
  * Pure section operations (plan S06, D10). Every operation receives the
@@ -72,7 +72,7 @@ export function sectionAtBar(sections: readonly Section[], bar: number): Section
 
 /** Bar index (0-based) containing `sec` under `grid` (negative in pre-roll). */
 export function barIndexAtSec(grid: Grid, sec: number): number {
-  return Math.floor((sec - grid.firstDownbeatSec) / barSeconds(grid));
+  return gridBarIndexAtSec(grid, sec);
 }
 
 /** Empty section shell for a bar span. */

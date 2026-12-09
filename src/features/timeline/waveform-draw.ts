@@ -1,5 +1,6 @@
 import { formatTime } from '@/lib/format/time';
-import { barSeconds, type Grid } from '@/lib/project/types';
+import { barIndexAtSec, beatTimeSec } from '@/lib/grid/grid-math';
+import { barStartSec, tempoSegmentAtBar, type Grid } from '@/lib/project/types';
 import { computeTimeTicks, timeToX, type TimelineViewport } from './viewport';
 
 /** Beat/bar grid lines for a viewport (plan S05); `null` when no grid exists. */
@@ -17,19 +18,16 @@ export function computeGridLines(
   durationSec: number,
 ): GridLines | null {
   if (!grid || viewport.visibleDurationSec <= 0 || durationSec <= 0) return null;
-  const bar = barSeconds(grid);
-  const unit = bar / grid.beatsPerBar;
-  if (!(bar > 0) || !(unit > 0)) return null;
   const viewEnd = viewport.viewStartSec + viewport.visibleDurationSec;
   const bars: number[] = [];
   const beats: number[] = [];
-  const firstBarIdx = Math.floor((viewport.viewStartSec - grid.firstDownbeatSec) / bar) - 1;
-  const lastBarIdx = Math.ceil((viewEnd - grid.firstDownbeatSec) / bar) + 1;
+  const firstBarIdx = barIndexAtSec(grid, viewport.viewStartSec) - 1;
+  const lastBarIdx = barIndexAtSec(grid, viewEnd) + 1;
   for (let k = firstBarIdx; k <= lastBarIdx && bars.length < 4096; k++) {
-    const t = grid.firstDownbeatSec + k * bar;
+    const t = barStartSec(grid, k);
     if (t >= 0 && t <= durationSec) bars.push(t);
     for (let b = 0; b < grid.beatsPerBar && beats.length < 8192; b++) {
-      const bt = t + b * unit;
+      const bt = beatTimeSec(grid, k * grid.beatsPerBar + b);
       if (bt >= 0 && bt <= durationSec) beats.push(bt);
     }
   }
@@ -349,7 +347,6 @@ export function drawRulerCanvas(
 
   // Grid: bar ticks with numbers + shaded, labelled pre-roll.
   if (grid) {
-    const barSec = barSeconds(grid);
     const viewEnd = viewport.viewStartSec + viewport.visibleDurationSec;
     const preEndX = timeToX(Math.min(grid.firstDownbeatSec, durationSec), viewport, widthPx);
     if (preEndX > 0) {
@@ -362,20 +359,19 @@ export function drawRulerCanvas(
         ctx.fillText(preRollLabel, 4, 5);
       }
     }
-    const firstIdx = Math.max(
-      0,
-      Math.floor((viewport.viewStartSec - grid.firstDownbeatSec) / barSec),
-    );
-    const lastIdx = Math.ceil((viewEnd - grid.firstDownbeatSec) / barSec);
-    const pxPerBar = (barSec / viewport.visibleDurationSec) * widthPx;
+    const firstIdx = Math.max(0, barIndexAtSec(grid, viewport.viewStartSec));
+    const lastIdx = barIndexAtSec(grid, viewEnd);
     ctx.strokeStyle = colors.text2;
     ctx.lineWidth = 1 / dpr;
     for (let k = firstIdx; k <= lastIdx; k++) {
-      const t = grid.firstDownbeatSec + k * barSec;
+      const t = barStartSec(grid, k);
       if (t < 0 || t > durationSec) continue;
       const x = timeToX(t, viewport, widthPx);
       if (x < -1 || x > widthPx + 1) continue;
       const px = alignX(x);
+      const seg = tempoSegmentAtBar(grid, k);
+      const pxPerBar =
+        ((grid.beatsPerBar * (60 / seg.bpm)) / viewport.visibleDurationSec) * widthPx;
       ctx.globalAlpha = 0.9;
       ctx.beginPath();
       ctx.moveTo(px, 0);

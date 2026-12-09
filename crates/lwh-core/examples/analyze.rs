@@ -63,6 +63,24 @@ fn main() {
             for c in &g.bpm_candidates {
                 println!("  {:.2} BPM (score {:.3})", c.bpm, c.score);
             }
+            if g.tempo_segments.len() > 1 {
+                println!("tempo segments:");
+                for (i, s) in g.tempo_segments.iter().enumerate() {
+                    let end = g
+                        .tempo_segments
+                        .get(i + 1)
+                        .map_or(decoded.metadata.duration_sec, |n| n.start_sec);
+                    println!(
+                        "  bars {}+  {:.2} BPM  from {:.3} s to {:.3} s",
+                        s.start_bar + 1,
+                        s.bpm,
+                        s.start_sec,
+                        end
+                    );
+                }
+            } else {
+                println!("tempo segments: (constant)");
+            }
             // Structure under the detected grid (plan S06).
             let grid = g.clone().into_grid();
             let structure_started = Instant::now();

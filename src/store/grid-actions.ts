@@ -119,6 +119,7 @@ export function gridFromAnalysis(analysis: GridAnalysis): Grid {
     firstDownbeatSec: analysis.firstDownbeatSec,
     source: 'analysis',
     locked: false,
+    tempoSegments: analysis.tempoSegments,
   };
 }
 

@@ -82,6 +82,11 @@ function normalizeGridAnalysis(raw: BindingsGridAnalysis): GridAnalysis {
       score: c.score ?? 0,
     })),
     tempoStability: raw.tempoStability ?? 0,
+    tempoSegments: (raw.tempoSegments ?? []).map((s) => ({
+      startBar: s.startBar,
+      bpm: s.bpm ?? 0,
+      startSec: s.startSec ?? 0,
+    })),
   };
 }
 

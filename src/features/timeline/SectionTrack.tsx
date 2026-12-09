@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatTime } from '@/lib/format/time';
-import { barStartSec, barSeconds, type Project, type Section } from '@/lib/project/types';
+import { barStartSec, type Project, type Section } from '@/lib/project/types';
 import { sectionAtBar } from '@/lib/structure/section-ops';
-import { snapToBeat } from '@/lib/grid/grid-math';
+import { barIndexAtSec, snapToBar, snapToBeat } from '@/lib/grid/grid-math';
 import { sectionColor, sectionFill } from '@/features/shell/section-colors';
 import { useProjectStore } from '@/store/projectStore';
 import { moveSectionBoundary, renameSectionById } from '@/store/structure-actions';
@@ -70,7 +70,6 @@ export function SectionTrack({
 
   if (!grid || project.sections.length === 0) return null;
 
-  const barSec = barSeconds(grid);
   const boundaryX = (bar: number) => timeToX(barStartSec(grid, bar), viewport, width);
 
   const clientXToSec = (clientX: number): number => {
@@ -84,7 +83,7 @@ export function SectionTrack({
     const left = project.sections[index];
     const right = project.sections[index + 1];
     if (!left || !right) return 0;
-    const raw = Math.round((sec - grid.firstDownbeatSec) / barSec);
+    const raw = barIndexAtSec(grid, snapToBar(grid, sec));
     return Math.max(left.startBar + 1, Math.min(right.startBar + right.barCount - 1, raw));
   };
 
@@ -141,7 +140,7 @@ export function SectionTrack({
       className="relative h-6 shrink-0 overflow-hidden border-b border-line"
       onContextMenu={(event) => {
         const sec = clientXToSec(event.clientX);
-        const bar = Math.floor((sec - grid.firstDownbeatSec) / barSec);
+        const bar = barIndexAtSec(grid, sec);
         const section = sectionAtBar(project.sections, Math.max(0, bar));
         if (section) onContextSection(section.id, sec);
       }}

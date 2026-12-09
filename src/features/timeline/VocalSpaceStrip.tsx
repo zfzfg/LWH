@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Grid } from '@/lib/project/types';
+import { beatIndexAtSec, beatTimeSec } from '@/lib/grid/grid-math';
+import { tempoSegmentAtBar, type Grid } from '@/lib/project/types';
 import { timeToX, xToTime, type TimelineViewport } from './viewport';
 import { readTimelineColors } from './waveform-draw';
 
@@ -50,12 +51,12 @@ export function VocalSpaceStrip({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
     const colors = readTimelineColors(wrap);
-    const beatSec = 60 / grid.bpm;
     ctx.fillStyle = colors.peakPlayed;
     values.forEach((value, beat) => {
-      const startSec = grid.firstDownbeatSec + beat * beatSec;
+      const startSec = beatTimeSec(grid, beat);
+      const seg = tempoSegmentAtBar(grid, Math.floor(beat / grid.beatsPerBar));
       const x0 = timeToX(startSec, viewport, width);
-      const x1 = timeToX(startSec + beatSec, viewport, width);
+      const x1 = timeToX(startSec + 60 / seg.bpm, viewport, width);
       if (x1 < 0 || x0 > width) return;
       const v = Math.max(0, Math.min(1, value));
       ctx.globalAlpha = 0.08 + 0.42 * v;
@@ -73,8 +74,7 @@ export function VocalSpaceStrip({
     const rect = el.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const sec = xToTime(x, viewport, width, durationSec);
-    const beatSec = 60 / grid.bpm;
-    const beat = Math.floor((sec - grid.firstDownbeatSec) / beatSec);
+    const beat = beatIndexAtSec(grid, sec);
     const value = beat >= 0 && beat < values.length ? values[beat] : undefined;
     setTip(value === undefined ? null : { x, value });
   };

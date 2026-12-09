@@ -37,6 +37,7 @@ export type {
   SettingsPatch,
   StructureAnalysis,
   SystemAppearance,
+  TempoSegment,
   UiLanguageSetting,
   Unlisten,
   WindowKind,

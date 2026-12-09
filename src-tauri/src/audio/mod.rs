@@ -5,5 +5,6 @@ pub mod render;
 
 pub use engine::{AUDIO_DEVICE_CHANGED_EVENT, AudioDeviceInfo, AudioEngine, DeviceChangedPayload};
 pub use render::{
-    EngineGrid, LoopRange, MetronomeSettings, PlaybackBuffer, PlaybackState, PlaybackStatus,
+    EngineGrid, EngineTempoSegment, LoopRange, MetronomeSettings, PlaybackBuffer, PlaybackState,
+    PlaybackStatus,
 };

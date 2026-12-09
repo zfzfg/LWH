@@ -1,11 +1,26 @@
-import { barSeconds, type Grid } from '@/lib/project/types';
+import {
+  barSeconds,
+  barSecondsAt,
+  barStartSec,
+  tempoSegmentAtBar,
+  tempoSegmentsOf,
+  type Grid,
+} from '@/lib/project/types';
 
-/** Seconds per beat unit (the unit `bpm` counts, plan D09). */
+/**
+ * Seconds per beat unit in `barIndex` (0-based; default bar 0). The unit
+ * `bpm` counts (plan D09); piecewise under a tempo map (S06b).
+ */
+export function beatUnitSecondsAt(grid: Grid, barIndex = 0): number {
+  return barSecondsAt(grid, barIndex) / grid.beatsPerBar;
+}
+
+/** Seconds per beat unit of the first segment (legacy convenience). */
 export function beatUnitSeconds(grid: Pick<Grid, 'bpm' | 'beatsPerBar' | 'beatUnit'>): number {
   return barSeconds(grid) / grid.beatsPerBar;
 }
 
-/** Position inside the constant grid at `sec` seconds. */
+/** Position inside the grid at `sec` seconds (piecewise, S06b). */
 export interface GridPosition {
   /** True while the playhead is before the first downbeat ("Vorlauf"). */
   preRoll: boolean;
@@ -21,46 +36,82 @@ export interface GridPosition {
   beatPhase: number;
   /** Fraction through the current bar (`0..1`). */
   barPhase: number;
+  /** Grid-unit BPM of the segment covering this position (S06b). */
+  bpm: number;
+}
+
+/** 0-based bar index containing `sec`; the segment is chosen by start time. */
+export function barIndexAtSec(grid: Grid, sec: number): number {
+  const segments = tempoSegmentsOf(grid)
+    .slice()
+    .sort((a, b) => a.startBar - b.startBar);
+  let seg = segments.at(0) ?? { startBar: 0, bpm: grid.bpm, startSec: grid.firstDownbeatSec };
+  for (const candidate of segments) {
+    if (candidate.startSec <= sec) seg = candidate;
+  }
+  const barDur = grid.beatsPerBar * (60 / seg.bpm);
+  if (!(barDur > 0)) return seg.startBar;
+  return seg.startBar + Math.floor((sec - seg.startSec) / barDur);
+}
+
+/** Time of global 0-based beat `beatIndex` (0 = first downbeat beat 1). */
+export function beatTimeSec(grid: Grid, beatIndex: number): number {
+  const perBar = Math.max(1, grid.beatsPerBar);
+  const bar = Math.floor(beatIndex / perBar);
+  const inBar = beatIndex - bar * perBar;
+  const seg = tempoSegmentAtBar(grid, bar);
+  return barStartSec(grid, bar) + inBar * (60 / seg.bpm);
+}
+
+/** Global 0-based beat index containing `sec` (may be negative). */
+export function beatIndexAtSec(grid: Grid, sec: number): number {
+  const bar = barIndexAtSec(grid, sec);
+  const unit = beatUnitSecondsAt(grid, bar);
+  if (!(unit > 0)) return bar * grid.beatsPerBar;
+  const inBar = Math.floor((sec - barStartSec(grid, bar)) / unit);
+  const clamped = Math.min(grid.beatsPerBar - 1, Math.max(0, inBar));
+  return bar * grid.beatsPerBar + clamped;
 }
 
 /** Musical position of `sec` in `grid`. */
 export function positionAt(grid: Grid, sec: number): GridPosition {
-  const unit = beatUnitSeconds(grid);
-  const bar = barSeconds(grid);
-  const rel = sec - grid.firstDownbeatSec;
-  const barIndex = Math.floor(rel / bar);
-  const inBar = rel - barIndex * bar;
-  const beatIndex = Math.floor(inBar / unit);
+  const barIndex = barIndexAtSec(grid, sec);
+  const barStart = barStartSec(grid, barIndex);
+  const barDur = barSecondsAt(grid, barIndex);
+  const unit = barDur / grid.beatsPerBar;
+  const inBar = sec - barStart;
+  const beatIndex = Math.min(grid.beatsPerBar - 1, Math.max(0, Math.floor(inBar / unit)));
+  const seg = tempoSegmentAtBar(grid, barIndex);
   return {
-    preRoll: rel < 0,
+    preRoll: sec < grid.firstDownbeatSec,
     barIndex,
     bar: Math.max(1, barIndex + 1),
     beat: beatIndex + 1,
     beatsPerBar: grid.beatsPerBar,
-    beatPhase: ((inBar - beatIndex * unit) / unit + 1) % 1,
-    barPhase: inBar / bar,
+    beatPhase: unit > 0 ? ((inBar - beatIndex * unit) / unit + 1) % 1 : 0,
+    barPhase: barDur > 0 ? inBar / barDur : 0,
+    bpm: seg.bpm,
   };
 }
 
 /** Start time of the bar with 0-based index `barIndex` (may be negative). */
 export function barIndexStartSec(grid: Grid, barIndex: number): number {
-  return grid.firstDownbeatSec + barIndex * barSeconds(grid);
+  return barStartSec(grid, barIndex);
 }
 
 /** Nearest beat time to `sec` (beats extend backwards into the pre-roll). */
 export function snapToBeat(grid: Grid, sec: number): number {
-  const unit = beatUnitSeconds(grid);
-  const rel = sec - grid.firstDownbeatSec;
-  const k = Math.round(rel / unit);
-  return grid.firstDownbeatSec + k * unit;
+  const pos = positionAt(grid, sec);
+  const globalBeat = pos.barIndex * grid.beatsPerBar + (pos.beat - 1);
+  const candidates = [globalBeat - 1, globalBeat, globalBeat + 1].map((b) => beatTimeSec(grid, b));
+  return candidates.reduce((a, t) => (Math.abs(t - sec) < Math.abs(a - sec) ? t : a));
 }
 
 /** Nearest bar start to `sec`. */
 export function snapToBar(grid: Grid, sec: number): number {
-  const bar = barSeconds(grid);
-  const rel = sec - grid.firstDownbeatSec;
-  const k = Math.round(rel / bar);
-  return grid.firstDownbeatSec + k * bar;
+  const barIndex = barIndexAtSec(grid, sec);
+  const candidates = [barIndex - 1, barIndex, barIndex + 1].map((b) => barStartSec(grid, b));
+  return candidates.reduce((a, t) => (Math.abs(t - sec) < Math.abs(a - sec) ? t : a));
 }
 
 /**
@@ -68,25 +119,29 @@ export function snapToBar(grid: Grid, sec: number): number {
  * when already (nearly) at its start.
  */
 export function previousBarSec(grid: Grid, sec: number): number {
-  const bar = barSeconds(grid);
-  const rel = sec - grid.firstDownbeatSec;
-  const k = Math.floor(rel / bar);
-  const currentStart = grid.firstDownbeatSec + k * bar;
-  return sec > currentStart + 0.01 ? currentStart : currentStart - bar;
+  const barIndex = barIndexAtSec(grid, sec);
+  const currentStart = barStartSec(grid, barIndex);
+  return sec > currentStart + 0.01 ? currentStart : barStartSec(grid, barIndex - 1);
 }
 
 /** Target of "next bar": the start of the following bar. */
 export function nextBarSec(grid: Grid, sec: number): number {
-  const bar = barSeconds(grid);
-  const rel = sec - grid.firstDownbeatSec;
-  const k = Math.floor(rel / bar);
-  return grid.firstDownbeatSec + (k + 1) * bar;
+  return barStartSec(grid, barIndexAtSec(grid, sec) + 1);
 }
 
 /** Grid shifted by `deltaSec` (downbeat clamped into `[0, maxSec]`). */
 export function shiftGrid(grid: Grid, deltaSec: number, maxSec = Number.POSITIVE_INFINITY): Grid {
   const first = Math.min(maxSec, Math.max(0, grid.firstDownbeatSec + deltaSec));
-  return { ...grid, firstDownbeatSec: first, source: 'manual' };
+  const applied = first - grid.firstDownbeatSec;
+  return {
+    ...grid,
+    firstDownbeatSec: first,
+    tempoSegments: grid.tempoSegments.map((seg) => ({
+      ...seg,
+      startSec: seg.startSec + applied,
+    })),
+    source: 'manual',
+  };
 }
 
 /**
@@ -112,9 +167,13 @@ export function bpmFromTaps(tapTimesMs: readonly number[]): number | null {
   return bpm >= 30 && bpm <= 320 ? bpm : null;
 }
 
-/** Grid with a new tempo; the downbeat position is kept. */
+/**
+ * Grid with a new tempo; the downbeat position is kept. A manual tempo
+ * replaces the whole map with a constant tempo (S06b): detected segments
+ * are discarded rather than silently rescaled.
+ */
 export function withBpm(grid: Grid, bpm: number): Grid {
-  return { ...grid, bpm, source: 'manual' };
+  return { ...grid, bpm, tempoSegments: [], source: 'manual' };
 }
 
 /** Grid with a new meter; tempo (beats per minute) and downbeat are kept. */

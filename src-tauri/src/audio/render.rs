@@ -77,11 +77,24 @@ pub struct PlaybackStatus {
     pub r#loop: LoopRange,
 }
 
-/// Musical grid parameters the metronome clicks are derived from (plan S05).
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Type)]
+/// One constant-tempo stretch of the metronome grid (plan S06b).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct EngineTempoSegment {
+    /// 0-based index of the first bar played at this tempo.
+    pub start_bar: u32,
+    /// Beats per minute inside this segment (counts `beat_unit` beats).
+    pub bpm: f64,
+    /// Downbeat time of `start_bar` in seconds.
+    pub start_sec: f64,
+}
+
+/// Musical grid parameters the metronome clicks are derived from (plan S05,
+/// variable tempo via `tempo_segments`, S06b).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct EngineGrid {
-    /// Beats per minute (counts `beat_unit` beats).
+    /// Beats per minute (counts `beat_unit` beats) of the first segment.
     pub bpm: f64,
     /// Beats (numerator) per bar.
     pub beats_per_bar: u32,
@@ -89,15 +102,31 @@ pub struct EngineGrid {
     pub beat_unit: u32,
     /// Position of the first downbeat in seconds.
     pub first_downbeat_sec: f64,
+    /// Tempo segments; empty means constant tempo at `bpm`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tempo_segments: Vec<EngineTempoSegment>,
 }
 
 impl EngineGrid {
-    /// Seconds per beat unit (`bpm` counts beat units, plan §2.3/D09).
+    /// Seconds per beat unit of the first segment (`bpm` counts beat units).
     pub fn beat_sec(&self) -> f64 {
         if self.bpm > 0.0 && self.beat_unit > 0 {
             60.0 / self.bpm
         } else {
             0.0
+        }
+    }
+
+    /// Effective segments (a synthetic constant segment when empty).
+    pub fn segments(&self) -> Vec<EngineTempoSegment> {
+        if self.tempo_segments.is_empty() {
+            vec![EngineTempoSegment {
+                start_bar: 0,
+                bpm: self.bpm,
+                start_sec: self.first_downbeat_sec,
+            }]
+        } else {
+            self.tempo_segments.clone()
         }
     }
 }
@@ -109,6 +138,15 @@ impl From<&lwh_core::project::Grid> for EngineGrid {
             beats_per_bar: grid.beats_per_bar,
             beat_unit: grid.beat_unit,
             first_downbeat_sec: grid.first_downbeat_sec,
+            tempo_segments: grid
+                .tempo_segments
+                .iter()
+                .map(|s| EngineTempoSegment {
+                    start_bar: s.start_bar,
+                    bpm: s.bpm,
+                    start_sec: s.start_sec,
+                })
+                .collect(),
         }
     }
 }
@@ -270,28 +308,45 @@ impl AudioRenderer {
     fn rebuild_click_events(&mut self) {
         self.click_events.clear();
         self.voices.iter_mut().for_each(|v| v.active = false);
-        if let (Some(grid), Some(buf)) = (self.grid, self.buffer.as_ref()) {
-            let beat_sec = grid.beat_sec();
-            if beat_sec > 0.0 && grid.beats_per_bar > 0 && buf.frames > 0 {
-                let sr = f64::from(self.sample_rate);
-                let mut k: usize = 0;
+        if let (Some(grid), Some(buf)) = (&self.grid, self.buffer.as_ref())
+            && grid.beats_per_bar > 0
+            && buf.frames > 0
+        {
+            let sr = f64::from(self.sample_rate);
+            let duration_sec = buf.frames as f64 / sr;
+            let segments = grid.segments();
+            let mut total = 0usize;
+            for (i, seg) in segments.iter().enumerate() {
+                if seg.bpm <= 0.0 {
+                    continue;
+                }
+                let beat_sec = 60.0 / seg.bpm;
+                let seg_end = segments
+                    .get(i + 1)
+                    .map_or(duration_sec, |next| next.start_sec);
+                let mut j: usize = 0;
                 loop {
-                    let sec = grid.first_downbeat_sec + k as f64 * beat_sec;
-                    let frame = (sec * sr).round();
-                    if frame < 0.0 || frame as usize >= buf.frames {
-                        if sec * sr > buf.frames as f64 {
-                            break;
-                        }
-                    } else {
-                        self.click_events.push(ClickEvent {
-                            frame: frame as usize,
-                            accent: k.is_multiple_of(grid.beats_per_bar as usize),
-                        });
-                    }
-                    k += 1;
-                    if k > 1_000_000 {
+                    let sec = seg.start_sec + j as f64 * beat_sec;
+                    if sec >= seg_end || sec >= duration_sec {
                         break;
                     }
+                    if sec >= 0.0 {
+                        let frame = (sec * sr).round() as usize;
+                        if frame < buf.frames {
+                            self.click_events.push(ClickEvent {
+                                frame,
+                                accent: j.is_multiple_of(grid.beats_per_bar as usize),
+                            });
+                        }
+                    }
+                    j += 1;
+                    total += 1;
+                    if total > 1_000_000 {
+                        break;
+                    }
+                }
+                if total > 1_000_000 {
+                    break;
                 }
             }
         }
@@ -312,7 +367,7 @@ impl AudioRenderer {
 
     /// Current engine grid, if any.
     pub fn grid(&self) -> Option<EngineGrid> {
-        self.grid
+        self.grid.clone()
     }
 
     /// Reconfigures output format (after stream rebuild); preserves position and loop.
@@ -868,6 +923,7 @@ mod tests {
             beats_per_bar: 4,
             beat_unit: 4,
             first_downbeat_sec: 0.010,
+            tempo_segments: vec![],
         })));
         r.apply_command(RenderCommand::SetMetronome(MetronomeSettings {
             enabled: true,
@@ -903,6 +959,56 @@ mod tests {
         // Silence between clicks (music buffer is silent here).
         assert!(window_max(&out, 1600, 1600) < 1e-6, "click leaked off-grid");
         assert!(window_max(&out, 5600, 1600) < 1e-6, "click leaked off-grid");
+    }
+
+    #[test]
+    fn metronome_clicks_follow_tempo_segments() {
+        // S06b: 120 BPM until 1.01 s (bar 1), then 60 BPM (1 s beats).
+        // sr=8000: seg0 beats at 80, 4080; seg1 downbeat at 8080 (1.01 s),
+        // then beats every 8000 frames.
+        let sr = 8000;
+        let mut r = AudioRenderer::new(sr, 1);
+        r.apply_command(RenderCommand::LoadBuffer(Some(Arc::new(
+            PlaybackBuffer::new(vec![0.0f32; 40000], sr, 1),
+        ))));
+        r.apply_command(RenderCommand::SetGrid(Some(EngineGrid {
+            bpm: 120.0,
+            beats_per_bar: 4,
+            beat_unit: 4,
+            first_downbeat_sec: 0.010,
+            tempo_segments: vec![
+                EngineTempoSegment {
+                    start_bar: 0,
+                    bpm: 120.0,
+                    start_sec: 0.010,
+                },
+                EngineTempoSegment {
+                    start_bar: 1,
+                    bpm: 60.0,
+                    start_sec: 1.010,
+                },
+            ],
+        })));
+        r.apply_command(RenderCommand::SetMetronome(MetronomeSettings {
+            enabled: true,
+            volume: 1.0,
+        }));
+        r.apply_command(RenderCommand::Play);
+        let mut out = vec![0.0f32; 40000];
+        r.render(&mut out);
+        assert!(window_max(&out, 80, 480) > 0.1, "seg0 downbeat missing");
+        assert!(window_max(&out, 4080, 480) > 0.05, "seg0 beat 2 missing");
+        assert!(window_max(&out, 8080, 480) > 0.1, "seg1 downbeat missing");
+        assert!(
+            window_max(&out, 16080, 480) > 0.05,
+            "seg1 beat 2 (1 s later) missing"
+        );
+        assert!(
+            window_max(&out, 24080, 480) > 0.05,
+            "seg1 beat 3 (2 s later) missing"
+        );
+        // No click at the constant-tempo position 12080 (old seg0 beat 4).
+        assert!(window_max(&out, 12080, 480) < 1e-6, "click leaked off-grid");
     }
 
     #[test]

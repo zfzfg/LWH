@@ -61,18 +61,18 @@ export const commands = {
 	 * hash, so reopening the same file reuses them (plan S05 acceptance). A
 	 * corrupt cache entry is ignored and recomputed.
 	 */
-	analysisGrid: (progress: Channel<AnalysisProgress>, options?: InvokeOptions) => __TAURI_INVOKE<GridAnalysis>("analysis_grid", { progress }, options),
+	analysisGrid: (progress: Channel<AnalysisProgress>, options?: InvokeOptions) => __TAURI_INVOKE<GridAnalysis_Serialize>("analysis_grid", { progress }, options),
 	/**
 	 * Runs the structure analysis (sections, vocal space, key) for the currently
 	 * imported audio under the supplied grid on a blocking worker thread,
 	 * streaming stage progress over `progress` (plan S06). Results are cached
 	 * below the cache directory keyed by the audio content hash.
 	 */
-	analysisStructure: (grid: Grid, progress: Channel<AnalysisProgress>, options?: InvokeOptions) => __TAURI_INVOKE<StructureAnalysis_Serialize>("analysis_structure", { grid, progress }, options),
+	analysisStructure: (grid: Grid_Deserialize, progress: Channel<AnalysisProgress>, options?: InvokeOptions) => __TAURI_INVOKE<StructureAnalysis_Serialize>("analysis_structure", { grid, progress }, options),
 	/** Cancels any active grid analysis. */
 	analysisCancel: (options?: InvokeOptions) => __TAURI_INVOKE<void>("analysis_cancel", undefined, options),
 	/** Sets (or clears) the musical grid the engine metronome follows. */
-	engineSetGrid: (grid: Grid | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("engine_set_grid", { grid }, options),
+	engineSetGrid: (grid: Grid_Deserialize | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("engine_set_grid", { grid }, options),
 	/** Enables/disables the metronome and sets its volume. */
 	engineSetMetronome: (settings: MetronomeSettings, options?: InvokeOptions) => __TAURI_INVOKE<null>("engine_set_metronome", { settings }, options),
 };
@@ -365,24 +365,14 @@ export type DeviceChangedPayload_Serialize = {
 	paused: boolean,
 };
 
-/**  Constant-tempo musical beat grid (plan D09). */
-export type Grid = {
-	/**  Beats per minute. */
-	bpm: number | null,
-	/**  Beats (numerator) per bar. */
-	beatsPerBar: number,
-	/**  Beat unit (denominator: 2, 4 or 8). */
-	beatUnit: number,
-	/**  Position of the first downbeat (bar 1, beat 1) in seconds. */
-	firstDownbeatSec: number | null,
-	/**  Whether the grid came from analysis or manual edits. */
-	source: GridSource,
-	/**  Prevents accidental edits or overwrites during re-analysis. */
-	locked: boolean,
-};
+/**  Musical beat grid (plan D09; variable tempo via `tempo_segments`, S06b). */
+export type Grid = Grid_Serialize | Grid_Deserialize;
 
 /**  Result of the grid analysis: constant tempo, meter and first downbeat. */
-export type GridAnalysis = {
+export type GridAnalysis = GridAnalysis_Serialize | GridAnalysis_Deserialize;
+
+/**  Result of the grid analysis: constant tempo, meter and first downbeat. */
+export type GridAnalysis_Deserialize = {
 	/**  Detected tempo in beats per minute (counts the grid's beat unit, D09). */
 	bpm: number | null,
 	/**  Beats (numerator) per bar. */
@@ -397,6 +387,34 @@ export type GridAnalysis = {
 	bpmCandidates: BpmCandidate[],
 	/**  Tempo stability `0..=1` (1 = perfectly steady click). */
 	tempoStability: number | null,
+	/**
+	 *  Detected tempo segments when the tempo changes during the track
+	 *  (S06b); empty = one constant tempo at `bpm`.
+	 */
+	tempoSegments?: TempoSegment[],
+};
+
+/**  Result of the grid analysis: constant tempo, meter and first downbeat. */
+export type GridAnalysis_Serialize = {
+	/**  Detected tempo in beats per minute (counts the grid's beat unit, D09). */
+	bpm: number | null,
+	/**  Beats (numerator) per bar. */
+	beatsPerBar: number,
+	/**  Beat unit (denominator: 2, 4 or 8). */
+	beatUnit: number,
+	/**  Position of the first downbeat (bar 1, beat 1) in seconds. */
+	firstDownbeatSec: number | null,
+	/**  Overall confidence `0..=1`. */
+	confidence: number | null,
+	/**  Ranked tempo hypotheses, best first (includes octave/half variants). */
+	bpmCandidates: BpmCandidate[],
+	/**  Tempo stability `0..=1` (1 = perfectly steady click). */
+	tempoStability: number | null,
+	/**
+	 *  Detected tempo segments when the tempo changes during the track
+	 *  (S06b); empty = one constant tempo at `bpm`.
+	 */
+	tempoSegments?: TempoSegment[],
 };
 
 /**  Origin of the beat grid. */
@@ -405,6 +423,50 @@ export type GridSource =
 "analysis" | 
 /**  Edited or entered manually by the user. */
 "manual";
+
+/**  Musical beat grid (plan D09; variable tempo via `tempo_segments`, S06b). */
+export type Grid_Deserialize = {
+	/**  Beats per minute of the first (or only) tempo segment. */
+	bpm: number | null,
+	/**  Beats (numerator) per bar. */
+	beatsPerBar: number,
+	/**  Beat unit (denominator: 2, 4 or 8). */
+	beatUnit: number,
+	/**  Position of the first downbeat (bar 1, beat 1) in seconds. */
+	firstDownbeatSec: number | null,
+	/**  Whether the grid came from analysis or manual edits. */
+	source: GridSource,
+	/**  Prevents accidental edits or overwrites during re-analysis. */
+	locked: boolean,
+	/**
+	 *  Tempo segments; empty means constant tempo at `bpm` (legacy grids).
+	 *  When non-empty the first segment starts at bar 0 and its `bpm` equals
+	 *  this `bpm` field.
+	 */
+	tempoSegments?: TempoSegment[],
+};
+
+/**  Musical beat grid (plan D09; variable tempo via `tempo_segments`, S06b). */
+export type Grid_Serialize = {
+	/**  Beats per minute of the first (or only) tempo segment. */
+	bpm: number | null,
+	/**  Beats (numerator) per bar. */
+	beatsPerBar: number,
+	/**  Beat unit (denominator: 2, 4 or 8). */
+	beatUnit: number,
+	/**  Position of the first downbeat (bar 1, beat 1) in seconds. */
+	firstDownbeatSec: number | null,
+	/**  Whether the grid came from analysis or manual edits. */
+	source: GridSource,
+	/**  Prevents accidental edits or overwrites during re-analysis. */
+	locked: boolean,
+	/**
+	 *  Tempo segments; empty means constant tempo at `bpm` (legacy grids).
+	 *  When non-empty the first segment starts at bar 0 and its `bpm` equals
+	 *  this `bpm` field.
+	 */
+	tempoSegments?: TempoSegment[],
+};
 
 /**  Progress update emitted while importing an audio file. */
 export type ImportProgress = {
@@ -673,7 +735,7 @@ export type Project_Deserialize = {
 	/**  Imported backing audio reference. */
 	audio: ProjectAudio_Deserialize,
 	/**  Musical grid (populated in S05, `None` right after raw audio import). */
-	grid?: Grid | null,
+	grid?: Grid_Deserialize | null,
 	/**  Ordered, contiguous sections (D10). */
 	sections: Section[],
 	/**  Unbound scratchpad notes. */
@@ -693,7 +755,7 @@ export type Project_Serialize = {
 	/**  Imported backing audio reference. */
 	audio: ProjectAudio_Serialize,
 	/**  Musical grid (populated in S05, `None` right after raw audio import). */
-	grid: Grid | null,
+	grid: Grid_Serialize | null,
 	/**  Ordered, contiguous sections (D10). */
 	sections: Section[],
 	/**  Unbound scratchpad notes. */
@@ -901,6 +963,24 @@ export type SystemAppearance_Serialize = {
 	 *  relies on the `prefers-reduced-transparency` media query (WebView2).
 	 */
 	reduceTransparency: boolean | null,
+};
+
+/**
+ *  One constant-tempo stretch of a variable-tempo grid (plan S06b, extends D09).
+ * 
+ *  Segments partition the bars: segment *i* covers bars
+ *  `[start_bar, start_bar_of_next)` (the last one extends to the audio end).
+ *  `start_sec` is the downbeat time of `start_bar`; keeping it explicit lets
+ *  each segment carry its own fitted phase, so a tempo change does not have to
+ *  land exactly on the previous segment's bar line.
+ */
+export type TempoSegment = {
+	/**  0-based index of the first bar played at this tempo. */
+	startBar: number,
+	/**  Beats per minute inside this segment (counts `beat_unit` beats). */
+	bpm: number | null,
+	/**  Downbeat time of `start_bar` in seconds. */
+	startSec: number | null,
 };
 
 /**  UI language preference. */

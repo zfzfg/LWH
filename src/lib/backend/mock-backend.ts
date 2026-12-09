@@ -5,7 +5,8 @@ import { platformFromUserAgent } from '@/lib/platform';
 import type { MenuItemSpec } from '@/lib/shortcuts/menu-model';
 import type { CommandId } from '@/lib/shortcuts/registry';
 import { DEFAULT_SETTINGS, SETTINGS_LIMITS, clamp } from './defaults';
-import type { Grid } from '@/lib/project/types';
+import { beatTimeSec } from '@/lib/grid/grid-math';
+import { barStartSec, type Grid } from '@/lib/project/types';
 import type {
   AnalysisProgress,
   AppFolder,
@@ -84,6 +85,7 @@ export const MOCK_GRID_ANALYSIS: GridAnalysis = {
     { bpm: 46, score: 0.55 },
   ],
   tempoStability: 0.99,
+  tempoSegments: [],
 };
 
 /**
@@ -92,10 +94,12 @@ export const MOCK_GRID_ANALYSIS: GridAnalysis = {
  * a deterministic vocal-space curve and an A-minor key estimate.
  */
 export function createMockStructureAnalysis(grid: Grid, durationSec: number): StructureAnalysis {
-  const barSec = grid.beatsPerBar * (60 / grid.bpm);
-  const totalBars = Math.max(1, Math.ceil((durationSec - grid.firstDownbeatSec) / barSec));
-  const beatSec = 60 / grid.bpm;
-  const beatCount = Math.max(1, Math.ceil((durationSec - grid.firstDownbeatSec) / beatSec));
+  // Piecewise counts via the tempo map (S06b): count bar/beat starts that
+  // fall before the duration instead of assuming one constant tempo.
+  let totalBars = 1;
+  while (barStartSec(grid, totalBars) < durationSec && totalBars < 100_000) totalBars += 1;
+  let beatCount = 1;
+  while (beatTimeSec(grid, beatCount) < durationSec && beatCount < 1_000_000) beatCount += 1;
   const shape: [StructureAnalysis['sections'][number]['kind'], number, number | null][] = [
     ['intro', 4, null],
     ['verse', 16, 0],
