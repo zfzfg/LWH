@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockBackend } from '@/lib/backend';
 import { MOCK_GRID_ANALYSIS } from '@/lib/backend/mock-backend';
 import { createDemoProject } from '@/lib/demo/demo-project';
-import type { Grid } from '@/lib/project/types';
+import { totalBarsFor, withBpm } from '@/lib/grid/grid-math';
+import { barStartSec, type Grid } from '@/lib/project/types';
+import { isValidPartition } from '@/lib/structure/section-ops';
 import {
   analyzeBeat,
   cancelBeatAnalysis,
@@ -151,5 +153,63 @@ describe('analyzeBeat', () => {
     expect(useAudioStore.getState().analysisStatus).toBe('idle');
     // Grid untouched by the cancelled run.
     expect(useProjectStore.getState().project?.grid?.bpm).toBe(92);
+  });
+});
+
+describe('sections follow the music on grid edits (S06c)', () => {
+  const startTimes = (grid: Grid) =>
+    (useProjectStore.getState().project?.sections ?? []).map((s) => barStartSec(grid, s.startBar));
+
+  it('doubling the tempo keeps every section at its place in the audio', () => {
+    const backend = new MockBackend();
+    const grid = openDemo(backend);
+    const before = useProjectStore.getState().project?.sections ?? [];
+    const timesBefore = startTimes(grid);
+    const doubled = withBpm(grid, grid.bpm * 2);
+    expect(applyGrid(backend, doubled, 'tempoFactor')).toBe(true);
+
+    const project = useProjectStore.getState().project;
+    const total = totalBarsFor(doubled, project?.audio.durationSec ?? 0);
+    expect(isValidPartition(project?.sections ?? [], total)).toBe(true);
+    startTimes(doubled).forEach((t, i) => {
+      expect(t).toBeCloseTo(timesBefore[i] ?? -1, 6);
+    });
+    expect(project?.sections[1]?.barCount).toBe((before[1]?.barCount ?? 0) * 2);
+
+    // One undo restores grid and sections together.
+    useHistoryStore.getState().undo();
+    expect(useProjectStore.getState().project?.grid).toBe(grid);
+    expect(JSON.stringify(useProjectStore.getState().project?.sections)).toBe(
+      JSON.stringify(before),
+    );
+    useHistoryStore.getState().redo();
+    expect(useProjectStore.getState().project?.sections[1]?.barCount).toBe(
+      (before[1]?.barCount ?? 0) * 2,
+    );
+  });
+
+  it('a live run re-anchors the original sections and commits one entry', () => {
+    const backend = new MockBackend();
+    const grid = openDemo(backend);
+    const before = useProjectStore.getState().project?.sections ?? [];
+    for (const bpm of [100, 130, 184]) applyGridLive(backend, withBpm(grid, bpm));
+    commitLiveGridEdit(backend, grid, 'bpm');
+    // 184 = 2 × 92: exactly the doubled partition, no accumulated rounding.
+    expect(useProjectStore.getState().project?.sections[1]?.barCount).toBe(
+      (before[1]?.barCount ?? 0) * 2,
+    );
+    expect(useHistoryStore.getState().undoStack).toHaveLength(1);
+    useHistoryStore.getState().undo();
+    expect(JSON.stringify(useProjectStore.getState().project?.sections)).toBe(
+      JSON.stringify(before),
+    );
+  });
+
+  it('pure lock toggles leave the sections untouched', () => {
+    const backend = new MockBackend();
+    const grid = openDemo(backend);
+    const before = useProjectStore.getState().project?.sections;
+    applyGrid(backend, { ...grid, locked: true }, 'lock', { force: true });
+    expect(useProjectStore.getState().project?.sections).toBe(before);
   });
 });

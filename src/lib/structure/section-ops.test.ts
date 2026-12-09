@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Section } from '@/lib/project/types';
+import type { Grid, Section } from '@/lib/project/types';
 import {
   barIndexAtSec,
   changeSectionKind,
@@ -10,6 +10,7 @@ import {
   mergeSectionWithNext,
   moveBoundary,
   renameSection,
+  requantizeSections,
   splitSectionAtBar,
   totalBarsOf,
 } from './section-ops';
@@ -58,6 +59,23 @@ describe('section operations keep the partition invariant (D10)', () => {
     expect(mergeSectionWithNext(sections, sectionAt(sections, 3).id)).toBeNull();
   });
 
+  it('merge keeps timing overrides of the following section on their lines (S06c)', () => {
+    const sections = fixture().map((s, i) =>
+      i === 2
+        ? { ...s, lyrics: 'Hook eins\nHook zwei', timing: [{ line: 1, startSec: 61.5 }] }
+        : i === 1
+          ? { ...s, timing: [{ line: 0, startSec: 12 }] }
+          : s,
+    );
+    const merged = mergeSectionWithNext(sections, sectionAt(sections, 1).id);
+    const verse = sectionAt(merged ?? [], 1);
+    expect(verse.lyrics.split('\n')[3]).toBe('Hook zwei');
+    expect(verse.timing).toEqual([
+      { line: 0, startSec: 12 },
+      { line: 3, startSec: 61.5 },
+    ]);
+  });
+
   it('delete absorbs bars into the neighbour and renumbers', () => {
     const sections = fixture();
     const hook = sectionAt(sections, 2);
@@ -91,6 +109,15 @@ describe('section operations keep the partition invariant (D10)', () => {
     const movedLow = moveBoundary(fixture(), 1, -5);
     expect(movedLow?.[1]?.barCount).toBe(1);
     expect(moveBoundary(fixture(), 99, 10)).toBeNull();
+  });
+
+  it('moveBoundary returns null when the boundary does not move (S06c)', () => {
+    const sections = fixture();
+    const right = sectionAt(sections, 2);
+    expect(moveBoundary(sections, 1, right.startBar)).toBeNull();
+    // At the clamp limit a further step changes nothing either.
+    const atMin = moveBoundary(sections, 1, -5) ?? [];
+    expect(moveBoundary(atMin, 1, sectionAt(atMin, 1).startBar)).toBeNull();
   });
 
   it('rename and kind change', () => {
@@ -172,5 +199,40 @@ describe('barIndexAtSec', () => {
     expect(barIndexAtSec(segmented, 4.4)).toBe(2);
     expect(barIndexAtSec(segmented, 8.3)).toBe(2);
     expect(barIndexAtSec(segmented, 8.5)).toBe(3);
+  });
+});
+
+describe('requantizeSections (S06c)', () => {
+  const grid: Grid = {
+    bpm: 120, // 2 s bars
+    beatsPerBar: 4,
+    beatUnit: 4,
+    firstDownbeatSec: 0,
+    source: 'analysis',
+    locked: false,
+    tempoSegments: [],
+  };
+
+  it('returns null when the grid timing does not change', () => {
+    expect(requantizeSections(fixture(), grid, { ...grid, locked: true }, 32)).toBeNull();
+  });
+
+  it('snaps boundaries to the nearest new bar line and ends at totalBars', () => {
+    // 4/4 → 3/4 at the same tempo: bars of 1.5 s; the verse starting at
+    // 8 s (bar 4) lands on bar 5 (7.5 s) — nearest line —, the end follows.
+    const result = requantizeSections(fixture(), grid, { ...grid, beatsPerBar: 3 }, 43);
+    expect(result?.removed).toEqual([]);
+    expect(result?.sections.map((s) => s.startBar)).toEqual([0, 5, 27, 37]);
+    expect(isValidPartition(result?.sections ?? [], 43)).toBe(true);
+    // Lyrics travel with their section.
+    expect(result?.sections[1]?.lyrics).toContain('Zeile eins');
+  });
+
+  it('removes sections pushed past the end and keeps every section ≥ 1 bar', () => {
+    // The hook started at bar 20 — the new end — and has no room left.
+    const result = requantizeSections(fixture(), grid, grid, 20);
+    expect(result?.sections.map((s) => s.name)).toEqual(['Intro', 'Strophe 1']);
+    expect(result?.removed.map((s) => s.name)).toEqual(['Hook', 'Outro']);
+    expect(isValidPartition(result?.sections ?? [], 20)).toBe(true);
   });
 });

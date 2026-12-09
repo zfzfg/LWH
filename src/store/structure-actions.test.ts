@@ -1,9 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MockBackend } from '@/lib/backend';
+import { MockBackend, type StructureAnalysis } from '@/lib/backend';
+import { createMockStructureAnalysis } from '@/lib/backend/mock-backend';
 import { createDemoProject } from '@/lib/demo/demo-project';
 import type { Project } from '@/lib/project/types';
 import { isValidPartition, totalBarsOf } from '@/lib/structure/section-ops';
-import { analyzeStructureFlow, resetAudioState, useAudioStore } from './audioStore';
+import {
+  analyzeStructureFlow,
+  applyStructureAnalysis,
+  importBeatFromPath,
+  resetAudioState,
+  useAudioStore,
+} from './audioStore';
 import { useHistoryStore } from './historyStore';
 import { useProjectStore } from './projectStore';
 import {
@@ -94,10 +101,15 @@ describe('structure actions with global history (plan D21/S06)', () => {
     expect(renamed?.name).toBe('Strophe (eigen)');
     expect(renamed?.kind).toBe('bridge');
 
-    expect(moveSectionBoundary(0, 10)).toBe(true);
+    // The insert split the 20 merged bars at 10: moving there is a no-op and
+    // must not add a history entry (S06c regression).
+    const depth = useHistoryStore.getState().undoStack.length;
+    expect(moveSectionBoundary(0, 10)).toBe(false);
+    expect(useHistoryStore.getState().undoStack.length).toBe(depth);
+    expect(moveSectionBoundary(0, 12)).toBe(true);
     const moved = useProjectStore.getState().project?.sections ?? [];
     expect(isValidPartition(moved, 72)).toBe(true);
-    expect(moved[1]?.startBar).toBe(10);
+    expect(moved[1]?.startBar).toBe(12);
   });
 
   it('marks the structure manually edited and undo clears it via snapshot', () => {
@@ -154,5 +166,47 @@ describe('analyzeStructureFlow (S06)', () => {
     expect(await analyzeStructureFlow(backend)).toBe('needsConfirmation');
     expect(await analyzeStructureFlow(backend, { force: true })).toBe('done');
     expect(useProjectStore.getState().sectionsManuallyEdited).toBe(false);
+  });
+
+  it('never applies a stale result to a newly imported project (S06c)', async () => {
+    // The first structure analysis behaves like a backend whose result is
+    // already on its way back when the user imports another beat.
+    class RacingBackend extends MockBackend {
+      resolveStale: ((result: StructureAnalysis) => void) | null = null;
+      override analyzeStructure(grid: Parameters<MockBackend['analyzeStructure']>[0]) {
+        if (!this.resolveStale) {
+          return new Promise<StructureAnalysis>((resolve) => {
+            this.resolveStale = resolve;
+          });
+        }
+        return super.analyzeStructure(grid);
+      }
+    }
+    const backend = new RacingBackend();
+    backend.seedLoadedAudio(192);
+    const grid = useProjectStore.getState().project?.grid;
+    if (!grid) throw new Error('demo grid missing');
+    const flow = analyzeStructureFlow(backend, { force: true });
+    expect(await importBeatFromPath(backend, 'C:/Beats/neu.mp3')).toBe(true);
+    const stale = createMockStructureAnalysis(grid, 192);
+    backend.resolveStale?.({
+      ...stale,
+      sections: stale.sections.map((section) => ({ ...section, kind: 'drop' })),
+    });
+    expect(await flow).toBe('cancelled');
+    const sections = useProjectStore.getState().project?.sections ?? [];
+    expect(sections.some((section) => section.kind === 'drop')).toBe(false);
+  });
+
+  it('undo of a structure analysis restores the previous vocal space/key data', () => {
+    const grid = useProjectStore.getState().project?.grid;
+    if (!grid) throw new Error('demo grid missing');
+    const first = createMockStructureAnalysis(grid, 192);
+    applyStructureAnalysis(first);
+    const second = { ...createMockStructureAnalysis(grid, 192), key: null };
+    applyStructureAnalysis(second);
+    expect(useAudioStore.getState().structureResult).toBe(second);
+    useHistoryStore.getState().undo();
+    expect(useAudioStore.getState().structureResult).toBe(first);
   });
 });

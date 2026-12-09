@@ -27,7 +27,9 @@ pub const HOP_SIZE: usize = 256;
 pub const MEL_BANDS: usize = 96;
 /// Algorithm version; part of the on-disk analysis cache file name.
 /// v2 (S06b): results carry `tempo_segments` (variable-tempo detection).
-pub const ANALYSIS_ALGO_VERSION: u32 = 2;
+/// v3 (S06c): half-tempo tactus check, 4/4 preferred over 2/4, segment bar
+/// phase from the global bar lines.
+pub const ANALYSIS_ALGO_VERSION: u32 = 3;
 /// Lowest tempo considered by the tempogram (BPM).
 pub const MIN_BPM: f64 = 50.0;
 /// Highest tempo considered by the tempogram (BPM).
@@ -824,6 +826,9 @@ struct MeterChoice {
     margin: f64,
 }
 
+/// Score advantage a duple meter (2/4, 6/8) needs over 4/4 to be chosen (S06c).
+const DUPLE_METER_MARGIN: f64 = 0.12;
+
 /// Chooses meter and downbeat phase by scoring low-band evidence on downbeats.
 ///
 /// Two complementary cues are combined: the low-band spectral flux (attack)
@@ -924,6 +929,24 @@ fn detect_meter(
             .partial_cmp(&a.score)
             .unwrap_or(std::cmp::Ordering::Equal)
     });
+    // S06c: a duple bar (2/4, and 6/8 which scores like 2/4 on the tactus)
+    // wins whenever the kick also lands on beat 3 — a standard rock/pop/rap
+    // pattern. Musicians count such songs in 4/4 ("16 bars"), so 4/4 is kept
+    // unless the duple meter is clearly stronger.
+    if candidates
+        .first()
+        .is_some_and(|c| c.tact_per_bar == 2.0 && c.beats_per_bar != 4)
+    {
+        let duple_score = candidates[0].score;
+        if let Some(pos) = candidates
+            .iter()
+            .position(|c| c.beats_per_bar == 4 && c.beat_unit == 4)
+            && candidates[pos].score >= duple_score - DUPLE_METER_MARGIN
+        {
+            let four = candidates.remove(pos);
+            candidates.insert(0, four);
+        }
+    }
     let mut best = candidates.first().copied().unwrap_or(MeterChoice {
         beats_per_bar: 4,
         beat_unit: 4,
@@ -937,6 +960,48 @@ fn detect_meter(
         best.margin = best.score - candidates[1].score;
     }
     best
+}
+
+/// Fits faster than this are checked against their half tempo (S06c).
+const FAST_TACTUS_BPM: f64 = 160.0;
+
+/// Decides whether the half tempo is the felt tactus (plan S06c).
+///
+/// `scored` holds `(bpm, score, first_beat_sec)` of all tracked hypotheses,
+/// best first. Above [`FAST_TACTUS_BPM`] the grid score favours the double
+/// tempo whenever eighth notes are as busy as the beats (strummed guitars,
+/// hi-hats), although musicians count the slower pulse. Both hypotheses are
+/// therefore weighted with the square root of the log-normal tempo prior; the
+/// half tempo wins when it was tracked and scores higher after weighting.
+/// The slow grid keeps every other fast beat — the parity the half-tempo fit
+/// itself locked onto. Returns `(period_sec, first_beat_sec)` or `None`.
+fn slower_tactus(
+    scored: &[(f64, f64, f64)],
+    period_sec: f64,
+    first_beat_sec: f64,
+) -> Option<(f64, f64)> {
+    let &(best_bpm, best_score, _) = scored.first()?;
+    if best_bpm <= FAST_TACTUS_BPM || period_sec <= 0.0 {
+        return None;
+    }
+    let half = best_bpm / 2.0;
+    let &(half_bpm, half_score, half_first) = scored
+        .iter()
+        .filter(|(bpm, _, _)| (bpm - half).abs() / half < 0.02)
+        .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))?;
+    let weighted = |bpm: f64, score: f64| score * tempo_prior(bpm).sqrt();
+    if weighted(half_bpm, half_score) <= weighted(best_bpm, best_score) {
+        return None;
+    }
+    let parity = ((half_first - first_beat_sec) / period_sec)
+        .round()
+        .rem_euclid(2.0);
+    let slow_period = period_sec * 2.0;
+    let mut first = first_beat_sec + parity * period_sec;
+    while first >= slow_period {
+        first -= slow_period;
+    }
+    Some((slow_period, first))
 }
 
 /// Fits a constant grid for `bpm_tactus` inside `[start_sec, end_sec]` by
@@ -1208,14 +1273,50 @@ fn detect_tempo_segments(
 
     // --- Assign bars / start times -----------------------------------------
     let tact_per_bar = meter.tact_per_bar.max(1e-9);
+    let global_bar = tact_per_bar * global_fit.period_sec;
+    let global_downbeat = global_fit.first_beat_sec + meter.phase as f64 * global_fit.period_sec;
+    let is_global = |fit: &GridFit| {
+        (fit.period_sec - global_fit.period_sec).abs() < 1e-12
+            && (fit.first_beat_sec - global_fit.first_beat_sec).abs() < 1e-12
+    };
     let mut segments: Vec<TempoSegment> = Vec::new();
     let mut worst_ratio = 0.0f64;
     for (idx, spec) in ordered.iter().enumerate() {
         let fit = &spec.fit;
         worst_ratio = worst_ratio.max(fit.rms_sec / fit.period_sec.max(1e-9));
         let bar_dur = tact_per_bar * fit.period_sec;
-        // First downbeat of this spec's grid (phase beats after a tactus beat).
-        let mut downbeat = fit.first_beat_sec + meter.phase as f64 * fit.period_sec;
+        // First downbeat of this spec's grid. `meter.phase` counts tactus
+        // beats from the *global* fit's beat 0, so it only applies there
+        // (S06c). A deviant segment takes its bar phase from the global bar
+        // lines at its boundary: at a real tempo change the bar line carries
+        // over, so the segment beat closest to a global downbeat near the
+        // transition is a downbeat.
+        let mut downbeat = if is_global(fit) {
+            global_downbeat
+        } else {
+            let boundary = ordered
+                .get(idx + 1)
+                .filter(|next| is_global(&next.fit))
+                .map_or(spec.hint, |next| next.hint);
+            let base_global = ((boundary - global_downbeat) / global_bar).round();
+            let base_beat = ((boundary - fit.first_beat_sec) / fit.period_sec).round();
+            let span = (2.0 * tact_per_bar).ceil() as i64;
+            let mut best: Option<(f64, f64)> = None; // (cost, beat time)
+            for m in -2i64..=2 {
+                let g = global_downbeat + (base_global + m as f64) * global_bar;
+                for k in -span..=span {
+                    let b = fit.first_beat_sec + (base_beat + k as f64) * fit.period_sec;
+                    let cost = (b - g).abs() + 0.1 * (g - boundary).abs();
+                    if best.is_none_or(|(c, _)| cost < c) {
+                        best = Some((cost, b));
+                    }
+                }
+            }
+            best.map_or(
+                fit.first_beat_sec + meter.phase as f64 * fit.period_sec,
+                |(_, b)| b,
+            )
+        };
         while downbeat - bar_dur >= 0.0 {
             downbeat -= bar_dur;
         }
@@ -1626,6 +1727,19 @@ pub fn analyze_features(
             }
         }
     }
+    // S06c: dense eighth-note pulses (strummed guitars, hi-hats) let the
+    // double tempo explain more onsets than the tactus musicians count.
+    if let Some((period, first_beat)) = slower_tactus(
+        &scored
+            .iter()
+            .map(|s| (s.bpm, s.score, s.fit.first_beat_sec))
+            .collect::<Vec<_>>(),
+        60.0 / final_bpm,
+        final_first_beat,
+    ) {
+        final_bpm = 60.0 / period;
+        final_first_beat = first_beat;
+    }
     let final_period = 60.0 / final_bpm;
 
     on_progress(AnalysisProgress {
@@ -1704,18 +1818,26 @@ pub fn analyze_features(
             break;
         }
     }
-    // The snapped tempo leads the list when it is not already first.
+    // The chosen tempo leads the list when it is not already first; a tracked
+    // hypothesis of (nearly) the same tempo is moved up instead of repeated.
     if bpm_candidates
         .first()
         .is_none_or(|c| (c.bpm - final_bpm).abs() > 0.3)
     {
-        bpm_candidates.insert(
-            0,
-            BpmCandidate {
+        let leader = match bpm_candidates
+            .iter()
+            .position(|c| (c.bpm - final_bpm).abs() / final_bpm.max(1.0) < 0.01)
+        {
+            Some(pos) => BpmCandidate {
+                bpm: final_bpm,
+                score: bpm_candidates.remove(pos).score,
+            },
+            None => BpmCandidate {
                 bpm: final_bpm,
                 score: best.score,
             },
-        );
+        };
+        bpm_candidates.insert(0, leader);
         bpm_candidates.truncate(5);
     }
 
@@ -1912,8 +2034,8 @@ mod tests {
 
     #[test]
     fn cache_file_name_is_colon_safe() {
-        assert_eq!(analysis_cache_file_name("blake3:abc123"), "abc123-v2.json");
-        assert_eq!(analysis_cache_file_name(""), "audio-v2.json");
+        assert_eq!(analysis_cache_file_name("blake3:abc123"), "abc123-v3.json");
+        assert_eq!(analysis_cache_file_name(""), "audio-v3.json");
     }
 
     #[test]
@@ -2018,6 +2140,129 @@ mod tests {
             "downbeat {}",
             result.first_downbeat_sec
         );
+    }
+
+    /// Band-style beat (S06c): kick on 1 and 3, snare on 2 and 4, hi-hat and a
+    /// strummed chord on every eighth note at equal loudness — the pattern of
+    /// the user's indie-rock beats, where the eighth-note grid explains more
+    /// onsets than the quarter-note tactus.
+    fn band_beat(bpm: f64, offset: f64, duration_sec: f64, seed: u32) -> Vec<f32> {
+        let n = (duration_sec * SR as f64) as usize;
+        let mut samples = vec![0.0f32; n];
+        let mut noise = rng(seed);
+        let hit = |samples: &mut Vec<f32>, at: f64, len_sec: f64, f: &dyn Fn(f64) -> f32| {
+            let start = (at * SR as f64).round() as usize;
+            for i in 0..(len_sec * SR as f64) as usize {
+                if start + i >= samples.len() {
+                    break;
+                }
+                samples[start + i] += f(i as f64 / SR as f64);
+            }
+        };
+        let eighth = 30.0 / bpm;
+        let mut k = 0usize;
+        loop {
+            let t = offset + k as f64 * eighth;
+            if t >= duration_sec {
+                break;
+            }
+            // Strummed A-minor chord on every eighth (mid band).
+            hit(&mut samples, t, 0.2, &|x| {
+                let env = (-x * 18.0).exp();
+                [220.0, 261.63, 329.63, 440.0]
+                    .iter()
+                    .map(|f| (2.0 * std::f64::consts::PI * f * x).sin())
+                    .sum::<f64>() as f32
+                    * env as f32
+                    * 0.16
+            });
+            // Hi-hat: short high-passed noise burst on every eighth.
+            let hat: Vec<f32> = (0..(0.03 * SR as f64) as usize).map(|_| noise()).collect();
+            hit(&mut samples, t, 0.03, &|x| {
+                let i = ((x * SR as f64) as usize).min(hat.len() - 1);
+                hat[i] * (-x * 120.0).exp() as f32 * 0.25
+            });
+            if k.is_multiple_of(2) {
+                let quarter = k / 2;
+                if quarter.is_multiple_of(2) {
+                    // Kick on beats 1 and 3: pitched-down sine.
+                    hit(&mut samples, t, 0.25, &|x| {
+                        let f = 50.0 + 70.0 * (-x * 30.0).exp();
+                        ((2.0 * std::f64::consts::PI * f * x).sin() * (-x * 14.0).exp()) as f32
+                            * 0.9
+                    });
+                } else {
+                    // Snare on beats 2 and 4: body tone + noise.
+                    let snare: Vec<f32> =
+                        (0..(0.15 * SR as f64) as usize).map(|_| noise()).collect();
+                    hit(&mut samples, t, 0.15, &|x| {
+                        let i = ((x * SR as f64) as usize).min(snare.len() - 1);
+                        ((2.0 * std::f64::consts::PI * 190.0 * x).sin() as f32 * 0.4
+                            + snare[i] * 0.45)
+                            * (-x * 25.0).exp() as f32
+                    });
+                }
+            }
+            k += 1;
+        }
+        samples
+    }
+
+    #[test]
+    fn busy_eighths_resolve_to_quarter_tactus_in_four_four() {
+        // Regression for the user's beats (S06c): the eighth-note grid used to
+        // win (202 instead of 101 BPM) and kick-on-1-and-3 read as 2/4.
+        let offset = 0.42;
+        let samples = band_beat(101.0, offset, 30.0, 17);
+        let result = analyse(&samples);
+        assert!(
+            (result.bpm - 101.0).abs() <= 0.5,
+            "bpm {} (candidates {:?})",
+            result.bpm,
+            result.bpm_candidates
+        );
+        assert_eq!(
+            (result.beats_per_bar, result.beat_unit),
+            (4, 4),
+            "meter of {result:?}"
+        );
+        // The bar line must fall on a kick (beat 1 or 3 of the pattern).
+        let half_bar = 2.0 * 60.0 / 101.0;
+        let phase = ((result.first_downbeat_sec - offset) / half_bar).rem_euclid(1.0);
+        assert!(
+            phase.min(1.0 - phase) * half_bar <= 0.03,
+            "downbeat {} not on a kick",
+            result.first_downbeat_sec
+        );
+    }
+
+    #[test]
+    fn slower_tactus_only_overrides_ambiguous_fast_fits() {
+        // Real "it's all my fault" scores: 202 vs 101 → the half tempo wins.
+        let fast_first = 0.10;
+        let period = 60.0 / 202.0;
+        let slow = slower_tactus(
+            &[
+                (202.0, 0.869, fast_first),
+                (101.0, 0.760, fast_first + period),
+            ],
+            period,
+            fast_first,
+        );
+        let (slow_period, slow_first) = slow.expect("half tempo expected");
+        assert!((slow_period - 2.0 * period).abs() < 1e-12);
+        assert!(
+            (slow_first - (fast_first + period)).abs() < 1e-9,
+            "parity of the half fit"
+        );
+        // A clear 174 BPM click track keeps its tempo (scores from the tests).
+        let period = 60.0 / 174.0;
+        assert!(slower_tactus(&[(174.0, 0.953, 0.2), (87.0, 0.755, 0.2)], period, 0.2).is_none());
+        // Moderate tempos are never halved; nor without a tracked half tempo.
+        let period = 60.0 / 140.0;
+        assert!(slower_tactus(&[(140.0, 0.70, 0.2), (70.0, 0.69, 0.2)], period, 0.2).is_none());
+        let period = 60.0 / 200.0;
+        assert!(slower_tactus(&[(200.0, 0.9, 0.2), (150.0, 0.9, 0.2)], period, 0.2).is_none());
     }
 
     #[test]

@@ -40,18 +40,32 @@ export interface GridPosition {
   bpm: number;
 }
 
-/** 0-based bar index containing `sec`; the segment is chosen by start time. */
+/**
+ * 0-based bar index containing `sec`; the segment is chosen by start time.
+ * When a segment's own bar lines end before the next segment starts (a gap
+ * left by two independently fitted phases), its last bar stretches up to
+ * the next segment: the result always satisfies
+ * `barStartSec(i) <= sec < barStartSec(i + 1)` after the first downbeat (S06c).
+ */
 export function barIndexAtSec(grid: Grid, sec: number): number {
   const segments = tempoSegmentsOf(grid)
     .slice()
     .sort((a, b) => a.startBar - b.startBar);
-  let seg = segments.at(0) ?? { startBar: 0, bpm: grid.bpm, startSec: grid.firstDownbeatSec };
-  for (const candidate of segments) {
-    if (candidate.startSec <= sec) seg = candidate;
-  }
+  let index = 0;
+  segments.forEach((candidate, i) => {
+    if (candidate.startSec <= sec) index = i;
+  });
+  const seg = segments[index] ?? { startBar: 0, bpm: grid.bpm, startSec: grid.firstDownbeatSec };
   const barDur = grid.beatsPerBar * (60 / seg.bpm);
   if (!(barDur > 0)) return seg.startBar;
-  return seg.startBar + Math.floor((sec - seg.startSec) / barDur);
+  const bar = seg.startBar + Math.floor((sec - seg.startSec) / barDur);
+  const next = segments[index + 1];
+  return next && sec < next.startSec ? Math.min(bar, next.startBar - 1) : bar;
+}
+
+/** Actual length of bar `barIndex` between its bar line and the next (S06c). */
+function barSpanSec(grid: Grid, barIndex: number): number {
+  return barStartSec(grid, barIndex + 1) - barStartSec(grid, barIndex);
 }
 
 /** Time of global 0-based beat `beatIndex` (0 = first downbeat beat 1). */
@@ -59,14 +73,13 @@ export function beatTimeSec(grid: Grid, beatIndex: number): number {
   const perBar = Math.max(1, grid.beatsPerBar);
   const bar = Math.floor(beatIndex / perBar);
   const inBar = beatIndex - bar * perBar;
-  const seg = tempoSegmentAtBar(grid, bar);
-  return barStartSec(grid, bar) + inBar * (60 / seg.bpm);
+  return barStartSec(grid, bar) + inBar * (barSpanSec(grid, bar) / perBar);
 }
 
 /** Global 0-based beat index containing `sec` (may be negative). */
 export function beatIndexAtSec(grid: Grid, sec: number): number {
   const bar = barIndexAtSec(grid, sec);
-  const unit = beatUnitSecondsAt(grid, bar);
+  const unit = barSpanSec(grid, bar) / grid.beatsPerBar;
   if (!(unit > 0)) return bar * grid.beatsPerBar;
   const inBar = Math.floor((sec - barStartSec(grid, bar)) / unit);
   const clamped = Math.min(grid.beatsPerBar - 1, Math.max(0, inBar));
@@ -77,7 +90,7 @@ export function beatIndexAtSec(grid: Grid, sec: number): number {
 export function positionAt(grid: Grid, sec: number): GridPosition {
   const barIndex = barIndexAtSec(grid, sec);
   const barStart = barStartSec(grid, barIndex);
-  const barDur = barSecondsAt(grid, barIndex);
+  const barDur = barSpanSec(grid, barIndex);
   const unit = barDur / grid.beatsPerBar;
   const inBar = sec - barStart;
   const beatIndex = Math.min(grid.beatsPerBar - 1, Math.max(0, Math.floor(inBar / unit)));
@@ -92,6 +105,26 @@ export function positionAt(grid: Grid, sec: number): GridPosition {
     barPhase: barDur > 0 ? inBar / barDur : 0,
     bpm: seg.bpm,
   };
+}
+
+/**
+ * Bars covered by `durationSec` (the last, possibly partial bar counts; at
+ * least 1). Mirrors `lwh_core::analysis::structure::total_bars_for` (S06c).
+ */
+export function totalBarsFor(grid: Grid, durationSec: number): number {
+  if (!(grid.bpm > 0) || durationSec <= grid.firstDownbeatSec) return 1;
+  let count = barIndexAtSec(grid, durationSec) + 1;
+  // `durationSec` exactly on a bar line starts no new bar.
+  if (count > 1 && barStartSec(grid, count - 1) >= durationSec) count -= 1;
+  return Math.max(1, count);
+}
+
+/** Index of the bar line nearest to `sec` (S06c). */
+export function nearestBarIndex(grid: Grid, sec: number): number {
+  const bar = barIndexAtSec(grid, sec);
+  const start = barStartSec(grid, bar);
+  const next = barStartSec(grid, bar + 1);
+  return next - sec < sec - start ? bar + 1 : bar;
 }
 
 /** Start time of the bar with 0-based index `barIndex` (may be negative). */

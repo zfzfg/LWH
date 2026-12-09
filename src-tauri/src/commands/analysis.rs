@@ -92,7 +92,7 @@ pub async fn analysis_grid(
     Ok(analysis)
 }
 
-/// Cache path for a structure result: `<cache>/analysis/<hash>-structure-v1.json` (S06).
+/// Cache path for a structure result: `<cache>/analysis/<hash>-structure-v<n>.json` (S06).
 fn structure_cache_path(state: &AppState, hash: &str) -> PathBuf {
     state
         .paths

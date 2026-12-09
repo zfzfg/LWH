@@ -165,6 +165,22 @@ export function startCentralAnimation(animator: FrameAnimator): () => void {
   return audioClock.startAnimation(animator);
 }
 
+/**
+ * Invalidates grid/structure analyses of the previous project (S06c): a
+ * result still in flight must never be applied to a newly opened project.
+ * The backend analysis is cancelled when one is running.
+ */
+function invalidateRunningAnalyses(backend: Backend): void {
+  const { analysisStatus, structureStatus } = useAudioStore.getState();
+  activeAnalysisId++;
+  activeStructureId++;
+  if (analysisStatus === 'running' || structureStatus === 'running') {
+    void backend.cancelAnalysis().catch((error: unknown) => {
+      backend.log('warn', `cancel analysis ignored error: ${errorForLog(error)}`);
+    });
+  }
+}
+
 function defaultSongLanguage(): SongLanguage {
   return i18n.language.toLowerCase().startsWith('de') ? 'de' : 'en';
 }
@@ -428,6 +444,7 @@ export function applyStructureAnalysis(
     sections: project.sections,
     orphanedLyrics: project.orphanedLyrics,
     manuallyEdited: useProjectStore.getState().sectionsManuallyEdited,
+    structureResult: useAudioStore.getState().structureResult,
   };
   const nextSections = sectionsFromStructureAnalysis(result, project.sections);
   useProjectStore.getState().setSections(nextSections);
@@ -442,6 +459,8 @@ export function applyStructureAnalysis(
       undo: () => {
         useProjectStore.getState().setSections(before.sections, before.orphanedLyrics);
         useProjectStore.getState().setSectionsManuallyEdited(before.manuallyEdited);
+        // Vocal space and key belong to the analysis being undone (S06c).
+        useAudioStore.setState({ structureResult: before.structureResult });
       },
       redo: () => {
         useProjectStore.getState().setSections(nextSections);
@@ -564,6 +583,7 @@ export async function importBeatFromPath(backend: Backend, path: string): Promis
     if (importId !== activeImportId) return false;
 
     const project = createProjectFromAudioImport(result, defaultSongLanguage());
+    invalidateRunningAnalyses(backend);
     clearPeakCache();
     seedPeakCache(coarsestLevel, overviewPeaks);
 
@@ -680,6 +700,7 @@ export function cancelBeatImport(backend: Backend): void {
 /** Opens the built-in demo project and seeds mock playback audio when running under `MockBackend`. */
 export async function openDemoProject(backend: Backend): Promise<void> {
   const demo = createDemoProject();
+  invalidateRunningAnalyses(backend);
   clearPeakCache();
   if (backend instanceof MockBackend) {
     const levels = backend.seedLoadedAudio(demo.audio.durationSec);

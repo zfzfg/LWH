@@ -1,7 +1,11 @@
+import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import type { Grid } from '@/lib/project/types';
+import { barStartSec, type Grid } from '@/lib/project/types';
 import {
+  barIndexAtSec,
   barIndexStartSec,
+  beatIndexAtSec,
+  beatTimeSec,
   bpmFromTaps,
   beatUnitSeconds,
   nextBarSec,
@@ -120,5 +124,89 @@ describe('grid-math', () => {
     expect(bpmFromTaps([0, 500, 1000, 2000, 2500])).toBeCloseTo(120, 0);
     expect(bpmFromTaps([0, 500])).toBeNull();
     expect(bpmFromTaps([0, 40, 80, 120])).toBeNull();
+  });
+
+  it('keeps bar lookups consistent when segment phases leave a gap or overlap (S06c)', () => {
+    // Segment 0 bars (2 s) end at 8.5 s, but segment 1 starts at 9.1 s (gap)
+    // or 8.1 s (overlap): the boundary bar stretches/shrinks instead of
+    // reporting a bar whose start lies after the position.
+    for (const nextStart of [9.1, 8.1]) {
+      const map: Grid = {
+        ...grid,
+        tempoSegments: [
+          { startBar: 0, bpm: 120, startSec: 0.5 },
+          { startBar: 4, bpm: 90, startSec: nextStart },
+        ],
+      };
+      const at = (sec: number) => barIndexAtSec(map, sec);
+      expect(at(nextStart - 0.01)).toBe(3);
+      expect(at(nextStart)).toBe(4);
+      expect(positionAt(map, nextStart - 0.01)).toMatchObject({ bar: 4, beat: 4 });
+    }
+  });
+
+  it('property: every position lies inside its bar and beat (S06c)', () => {
+    const segmentArb = fc.record({
+      bars: fc.integer({ min: 1, max: 12 }),
+      bpm: fc.double({ min: 60, max: 200, noNaN: true }),
+      jitterCs: fc.integer({ min: -30, max: 30 }),
+    });
+    fc.assert(
+      fc.property(
+        fc.array(segmentArb, { minLength: 1, maxLength: 4 }),
+        fc.integer({ min: 2, max: 7 }),
+        fc.double({ min: 0, max: 1, noNaN: true }),
+        fc.nat(),
+        // Integer centiseconds: fast-check biases doubles towards extremes,
+        // which would rarely land inside a 0–0.3 s gap.
+        fc.integer({ min: -40, max: 40 }),
+        (specs, beatsPerBar, where, pick, offsetCs) => {
+          let startBar = 0;
+          let startSec = 0.4;
+          const tempoSegments = specs.map((spec, i) => {
+            const seg = {
+              startBar,
+              bpm: spec.bpm,
+              startSec: i === 0 ? startSec : startSec + spec.jitterCs / 100,
+            };
+            startBar += spec.bars;
+            startSec = seg.startSec + spec.bars * beatsPerBar * (60 / spec.bpm);
+            return seg;
+          });
+          // Keep segment starts strictly increasing (a valid map).
+          for (let i = 1; i < tempoSegments.length; i++) {
+            const prev = tempoSegments[i - 1];
+            const cur = tempoSegments[i];
+            if (prev && cur && cur.startSec <= prev.startSec + 0.05) return;
+          }
+          const map: Grid = {
+            ...grid,
+            beatsPerBar,
+            bpm: tempoSegments[0]?.bpm ?? 120,
+            firstDownbeatSec: 0.4,
+            tempoSegments,
+          };
+          // Half the samples land within ±0.4 s of a segment start, where
+          // independently fitted phases leave gaps or overlaps.
+          const boundary = tempoSegments[pick % tempoSegments.length]?.startSec ?? 0.4;
+          const sec =
+            where < 0.5
+              ? Math.max(0.4, boundary + offsetCs / 100)
+              : 0.4 + where * (startSec - 0.4 + 5);
+          const bar = barIndexAtSec(map, sec);
+          expect(barStartSec(map, bar)).toBeLessThanOrEqual(sec + 1e-9);
+          expect(sec).toBeLessThan(barStartSec(map, bar + 1) + 1e-9);
+          const beat = beatIndexAtSec(map, sec);
+          expect(beatTimeSec(map, beat)).toBeLessThanOrEqual(sec + 1e-9);
+          expect(sec).toBeLessThan(beatTimeSec(map, beat + 1) + 1e-9);
+          const pos = positionAt(map, sec);
+          expect(pos.barPhase).toBeGreaterThanOrEqual(-1e-9);
+          expect(pos.barPhase).toBeLessThan(1 + 1e-9);
+          expect(pos.beat).toBeGreaterThanOrEqual(1);
+          expect(pos.beat).toBeLessThanOrEqual(beatsPerBar);
+        },
+      ),
+      { numRuns: 500 },
+    );
   });
 });

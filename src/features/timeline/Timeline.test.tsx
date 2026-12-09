@@ -233,6 +233,34 @@ describe('Timeline & Transport interactions', () => {
     expect(useProjectStore.getState().project?.grid?.firstDownbeatSec).toBeCloseTo(origin, 3);
   });
 
+  it('alt-dragging moves every tempo segment of a tempo map along (S06c)', async () => {
+    await renderDemoApp();
+    const grid = useProjectStore.getState().project?.grid;
+    if (!grid) throw new Error('demo grid missing');
+    useProjectStore.getState().setGrid({
+      ...grid,
+      tempoSegments: [
+        { startBar: 0, bpm: grid.bpm, startSec: grid.firstDownbeatSec },
+        { startBar: 8, bpm: 80, startSec: 30 },
+      ],
+    });
+    const slider = screen.getByRole('slider', { name: 'Timeline' });
+    mockTrackBox(slider, 1000);
+    fireEvent(window, new Event('resize'));
+    const duration = useAudioStore.getState().durationSec;
+    const timelineSection = screen.getByLabelText('Timeline', { selector: 'section' });
+    const ruler = timelineSection.firstElementChild as HTMLElement;
+    mockTrackBox(ruler, 1000, 28);
+
+    fireEvent.pointerDown(ruler, { button: 0, clientX: 200, pointerId: 1, altKey: true });
+    fireEvent.pointerMove(ruler, { clientX: 210, pointerId: 1, altKey: true });
+    fireEvent.pointerUp(ruler, { clientX: 210, pointerId: 1, altKey: true });
+
+    const shifted = useProjectStore.getState().project?.grid;
+    expect(shifted?.tempoSegments[1]?.startSec).toBeCloseTo(30 + duration * 0.01, 1);
+    expect(shifted?.tempoSegments[0]?.startSec).toBeCloseTo(shifted?.firstDownbeatSec ?? -1, 6);
+  });
+
   it('updates playhead transform and played clip without React re-renders during playback', async () => {
     const backend = new MockBackend();
     await bindSettings(backend, await backend.getSettings());

@@ -88,13 +88,11 @@ function SectionRow({
   }, [renaming]);
 
   const range = sectionTimeRange(project, section);
-  const metaLine = [
-    t(`sections.${section.kind}`),
-    t('units.bars', { count: section.barCount }),
-    range
-      ? `${formatTime(range.startSec, i18n.language)}–${formatTime(range.endSec, i18n.language)}`
-      : null,
-  ]
+  const barsLabel = t('units.bars', { count: section.barCount });
+  const timeLabel = range
+    ? `${formatTime(range.startSec, i18n.language)}–${formatTime(range.endSec, i18n.language)}`
+    : null;
+  const metaLine = [t(`sections.${section.kind}`), barsLabel, timeLabel]
     .filter(Boolean)
     .join(' · ');
 
@@ -111,14 +109,22 @@ function SectionRow({
     }
   };
 
+  // Guards against a late blur (field unmounting) committing a cancelled or
+  // already committed rename.
+  const renameActiveRef = useRef(false);
+
   const startRename = () => {
     setDraft(section.name);
+    renameActiveRef.current = true;
     setRenaming(true);
   };
 
-  const commitRename = () => {
-    if (renaming) renameSectionById(section.id, draft);
+  const finishRename = (commit: boolean) => {
+    if (!renameActiveRef.current) return;
+    renameActiveRef.current = false;
+    if (commit) renameSectionById(section.id, draft);
     setRenaming(false);
+    requestAnimationFrame(() => buttonRef.current?.focus());
   };
 
   const jumpToSection = () => {
@@ -146,35 +152,39 @@ function SectionRow({
     }
   };
 
+  const rowClass =
+    'flex w-full items-start gap-2 rounded-control px-2 py-1 text-left ' +
+    (selected ? 'bg-fill-subtle ' : '') +
+    (highlighted ? 'outline-2 -outline-offset-2 outline-ink' : '');
+  const dot = (
+    <span
+      aria-hidden
+      className="mt-1.5 size-2 shrink-0 rounded-full"
+      style={{ background: sectionColor(section.kind) }}
+    />
+  );
+  // Second line: type and time range; the range never breaks inside (S06c).
+  const meta = (
+    <span className="flex min-w-0 gap-1 font-mono text-caption text-fg-2">
+      <span className="truncate">{t(`sections.${section.kind}`)}</span>
+      {timeLabel ? (
+        <>
+          <span aria-hidden>·</span>
+          <span className="tabular shrink-0 whitespace-nowrap">{timeLabel}</span>
+        </>
+      ) : null}
+    </span>
+  );
+
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <button
-          ref={buttonRef}
-          type="button"
-          data-section-row=""
-          data-section-id={section.id}
-          aria-current={selected || undefined}
-          aria-label={`${section.name}, ${metaLine}`}
-          onClick={() => {
-            useProjectStore.getState().setSelectedSection(section.id);
-            revealSection(section.id);
-          }}
-          onDoubleClick={startRename}
-          onKeyDown={onKeyDown}
-          className={
-            'lwh-press flex w-full items-start gap-2 rounded-control px-2 py-1 text-left hover:bg-fill-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink ' +
-            (selected ? 'bg-fill-subtle ' : '') +
-            (highlighted ? 'outline-2 -outline-offset-2 outline-ink' : '')
-          }
-        >
-          <span
-            aria-hidden
-            className="mt-1.5 size-2 shrink-0 rounded-full"
-            style={{ background: sectionColor(section.kind) }}
-          />
-          <span className="min-w-0 flex-1">
-            {renaming ? (
+        {renaming ? (
+          // The rename field replaces the row button: an input must not be
+          // nested inside a <button> (invalid HTML, broken focus semantics).
+          <div data-section-id={section.id} className={rowClass}>
+            {dot}
+            <span className="min-w-0 flex-1">
               <input
                 ref={renameInputRef}
                 value={draft}
@@ -184,33 +194,54 @@ function SectionRow({
                 onChange={(event) => {
                   setDraft(event.target.value);
                 }}
-                onClick={(event) => {
-                  event.stopPropagation();
-                }}
-                onDoubleClick={(event) => {
-                  event.stopPropagation();
-                }}
-                onPointerDown={(event) => {
-                  event.stopPropagation();
-                }}
                 onKeyDown={(event) => {
                   event.stopPropagation();
                   if (event.key === 'Enter') {
                     event.preventDefault();
-                    commitRename();
+                    finishRename(true);
                   } else if (event.key === 'Escape') {
                     event.preventDefault();
-                    setRenaming(false);
+                    finishRename(false);
                   }
                 }}
-                onBlur={commitRename}
+                onBlur={() => {
+                  finishRename(true);
+                }}
               />
-            ) : (
-              <span className="block truncate text-body text-fg-1">{section.name}</span>
-            )}
-            <span className="tabular block font-mono text-caption text-fg-2">{metaLine}</span>
-          </span>
-        </button>
+              {meta}
+            </span>
+          </div>
+        ) : (
+          <button
+            ref={buttonRef}
+            type="button"
+            data-section-row=""
+            data-section-id={section.id}
+            aria-current={selected || undefined}
+            aria-label={`${section.name}, ${metaLine}`}
+            onClick={() => {
+              useProjectStore.getState().setSelectedSection(section.id);
+              revealSection(section.id);
+            }}
+            onDoubleClick={startRename}
+            onKeyDown={onKeyDown}
+            className={
+              rowClass +
+              ' lwh-press hover:bg-fill-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink'
+            }
+          >
+            {dot}
+            <span className="min-w-0 flex-1">
+              <span className="flex items-baseline gap-2">
+                <span className="min-w-0 flex-1 truncate text-body text-fg-1">{section.name}</span>
+                <span className="tabular shrink-0 font-mono text-caption text-fg-2">
+                  {barsLabel}
+                </span>
+              </span>
+              {meta}
+            </span>
+          </button>
+        )}
       </ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuItem onSelect={startRename}>{t('structureUi.renameSection')}</ContextMenuItem>

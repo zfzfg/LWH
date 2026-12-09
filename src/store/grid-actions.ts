@@ -1,7 +1,8 @@
 import type { Backend, GridAnalysis } from '@/lib/backend';
-import { bpmFromTaps, withBpm } from '@/lib/grid/grid-math';
+import { bpmFromTaps, totalBarsFor, withBpm } from '@/lib/grid/grid-math';
 import { describeError, errorForLog } from '@/lib/errors';
-import type { Grid } from '@/lib/project/types';
+import type { Grid, OrphanedLyric, Project, Section } from '@/lib/project/types';
+import { requantizeSections } from '@/lib/structure/section-ops';
 import { toast } from '@/components/ui/Toaster';
 import { translate } from '@/i18n';
 import { useProjectStore } from './projectStore';
@@ -28,9 +29,66 @@ export function syncGridToEngine(backend: Backend, grid: Grid | null): void {
   });
 }
 
+/** Sections + orphaned lyrics, captured around a grid edit (S06c). */
+interface SectionsState {
+  sections: Section[];
+  orphanedLyrics: OrphanedLyric[];
+}
+
+function sectionsStateOf(project: Project): SectionsState {
+  return { sections: project.sections, orphanedLyrics: project.orphanedLyrics };
+}
+
+/**
+ * Sections re-anchored in time for a grid change (S06c): boundaries keep
+ * their place in the audio and the partition ends with the audio under the
+ * new grid. Lyrics of sections squeezed out at the end move to the orphaned
+ * lyrics. `null` when nothing changes (or there is no grid on either side).
+ */
+function fitSectionsToGrid(
+  project: Project,
+  origin: SectionsState,
+  fromGrid: Grid | null,
+  toGrid: Grid | null,
+): SectionsState | null {
+  if (!fromGrid || !toGrid || sameBarTiming(fromGrid, toGrid)) return null;
+  const result = requantizeSections(
+    origin.sections,
+    fromGrid,
+    toGrid,
+    totalBarsFor(toGrid, project.audio.durationSec),
+  );
+  if (!result) return null;
+  const removedAt = new Date().toISOString();
+  const orphaned = result.removed
+    .filter((section) => section.lyrics.trim().length > 0)
+    .map((section) => ({ fromSectionName: section.name, text: section.lyrics, removedAt }));
+  return {
+    sections: result.sections,
+    orphanedLyrics:
+      orphaned.length > 0 ? [...origin.orphanedLyrics, ...orphaned] : origin.orphanedLyrics,
+  };
+}
+
+/** True when both grids put every bar line at the same time (e.g. lock toggles). */
+function sameBarTiming(a: Grid, b: Grid): boolean {
+  return (
+    a.bpm === b.bpm &&
+    a.beatsPerBar === b.beatsPerBar &&
+    a.firstDownbeatSec === b.firstDownbeatSec &&
+    JSON.stringify(a.tempoSegments) === JSON.stringify(b.tempoSegments)
+  );
+}
+
+function restoreSections(state: SectionsState): void {
+  useProjectStore.getState().setSections(state.sections, state.orphanedLyrics);
+}
+
 /**
  * Replaces the project grid, syncs the engine and records the edit on the
- * global history (plan D21). Returns `false` when the grid is locked.
+ * global history (plan D21). Sections follow the music (S06c, see
+ * {@link fitSectionsToGrid}); undo restores grid and sections together.
+ * Returns `false` when the grid is locked.
  */
 export function applyGrid(
   backend: Backend,
@@ -44,7 +102,10 @@ export function applyGrid(
   if (prev?.locked && !options.force) return false;
   if (prev === next) return true;
 
+  const sectionsBefore = sectionsStateOf(project);
+  const sectionsAfter = fitSectionsToGrid(project, sectionsBefore, prev, next);
   useProjectStore.getState().setGrid(next);
+  if (sectionsAfter) restoreSections(sectionsAfter);
   syncGridToEngine(backend, next);
 
   if (options.record !== false) {
@@ -54,10 +115,12 @@ export function applyGrid(
       redoLabelKey: labels.redo,
       undo: () => {
         useProjectStore.getState().setGrid(prev);
+        if (sectionsAfter) restoreSections(sectionsBefore);
         syncGridToEngine(backend, prev);
       },
       redo: () => {
         useProjectStore.getState().setGrid(next);
+        if (sectionsAfter) restoreSections(sectionsAfter);
         syncGridToEngine(backend, next);
       },
     };
@@ -66,9 +129,42 @@ export function applyGrid(
   return true;
 }
 
+/**
+ * Grid + sections at the start of a live edit run (S06c): every live step
+ * re-anchors the *original* sections, so scrubbing back and forth never
+ * accumulates rounding; `commitLiveGridEdit` records and clears it. A run
+ * counts as interrupted (fresh origin) when another project is open or the
+ * grid was changed by anything but the run itself (`lastGrid`).
+ */
+let liveOrigin: {
+  projectId: string;
+  grid: Grid | null;
+  sections: SectionsState;
+  lastGrid: Grid | null;
+} | null = null;
+
+function currentLiveOrigin(project: Project): typeof liveOrigin {
+  return liveOrigin?.projectId === project.id && liveOrigin.lastGrid === project.grid
+    ? liveOrigin
+    : null;
+}
+
 /** Applies a live (continuous) grid change without a history entry yet. */
 export function applyGridLive(backend: Backend, next: Grid | null): void {
+  const project = useProjectStore.getState().project;
+  if (!project) return;
+  const origin = currentLiveOrigin(project) ?? {
+    projectId: project.id,
+    grid: project.grid,
+    sections: sectionsStateOf(project),
+    lastGrid: project.grid,
+  };
+  origin.lastGrid = next;
+  liveOrigin = origin;
   useProjectStore.getState().setGrid(next);
+  const target = fitSectionsToGrid(project, origin.sections, origin.grid, next) ?? origin.sections;
+  // Only touch sections when they differ (no store churn on pure offset nudges).
+  if (target.sections !== project.sections) restoreSections(target);
   syncGridToEngine(backend, next);
 }
 
@@ -83,17 +179,24 @@ export function commitLiveGridEdit(
   kind: GridHistoryKind,
   redoGrid?: Grid | null,
 ): void {
-  const current = redoGrid ?? useProjectStore.getState().project?.grid ?? null;
+  const project = useProjectStore.getState().project;
+  const current = redoGrid ?? project?.grid ?? null;
+  const origin = project ? currentLiveOrigin(project) : null;
+  const sectionsBefore = origin?.sections ?? null;
+  const sectionsAfter = project && sectionsBefore ? sectionsStateOf(project) : null;
+  liveOrigin = null;
   const labels = GRID_HISTORY_LABELS[kind];
   useHistoryStore.getState().push({
     undoLabelKey: labels.undo,
     redoLabelKey: labels.redo,
     undo: () => {
       useProjectStore.getState().setGrid(prev);
+      if (sectionsBefore) restoreSections(sectionsBefore);
       syncGridToEngine(backend, prev);
     },
     redo: () => {
       useProjectStore.getState().setGrid(current);
+      if (sectionsAfter) restoreSections(sectionsAfter);
       syncGridToEngine(backend, current);
     },
   });
@@ -148,7 +251,12 @@ function flushTapTempo(): void {
   if (!grid || grid.locked) return;
   const next = withBpm(grid, Math.round(bpm * 100) / 100);
   // Undo returns to the grid before tapping started; redo applies the result.
+  const project = useProjectStore.getState().project;
+  const sectionsBefore = project ? sectionsStateOf(project) : null;
+  const sectionsAfter =
+    project && sectionsBefore ? fitSectionsToGrid(project, sectionsBefore, grid, next) : null;
   useProjectStore.getState().setGrid(next);
+  if (sectionsAfter) restoreSections(sectionsAfter);
   syncGridToEngine(backend, next);
   const labels = GRID_HISTORY_LABELS.tapTempo;
   useHistoryStore.getState().push({
@@ -156,10 +264,12 @@ function flushTapTempo(): void {
     redoLabelKey: labels.redo,
     undo: () => {
       useProjectStore.getState().setGrid(origin);
+      if (sectionsAfter && sectionsBefore) restoreSections(sectionsBefore);
       syncGridToEngine(backend, origin);
     },
     redo: () => {
       useProjectStore.getState().setGrid(next);
+      if (sectionsAfter) restoreSections(sectionsAfter);
       syncGridToEngine(backend, next);
     },
   });

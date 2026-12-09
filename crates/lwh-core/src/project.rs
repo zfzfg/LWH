@@ -248,7 +248,13 @@ impl Grid {
         let rel = (sec - seg.start_sec) / dur;
         #[allow(clippy::cast_possible_truncation)]
         let bars_in = rel.floor() as i64;
-        i64::from(seg.start_bar) + bars_in
+        let bar = i64::from(seg.start_bar) + bars_in;
+        // A gap between this segment's last bar line and the next segment's
+        // start stretches the last bar (S06c), matching `bar_start_sec`.
+        match segments.get(idx + 1) {
+            Some(next) if sec < next.start_sec => bar.min(i64::from(next.start_bar) - 1),
+            _ => bar,
+        }
     }
 
     /// Global 0-based beat index containing `sec` (may be negative).
@@ -440,6 +446,22 @@ mod tests {
         let starts = grid.bar_start_times(21.0);
         assert_eq!(starts.len(), 11); // bars 0..10 (20.5 < 21 ≤ 24.5)
         assert!((starts[10] - 24.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn bar_index_stays_inside_its_bar_across_segment_gaps() {
+        // S06c regression: segment 0 bar lines end at 16.5 s, but segment 1
+        // was fitted to start at 17.0 s. Positions in the gap belong to the
+        // stretched bar 7, never to bar 8 (which starts later).
+        let mut grid = grid_with_segments();
+        grid.tempo_segments[1].start_sec = 17.0;
+        assert_eq!(grid.bar_index_at_sec(16.7), 7);
+        assert!(grid.bar_start_sec(7) <= 16.7 && 16.7 < grid.bar_start_sec(8));
+        assert_eq!(grid.bar_index_at_sec(17.0), 8);
+        // Overlap: segment 1 starts early (16.2 s) and takes over there.
+        grid.tempo_segments[1].start_sec = 16.2;
+        assert_eq!(grid.bar_index_at_sec(16.1), 7);
+        assert_eq!(grid.bar_index_at_sec(16.3), 8);
     }
 
     #[test]

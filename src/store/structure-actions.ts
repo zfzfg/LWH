@@ -236,7 +236,7 @@ export function sectionTimeRange(
   };
 }
 
-/** Loops the given section (or clears the loop when it already matches). */
+/** Loops the given section (sets and enables the loop range to its bars). */
 export async function loopSectionById(backend: Backend, sectionId: string): Promise<void> {
   const project = useProjectStore.getState().project;
   if (!project?.grid) return;

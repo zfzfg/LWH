@@ -23,11 +23,15 @@ use crate::project::{Grid, SectionKind};
 use crate::{Error, Result};
 
 /// Version of the structure cache file name (`<hash>-structure-v<version>.json`).
-pub const STRUCTURE_CACHE_VERSION: u32 = 1;
+/// v2 (S06c): long segments are split into phrase-aligned blocks.
+pub const STRUCTURE_CACHE_VERSION: u32 = 2;
 /// Checkerboard novelty half-window in bars.
 const NOVELTY_WINDOW_BARS: usize = 8;
 /// Minimum interior segment length in bars (intro/outro may be 2).
 const MIN_SEGMENT_BARS: usize = 4;
+/// Longest section the analysis proposes; longer stretches without a clear
+/// change are split into phrase-aligned blocks (S06c).
+const MAX_SEGMENT_BARS: usize = 24;
 /// Agglomerative clustering cut-off distance in the combined feature space.
 const CLUSTER_DIST_THRESHOLD: f64 = 1.35;
 
@@ -90,7 +94,7 @@ pub struct StructureAnalysis {
     pub key: Option<KeyEstimate>,
 }
 
-/// Cache file name for structure results (`<hash>-structure-v1.json`).
+/// Cache file name for structure results (`<hash>-structure-v2.json`).
 pub fn structure_cache_file_name(hash: &str) -> String {
     let stem = hash
         .rsplit(':')
@@ -409,6 +413,58 @@ fn pick_boundaries(novelty: &[f64], total_bars: usize) -> Vec<usize> {
     accepted.sort_unstable();
     accepted.dedup();
     accepted
+}
+
+/// Splits segments longer than [`MAX_SEGMENT_BARS`] (S06c).
+///
+/// Loop-based beats often change too little for the novelty threshold, which
+/// left 40+ bar "verses" — useless for writing, where verses are 8–16 bars.
+/// A long segment is cut at the phrase-aligned bar (multiple of 4 from its
+/// start, both parts ≥ 8 bars) with the strongest novelty; multiples of 8
+/// and 16 get a bonus so a uniform loop falls into 16-bar blocks. Repeats
+/// until every segment fits.
+fn split_long_segments(
+    mut boundaries: Vec<usize>,
+    novelty: &[f64],
+    total_bars: usize,
+) -> Vec<usize> {
+    let max_novelty = novelty.iter().copied().fold(0.0f64, f64::max).max(1e-9);
+    loop {
+        let mut edges = Vec::with_capacity(boundaries.len() + 2);
+        edges.push(0);
+        edges.extend(boundaries.iter().copied());
+        edges.push(total_bars);
+        let Some((start, end)) = edges
+            .windows(2)
+            .map(|w| (w[0], w[1]))
+            .find(|&(start, end)| end - start > MAX_SEGMENT_BARS)
+        else {
+            break;
+        };
+        let mut best: Option<(f64, usize)> = None;
+        let mut offset = 8;
+        while start + offset + 8 <= end {
+            let k = start + offset;
+            let phrase_bonus = if offset.is_multiple_of(16) {
+                0.3
+            } else if offset.is_multiple_of(8) {
+                0.15
+            } else {
+                0.0
+            };
+            let score = novelty.get(k).copied().unwrap_or(0.0) / max_novelty + phrase_bonus;
+            if best.is_none_or(|(s, _)| score > s) {
+                best = Some((score, k));
+            }
+            offset += 4;
+        }
+        let Some((_, cut)) = best else {
+            break;
+        };
+        boundaries.push(cut);
+        boundaries.sort_unstable();
+    }
+    boundaries
 }
 
 /// One candidate segment before typing.
@@ -752,7 +808,8 @@ pub fn analyze_structure_features(
     let total_bars = total_bars_for(grid, duration_sec) as usize;
     let bars = aggregate_bars(features, grid, total_bars, duration_sec);
     let novelty = novelty_curve(&bars);
-    let boundaries = pick_boundaries(&novelty, total_bars);
+    let boundaries =
+        split_long_segments(pick_boundaries(&novelty, total_bars), &novelty, total_bars);
 
     let mut spans: Vec<(usize, usize)> = Vec::new();
     let mut start = 0usize;
@@ -1033,7 +1090,7 @@ mod tests {
     fn cache_name_is_colon_safe() {
         assert_eq!(
             structure_cache_file_name("blake3:abc123"),
-            "abc123-structure-v1.json"
+            "abc123-structure-v2.json"
         );
     }
 
@@ -1147,6 +1204,30 @@ mod tests {
             key.root
         );
         assert!(key.confidence > 0.2, "confidence {}", key.confidence);
+    }
+
+    #[test]
+    fn long_uniform_stretches_split_into_phrase_blocks() {
+        // S06c regression: a loop beat without novelty peaks used to yield one
+        // 44-bar "verse". Flat novelty → 16-bar blocks from the segment start.
+        let flat = vec![0.1; 56];
+        let cuts = split_long_segments(vec![6, 50], &flat, 55);
+        assert_eq!(cuts, vec![6, 22, 38, 50]);
+        // A real change inside the stretch wins over the phrase bonus.
+        let mut peaked = flat.clone();
+        peaked[18] = 1.0;
+        let cuts = split_long_segments(vec![6, 50], &peaked, 55);
+        assert!(cuts.contains(&18), "novelty peak used: {cuts:?}");
+        let edges: Vec<usize> = std::iter::once(0)
+            .chain(cuts.iter().copied())
+            .chain(std::iter::once(55))
+            .collect();
+        assert!(
+            edges.windows(2).all(|w| w[1] - w[0] <= MAX_SEGMENT_BARS),
+            "{cuts:?}"
+        );
+        // Short songs and already short sections stay untouched.
+        assert_eq!(split_long_segments(vec![8], &flat, 20), vec![8]);
     }
 
     #[test]

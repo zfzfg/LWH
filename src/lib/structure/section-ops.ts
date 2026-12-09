@@ -1,6 +1,6 @@
 import { translate } from '@/i18n';
-import { barIndexAtSec as gridBarIndexAtSec } from '@/lib/grid/grid-math';
-import type { Grid, Section, SectionKind } from '@/lib/project/types';
+import { barIndexAtSec as gridBarIndexAtSec, nearestBarIndex } from '@/lib/grid/grid-math';
+import { barStartSec, type Grid, type Section, type SectionKind } from '@/lib/project/types';
 
 /**
  * Pure section operations (plan S06, D10). Every operation receives the
@@ -128,8 +128,8 @@ export function splitSectionAtBar(
 /**
  * Merges a section with the following one. The merged section keeps the
  * first section's kind, name and lyrics; the following section's lyrics (if
- * any) are appended after its lines so nothing is lost silently — the
- * caller decides about orphaning when that is not wanted.
+ * any) are appended after its lines — together with their timing overrides,
+ * re-indexed — so nothing is lost silently.
  */
 export function mergeSectionWithNext(
   sections: readonly Section[],
@@ -141,11 +141,17 @@ export function mergeSectionWithNext(
   const next = sections.find((_, i) => i === index + 1);
   if (!first || !next) return null;
   const mergedLyrics = [first.lyrics, next.lyrics].filter((t) => t.length > 0).join('\n');
+  // Timing overrides of the following section move with its lines (S06c):
+  // they now start after the first section's lines.
+  const lineOffset = first.lyrics.length > 0 ? first.lyrics.split('\n').length : 0;
   const merged: Section = {
     ...first,
     barCount: first.barCount + next.barCount,
     lyrics: mergedLyrics,
-    timing: [...first.timing],
+    timing: [
+      ...first.timing.map((t) => ({ ...t })),
+      ...next.timing.map((t) => ({ ...t, line: t.line + lineOffset })),
+    ],
   };
   return renumberSections([...sections.slice(0, index), merged, ...sections.slice(index + 2)]);
 }
@@ -207,7 +213,8 @@ export function insertSectionAfter(
 /**
  * Moves the boundary after the section at `boundaryIndex` to `newBar`
  * (0-based bar index where the following section starts), keeping both
- * neighbours at least one bar long.
+ * neighbours at least one bar long. Returns `null` when the boundary would
+ * not move.
  */
 export function moveBoundary(
   sections: readonly Section[],
@@ -220,7 +227,8 @@ export function moveBoundary(
   const minBar = left.startBar + 1;
   const maxBar = right.startBar + right.barCount - 1;
   const clamped = Math.max(minBar, Math.min(maxBar, Math.round(newBar)));
-  if (clamped === right.startBar) return renumberSections(sections.map((s) => ({ ...s })));
+  // Unchanged (e.g. arrow key at the clamp limit): no edit, no history entry.
+  if (clamped === right.startBar) return null;
   const nextLeft = { ...left, barCount: clamped - left.startBar };
   const nextRight = { ...right, barCount: right.startBar + right.barCount - clamped };
   return renumberSections([
@@ -253,4 +261,49 @@ export function changeSectionKind(
   const target = sections.find((s) => s.id === sectionId);
   if (!target || target.kind === kind) return null;
   return sections.map((s) => (s.id === sectionId ? { ...s, kind } : { ...s }));
+}
+
+/**
+ * Re-anchors sections in time after a grid change (S06c): every section
+ * boundary keeps its position in the audio and snaps to the nearest bar line
+ * of `toGrid`; the partition then ends at `totalBars` (D10). Without this, a
+ * tempo/meter/offset edit made the bar-based sections slide against the
+ * music and the partition could end before or far after the audio.
+ * Sections squeezed out at the end are returned in `removed` (the caller
+ * orphans their lyrics). Returns `null` when nothing changes.
+ */
+export function requantizeSections(
+  sections: readonly Section[],
+  fromGrid: Grid,
+  toGrid: Grid,
+  totalBars: number,
+): { sections: Section[]; removed: Section[] } | null {
+  if (sections.length === 0) return null;
+  const total = Math.max(1, Math.round(totalBars));
+  const kept: Section[] = [];
+  const removed: Section[] = [];
+  let previousStart = -1;
+  for (const [index, section] of sections.entries()) {
+    const start =
+      index === 0
+        ? 0
+        : Math.max(
+            previousStart + 1,
+            nearestBarIndex(toGrid, barStartSec(fromGrid, section.startBar)),
+          );
+    if (start >= total) {
+      removed.push(section);
+      continue;
+    }
+    kept.push({ ...section, startBar: start });
+    previousStart = start;
+  }
+  const next = kept.map((section, i) => ({
+    ...section,
+    barCount: (kept[i + 1]?.startBar ?? total) - section.startBar,
+  }));
+  const spans = (list: readonly Section[]) =>
+    list.map((s) => `${String(s.startBar)}+${String(s.barCount)}`).join(',');
+  const unchanged = removed.length === 0 && spans(next) === spans(sections);
+  return unchanged ? null : { sections: next, removed };
 }

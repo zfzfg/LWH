@@ -9,6 +9,23 @@ export interface GridLines {
   beats: number[];
   /** Bar start times. */
   bars: number[];
+  /** 0-based bar index of each entry in `bars` (S06c: label/line thinning). */
+  barIndices: number[];
+}
+
+/** Minimum horizontal distance between two bar numbers in the ruler (px). */
+const MIN_BAR_LABEL_PX = 34;
+
+/**
+ * Bar stride for labels and strong bar lines (S06c): the smallest of
+ * 1/2/4/8/16/32/64 bars whose spacing reaches {@link MIN_BAR_LABEL_PX}, so a
+ * zoomed-out song shows „1 5 9 13“ instead of a comb of unreadable lines.
+ */
+export function barLabelStride(pxPerBar: number): number {
+  for (const stride of [1, 2, 4, 8, 16, 32, 64]) {
+    if (stride * pxPerBar >= MIN_BAR_LABEL_PX) return stride;
+  }
+  return 128;
 }
 
 /** Computes visible beat/bar times for `grid` in `viewport` (capped counts). */
@@ -20,18 +37,22 @@ export function computeGridLines(
   if (!grid || viewport.visibleDurationSec <= 0 || durationSec <= 0) return null;
   const viewEnd = viewport.viewStartSec + viewport.visibleDurationSec;
   const bars: number[] = [];
+  const barIndices: number[] = [];
   const beats: number[] = [];
   const firstBarIdx = barIndexAtSec(grid, viewport.viewStartSec) - 1;
   const lastBarIdx = barIndexAtSec(grid, viewEnd) + 1;
   for (let k = firstBarIdx; k <= lastBarIdx && bars.length < 4096; k++) {
     const t = barStartSec(grid, k);
-    if (t >= 0 && t <= durationSec) bars.push(t);
+    if (t >= 0 && t <= durationSec) {
+      bars.push(t);
+      barIndices.push(k);
+    }
     for (let b = 0; b < grid.beatsPerBar && beats.length < 8192; b++) {
       const bt = beatTimeSec(grid, k * grid.beatsPerBar + b);
       if (bt >= 0 && bt <= durationSec) beats.push(bt);
     }
   }
-  return { beats, bars };
+  return { beats, bars, barIndices };
 }
 
 export interface TimelineThemeColors {
@@ -283,9 +304,24 @@ export function drawWaveformLayers(
     const beatTimes = gridLines.beats.filter((t) => !barSet.has(t.toFixed(4)));
     const beatSpacingPx =
       beatTimes.length > 1 ? ((beatTimes[1] ?? 0) - (beatTimes[0] ?? 0)) * pxPerSec : 0;
+    // Zoomed out, only every `stride`-th bar (the labelled ones in the
+    // ruler) keeps a strong line; the others fade or disappear (S06c).
+    const barSpacingPx =
+      gridLines.bars.length > 1
+        ? ((gridLines.bars[1] ?? 0) - (gridLines.bars[0] ?? 0)) * pxPerSec
+        : Number.POSITIVE_INFINITY;
+    const stride = barLabelStride(barSpacingPx);
+    const strongBars = gridLines.bars.filter(
+      (_, i) => (gridLines.barIndices[i] ?? 0) % stride === 0,
+    );
+    const weakBars =
+      stride > 1 && barSpacingPx >= 6
+        ? gridLines.bars.filter((_, i) => (gridLines.barIndices[i] ?? 0) % stride !== 0)
+        : [];
     for (const ctx of [ctxUnplayed, ctxPlayed]) {
       if (beatSpacingPx >= 10) drawLines(ctx, beatTimes, 0.18, colors.line);
-      drawLines(ctx, gridLines.bars, 0.45, colors.text2);
+      if (weakBars.length > 0) drawLines(ctx, weakBars, 0.2, colors.text2);
+      drawLines(ctx, strongBars, 0.45, colors.text2);
     }
   }
 }
@@ -324,6 +360,9 @@ export function drawRulerCanvas(
   ctx.textBaseline = 'top';
   ctx.lineWidth = 1;
 
+  // With a grid the ruler has two rows (S06c): time on top, bar numbers
+  // below; time ticks stay in the upper row so they never cross bar numbers.
+  const midY = Math.round(heightPx / 2);
   for (const tick of ticks) {
     if (tick.sec > durationSec + 1e-4) continue;
     const x = timeToX(tick.sec, viewport, widthPx);
@@ -333,14 +372,19 @@ export function drawRulerCanvas(
     ctx.strokeStyle = colors.line;
     ctx.globalAlpha = tick.major ? 1 : 0.65;
     ctx.beginPath();
-    ctx.moveTo(px, tick.major ? 4 : heightPx - 5);
-    ctx.lineTo(px, heightPx);
+    if (grid) {
+      ctx.moveTo(px, tick.major ? 2 : midY - 4);
+      ctx.lineTo(px, midY);
+    } else {
+      ctx.moveTo(px, tick.major ? 4 : heightPx - 5);
+      ctx.lineTo(px, heightPx);
+    }
     ctx.stroke();
 
     if (tick.major && x <= maxLabelX) {
       ctx.globalAlpha = 1;
       ctx.fillStyle = colors.text2;
-      ctx.fillText(formatTime(tick.sec, locale, { fraction }), x < 4 ? 7 : x + 4, 5);
+      ctx.fillText(formatTime(tick.sec, locale, { fraction }), x < 4 ? 7 : x + 4, grid ? 2 : 5);
     }
   }
   ctx.globalAlpha = 1;
@@ -356,7 +400,8 @@ export function drawRulerCanvas(
       ctx.globalAlpha = 1;
       if (preRollLabel && preEndX > 56) {
         ctx.fillStyle = colors.text2;
-        ctx.fillText(preRollLabel, 4, 5);
+        // Bottom row: no bar numbers exist before the first downbeat.
+        ctx.fillText(preRollLabel, 4, heightPx - 13);
       }
     }
     const firstIdx = Math.max(0, barIndexAtSec(grid, viewport.viewStartSec));
@@ -372,12 +417,14 @@ export function drawRulerCanvas(
       const seg = tempoSegmentAtBar(grid, k);
       const pxPerBar =
         ((grid.beatsPerBar * (60 / seg.bpm)) / viewport.visibleDurationSec) * widthPx;
-      ctx.globalAlpha = 0.9;
+      const labelled = k % barLabelStride(pxPerBar) === 0;
+      if (!labelled && pxPerBar < 4) continue;
+      ctx.globalAlpha = labelled ? 0.9 : 0.5;
       ctx.beginPath();
-      ctx.moveTo(px, 0);
+      ctx.moveTo(px, labelled ? midY : heightPx - 5);
       ctx.lineTo(px, heightPx);
       ctx.stroke();
-      if (pxPerBar >= 26 && x <= maxLabelX) {
+      if (labelled && x <= maxLabelX) {
         ctx.globalAlpha = 1;
         ctx.fillStyle = colors.text2;
         ctx.fillText(String(k + 1), x < 4 ? 7 : x + 4, heightPx - 13);

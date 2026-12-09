@@ -72,7 +72,7 @@ import {
   drawWaveformLayers,
   readTimelineColors,
 } from './waveform-draw';
-import { barIndexAtSec, positionAt, snapToBeat } from '@/lib/grid/grid-math';
+import { barIndexAtSec, positionAt, shiftGrid, snapToBeat } from '@/lib/grid/grid-math';
 import { applyGrid, applyGridLive, commitLiveGridEdit } from '@/store/grid-actions';
 import { useProjectStore } from '@/store/projectStore';
 
@@ -611,12 +611,10 @@ export function Timeline({ project, height }: TimelineProps) {
     const drag = rulerDragRef.current;
     if (!drag) return;
     if (drag.shifting && drag.originGrid) {
+      // shiftGrid moves every tempo segment with the downbeat (S06c: setting
+      // only `firstDownbeatSec` left the bar lines of a tempo map in place).
       const deltaSec = clientXToTime(event.clientX) - drag.startSec;
-      const first = Math.max(
-        0,
-        Math.min(durationRef.current, drag.originGrid.firstDownbeatSec + deltaSec),
-      );
-      applyGridLive(backend, { ...drag.originGrid, firstDownbeatSec: first, source: 'manual' });
+      applyGridLive(backend, shiftGrid(drag.originGrid, deltaSec, durationRef.current));
       return;
     }
     const dist = Math.abs(event.clientX - drag.startClientX);
@@ -1150,9 +1148,10 @@ export function Timeline({ project, height }: TimelineProps) {
                   0,
                   Math.min(durationSec, contextPointSec ?? getPlaybackPosition()),
                 );
+                // Via shiftGrid so a tempo map moves along (S06c).
                 applyGrid(
                   backend,
-                  { ...grid, firstDownbeatSec: sec, source: 'manual' },
+                  shiftGrid(grid, sec - grid.firstDownbeatSec, durationSec),
                   'downbeat',
                 );
               }}
