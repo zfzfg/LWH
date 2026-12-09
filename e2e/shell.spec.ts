@@ -111,9 +111,8 @@ test('grid popover and metronome toggle', async ({ page }) => {
   await page.screenshot(shot('grid-popover'));
   await page.keyboard.press('Escape');
 
-  // K toggles the metronome (focus outside text fields/controls first; the
-  // project title is a button since S07, so click the quiet inspector text).
-  await page.getByText(/Karaoke|karaoke/).click();
+  // K toggles the metronome (click the quiet karaoke header to clear button focus).
+  await page.locator('.lwh-k-header').click();
   await page.keyboard.press('k');
   await expect(page.getByRole('button', { name: /Metronome|Metronom/ })).toHaveAttribute(
     'aria-pressed',
@@ -207,4 +206,63 @@ test('lyrics editor: typing, bar gutter, find and song info (S07)', async ({ pag
   await page.screenshot(shot('song-info'));
   await page.keyboard.press('Escape');
   expect(errors).toEqual([]);
+});
+
+test('karaoke preview, count-in and tap-to-sync (S08)', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('/?demo=1&platform=windows');
+  const preview = page.locator('.lwh-karaoke[data-variant="preview"]');
+  await expect(preview).toBeVisible();
+  await expect(
+    preview.locator('.lwh-k-base').getByText('Neonlicht im Regen, die Stadt atmet leise'),
+  ).toBeVisible();
+
+  // Enable count-in and press play: countdown overlay appears before music advances.
+  await page.getByRole('button', { name: /^(Count-In|Einzähler)$/ }).click();
+  await page.getByRole('button', { name: /^(Play|Abspielen)$/ }).click();
+  await expect(preview.locator('.lwh-k-countin[data-visible="true"]')).toBeVisible();
+  await page.screenshot(shot('karaoke-preview'));
+
+  // Pause, turn count-in off, then record timing on the first sung line with J.
+  await page.getByRole('button', { name: /^Pause$/ }).click();
+  await page.getByRole('button', { name: /^(Count-In|Einzähler)$/ }).click();
+  await page.getByRole('button', { name: /Record Timing|Timing aufnehmen/ }).click();
+  await expect(preview.locator('.lwh-k-sync')).toBeVisible();
+  await page.getByRole('button', { name: /^(Play|Abspielen)$/ }).click();
+  await page.keyboard.press('j');
+  await expect(page.locator('.cm-lwh-bar.is-override').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(preview.locator('.lwh-k-sync')).toHaveCount(0);
+
+  // One Ctrl+Z undoes the whole tap-to-sync take.
+  await page.keyboard.press('Control+z');
+  await expect(page.locator('.cm-lwh-bar.is-override')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('stage window stays dark and syncs with main window (S08)', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('/?demo=1&platform=windows');
+  const popupPromise = page.waitForEvent('popup');
+  await page.getByRole('button', { name: /Stage Window|Bühnenfenster/ }).click();
+  const stage = await popupPromise;
+  const stageErrors = trackErrors(stage);
+
+  const stageRoot = stage.locator('.lwh-stage');
+  await expect(stageRoot).toBeVisible();
+  await expect(
+    stage.locator('.lwh-k-base').getByText('Neonlicht im Regen, die Stadt atmet leise'),
+  ).toBeVisible();
+  // Always dark even in light OS projects (#0e0d10 = rgb(14, 13, 16)).
+  await expect(stageRoot).toHaveCSS('background-color', 'rgb(14, 13, 16)');
+
+  // Jump to first sung line and scale text up.
+  await stage.keyboard.press('ArrowRight');
+  await stage.getByRole('button', { name: /Larger Text|Schrift größer/ }).click();
+  await expect(stage.getByText(/110\s*%/)).toBeVisible();
+  await stage.screenshot(shot('stage'));
+
+  await stage.close();
+  expect(errors).toEqual([]);
+  expect(stageErrors).toEqual([]);
 });

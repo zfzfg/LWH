@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { DropOverlay } from '@/features/import/DropOverlay';
 import { ImportProgressView } from '@/features/import/ImportProgressView';
 import { useAudioBridge } from '@/features/import/useAudioBridge';
+import { useKaraokeCommands } from '@/features/karaoke/useKaraokeCommands';
 import { Workspace } from '@/features/shell/Workspace';
 import { ShortcutsDialog } from '@/features/shortcuts/ShortcutsDialog';
 import { WelcomeScreen } from '@/features/welcome/WelcomeScreen';
@@ -30,6 +31,7 @@ export function MainApp() {
     setShortcutsOpen(true);
   });
   useAudioBridge(backend);
+  useKaraokeCommands(backend);
   useNativeMenu(backend);
   useEffect(() => installKeyboardShortcuts(currentPlatform), []);
 

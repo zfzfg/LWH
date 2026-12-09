@@ -8,6 +8,8 @@ import {
   beatTimeSec,
   bpmFromTaps,
   beatUnitSeconds,
+  countInBeatsLeft,
+  countInSeconds,
   nextBarSec,
   positionAt,
   previousBarSec,
@@ -143,6 +145,15 @@ describe('grid-math', () => {
       expect(at(nextStart)).toBe(4);
       expect(positionAt(map, nextStart - 0.01)).toMatchObject({ bar: 4, beat: 4 });
     }
+  });
+
+  it('estimates count-in length and clamps remaining beat display (S08)', () => {
+    expect(countInSeconds(grid, 0.5, 1)).toBeCloseTo(2, 6);
+    expect(countInSeconds(grid, 0.5, 2)).toBeCloseTo(4, 6);
+    // Audio latency slightly above 4 beats must not flash "5".
+    expect(countInBeatsLeft(2.02, 120, 4)).toBe(4);
+    expect(countInBeatsLeft(1.49, 120, 4)).toBe(3);
+    expect(countInBeatsLeft(0, 120, 4)).toBe(0);
   });
 
   it('property: every position lies inside its bar and beat (S06c)', () => {

@@ -108,6 +108,27 @@ export function positionAt(grid: Grid, sec: number): GridPosition {
 }
 
 /**
+ * Length of a count-in of `bars` bars before `sec` (S08): bars × beats per
+ * bar at the tempo playing at `sec` – the same rule as the engine's
+ * `count_in_plan` (Rust).
+ */
+export function countInSeconds(grid: Grid, sec: number, bars: number): number {
+  if (bars <= 0) return 0;
+  const { bpm } = positionAt(grid, sec);
+  return bpm > 0 ? (bars * grid.beatsPerBar * 60) / bpm : 0;
+}
+
+/**
+ * Whole beats left in a running count-in, clamped to `bars * beatsPerBar` so
+ * audio output latency at the start never flashes an extra beat (S08).
+ */
+export function countInBeatsLeft(remainingSec: number, bpm: number, maxBeats: number): number {
+  if (!(remainingSec > 0) || !(bpm > 0)) return 0;
+  const beats = Math.max(1, Math.ceil(remainingSec / (60 / bpm) - 1e-6));
+  return maxBeats > 0 ? Math.min(maxBeats, beats) : beats;
+}
+
+/**
  * Bars covered by `durationSec` (the last, possibly partial bar counts; at
  * least 1). Mirrors `lwh_core::analysis::structure::total_bars_for` (S06c).
  */

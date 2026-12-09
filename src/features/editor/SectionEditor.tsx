@@ -1,15 +1,24 @@
 import { history } from '@codemirror/commands';
 import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state';
 import { EditorView, keymap, placeholder, type KeyBinding } from '@codemirror/view';
-import { memo, useEffect, useRef } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useOptionalBackend } from '@/lib/backend';
 import { lineStartSec } from '@/lib/editor/line-timing';
 import { syllableServiceFor } from '@/lib/phonetics/syllable-service';
 import { usePlatform } from '@/lib/platform';
 import type { Section, SongLanguage } from '@/lib/project/types';
-import { seekAudio } from '@/store/audioStore';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/DropdownMenu';
+import { playFrom, seekAudio } from '@/store/audioStore';
 import { useProjectStore } from '@/store/projectStore';
+import { nudgeLineTiming, removeLineOverride } from '@/store/timing-actions';
+import { mapTimingThroughChanges } from './cm/timing-follow';
 import { editorKeymap } from './cm/editor-keymap';
 import { focusSectionEditor, registerEditor } from './cm/editor-registry';
 import { sectionExtensions, setLineContext } from './cm/section-extensions';
@@ -84,11 +93,14 @@ export const SectionEditor = memo(function SectionEditor({
   const compartments = useRef({ attributes: new Compartment(), placeholder: new Compartment() });
   // Latest props for long-lived editor callbacks.
   const latest = useRef({ section, songLanguage, previousSectionId, nextSectionId, backend });
+  // Timing menu of a line (gutter right-click or Shift+F10, S08).
+  const [lineMenu, setLineMenu] = useState<{ line: number; x: number; y: number } | null>(null);
   useEffect(() => {
     latest.current = { section, songLanguage, previousSectionId, nextSectionId, backend };
   });
 
   const sectionId = section.id;
+  const grid = useProjectStore((s) => s.project?.grid ?? null);
 
   // Create the editor once per section.
   useEffect(() => {
@@ -112,6 +124,21 @@ export const SectionEditor = memo(function SectionEditor({
       },
       { key: 'ArrowDown', run: (view) => goToNeighbour('next', view) },
       { key: 'ArrowUp', run: (view) => goToNeighbour('previous', view) },
+      {
+        // Keyboard path to the gutter's timing menu (§3.8: every context action
+        // is also reachable without a pointer).
+        key: 'Shift-F10',
+        run: (view) => {
+          const head = view.state.selection.main.head;
+          const coords = view.coordsAtPos(head);
+          setLineMenu({
+            line: view.state.doc.lineAt(head).number - 1,
+            x: coords?.left ?? 0,
+            y: coords?.bottom ?? 0,
+          });
+          return true;
+        },
+      },
     ];
     const { attributes, placeholder: placeholderCompartment } = compartments.current;
     const view = new EditorView({
@@ -128,9 +155,23 @@ export const SectionEditor = memo(function SectionEditor({
             if (!update.docChanged) return;
             if (update.transactions.some((tr) => tr.annotation(fromStore))) return;
             noteTyping();
+            const id = latest.current.section.id;
+            // Overrides follow their lines (S08); read the store, props may lag.
+            const timing =
+              useProjectStore.getState().project?.sections.find((s) => s.id === id)?.timing ?? [];
+            const mapped = mapTimingThroughChanges(
+              timing,
+              update.startState.doc,
+              update.changes,
+              update.state.doc,
+            );
             useProjectStore
               .getState()
-              .setSectionLyrics(latest.current.section.id, update.state.doc.toString());
+              .setSectionLyrics(
+                id,
+                update.state.doc.toString(),
+                mapped === timing ? undefined : [...mapped],
+              );
           }),
           EditorView.domEventHandlers({
             focus: () => {
@@ -199,6 +240,10 @@ export const SectionEditor = memo(function SectionEditor({
           bar: (bar) => t('shell.editor.barNumber', { bar }),
           overflow: (count) => t('shell.editor.overflowBars', { count, value: count }),
           syllables: (count) => t('shell.editor.syllables', { count }),
+          override: t('timing.overrideMark'),
+        },
+        onLineMenu: (line, x, y) => {
+          setLineMenu({ line, x, y });
         },
         onSeekLine: (line) => {
           const { backend: b, section: s } = latest.current;
@@ -209,6 +254,13 @@ export const SectionEditor = memo(function SectionEditor({
       }),
     });
   }, [section.startBar, section.barCount, section.barsPerLine, t]);
+
+  // Override marks in the gutter.
+  useEffect(() => {
+    viewRef.current?.dispatch({
+      effects: setLineContext.of({ overrideLines: new Set(section.timing.map((x) => x.line)) }),
+    });
+  }, [section.timing]);
 
   // Syllable counts: request missing lines after each change, refresh on results.
   useEffect(() => {
@@ -232,5 +284,71 @@ export const SectionEditor = memo(function SectionEditor({
     syllableServiceFor(backend).request(songLanguage, section.lyrics.split('\n'));
   }, [backend, songLanguage, section.lyrics]);
 
-  return <div ref={hostRef} className="lwh-section-editor" data-section-editor={sectionId} />;
+  const menuLine = lineMenu?.line ?? 0;
+  const hasOverride = section.timing.some((x) => x.line === menuLine);
+  const closeMenu = (open: boolean) => {
+    if (open) return;
+    setLineMenu(null);
+    // Back to the text, like a native context menu.
+    viewRef.current?.focus();
+  };
+
+  return (
+    <>
+      <div ref={hostRef} className="lwh-section-editor" data-section-editor={sectionId} />
+      <DropdownMenu open={lineMenu !== null} onOpenChange={closeMenu}>
+        <DropdownMenuTrigger asChild>
+          <span
+            aria-hidden
+            className="pointer-events-none fixed size-0"
+            style={{ left: lineMenu?.x ?? 0, top: lineMenu?.y ?? 0 }}
+          />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="start"
+          aria-label={t('timing.lineMenu', { line: menuLine + 1 })}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            viewRef.current?.focus();
+          }}
+        >
+          <DropdownMenuItem
+            disabled={!grid}
+            onSelect={() => {
+              nudgeLineTiming(sectionId, menuLine, -1);
+            }}
+          >
+            {t('timing.nudgeEarlier')}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={!grid}
+            onSelect={() => {
+              nudgeLineTiming(sectionId, menuLine, 1);
+            }}
+          >
+            {t('timing.nudgeLater')}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={!hasOverride}
+            onSelect={() => {
+              removeLineOverride(sectionId, menuLine);
+            }}
+          >
+            {t('timing.removeOverride')}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            disabled={!grid || !backend}
+            onSelect={() => {
+              const g = useProjectStore.getState().project?.grid;
+              const s = latest.current.section;
+              if (backend && g) void playFrom(backend, lineStartSec(g, s, menuLine));
+            }}
+          >
+            {t('timing.playFromLine')}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
+  );
 });

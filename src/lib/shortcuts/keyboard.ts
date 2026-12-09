@@ -36,14 +36,18 @@ export function isTextEntry(target: EventTarget | null): boolean {
   );
 }
 
-const PLAIN_KEY_OWNERS =
-  'button, a[href], select, summary, [role="button"], [role="checkbox"], [role="switch"], ' +
-  '[role="radio"], [role="tab"], [role="menu"], [role="menuitem"], ' +
-  '[role="listbox"], [role="option"], [role="combobox"], [role="separator"]';
+const ACTIVATION_KEY_OWNERS =
+  'button, a[href], summary, [role="button"], [role="checkbox"], [role="switch"], ' +
+  '[role="radio"], [role="tab"], [role="separator"]';
 
-/** Focused controls use Space/Enter/letters themselves (activation, typeahead). */
-function ownsPlainKeys(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest(PLAIN_KEY_OWNERS) !== null;
+const TYPEAHEAD_KEY_OWNERS =
+  'select, [role="menu"], [role="menuitem"], [role="listbox"], [role="option"], [role="combobox"]';
+
+/** Focused controls use Space/Enter (activation) or letters (typeahead) themselves. */
+function ownsPlainKey(target: EventTarget | null, key: string): boolean {
+  if (!(target instanceof Element)) return false;
+  if (target.closest(TYPEAHEAD_KEY_OWNERS) !== null) return true;
+  return (key === 'Space' || key === 'Enter') && target.closest(ACTIVATION_KEY_OWNERS) !== null;
 }
 
 /**
@@ -55,7 +59,7 @@ export function commandForEvent(event: KeyboardEvent, platform: UiPlatform): Com
     if (!matchesAccelerator(event, acc)) continue;
     const plain = isPlainKey(acc);
     if (isTextEntry(event.target) && (plain || commandDef(id).nativeInText)) return null;
-    if (plain && ownsPlainKeys(event.target)) return null;
+    if (plain && ownsPlainKey(event.target, acc.key)) return null;
     return id;
   }
   return null;

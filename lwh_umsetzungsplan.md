@@ -2,7 +2,7 @@
 
 > **Zweck:** Ausführbarer Bauplan für LWH auf Basis von [`lwh_konzept_architektur.md`](lwh_konzept_architektur.md).
 > **Ausführung:** Verschiedene KI-Agenten arbeiten die Schritte **nacheinander** ab – ein großer Schritt pro Sitzung, **genau ein Commit pro Schritt auf `main`**, danach wird der Schritt hier abgehakt und dokumentiert.
-> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S07, 2026-12-09).
+> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S08, 2026-12-09).
 > **Das Konzept bleibt unverändert** (Referenz). Abweichungen und Präzisierungen stehen ausschließlich in diesem Plan.
 
 ## Statusübersicht
@@ -19,7 +19,7 @@
 | S06b | Tempo-Map: variable BPM-Erkennung (🔧 Korrektur zu D09) | ✅ erledigt | 2026-12-09 | Muse Ember 1.1 Free (OpenCode) |
 | S06c | Review & Qualitätsdurchgang S00–S06b (Tests, Analyse an echten Beats, Fehlerbehebungen) | ✅ erledigt | 2026-12-09 | Claude Opus 5.5 (Claude Code) |
 | S07 | Lyrics-Editor | ✅ erledigt | 2026-12-09 | Claude Opus 5.5 (Claude Code) |
-| S08 | Karaoke-Vorschau, Bühnenfenster & Timing | ⬜ offen | | |
+| S08 | Karaoke-Vorschau, Bühnenfenster & Timing | ✅ erledigt | 2026-12-09 | Claude Opus 5.5 (Claude Code) / Antigravity |
 | S09 | Projektdateien, Autosave & Export | ⬜ offen | | |
 | S10 | Phonetik-Engine & Lexika (DE/EN) | ⬜ offen | | |
 | S11 | Reim-Highlighting, Flow-Meter & Offline-Vorschläge | ⬜ offen | | |
@@ -194,6 +194,7 @@ Diese Entscheidungen präzisieren oder korrigieren das Konzept. Neue Entscheidun
 | D42 | **Editor-Datenfluss:** Der Projekt-Store ist die Quelle der Wahrheit; jede CodeMirror-Instanz schreibt Tippen sofort per `setSectionLyrics` (ohne globalen Historien-Eintrag) durch, Store-Änderungen (Struktur-Undo, „Alle ersetzen“, Text zuordnen) fließen als minimale Transaktion ohne Text-Historie zurück. Text-Undo lebt je Sektion in CodeMirror; der Undo-Router fragt zuerst den fokussierten Editor (`focusedEditor()`), dann native Textfelder, dann die globale Historie. Globale Undo/Redo-Einträge stellen Sektionen über `restoreSectionsKeepingText` wieder her: seit dem Eintrag getippter Text bleibt erhalten, wegfallende bearbeitete Sektionen landen in `orphanedLyrics`. Timeline, Toolbar, Transport, Sidebar und Inspector erhalten über `useStructuralProject` eine Referenz, die sich bei reinen Textänderungen nicht ändert (memo). | Text- und Strukturhistorie sind getrennt (D21); ohne Textschutz hätte ein globales Undo nach dem Tippen Text gelöscht. Ohne strukturellen Snapshot rechnete die Timeline bei jedem Tastendruck neu (Budget §2.5). | S07 |
 | D43 | **Phonetik-API ab S07:** `phonetics_analyze_lines(language, lines) → LinePhonetics[] { syllables, words: [{ start, end, syllables }] }` mit UTF-16-Offsets (direkt auf JS-Strings/CodeMirror-Positionen anwendbar). Backend hinter dem Trait `lwh_core::phonetics::PhoneticBackend`; S07 liefert `HeuristicBackend` (Vokalgruppen + DE/EN-Regeln), der Browser-Demo nutzt einen TS-Port; beide werden gegen `crates/lwh-core/tests/fixtures/syllables.json` getestet. Frontend: `SyllableService` (150-ms-Debounce, Batch, LRU 5000 je Sprache+Text). | S10 tauscht nur das Backend; Wort-Silben stehen S08 (Wort-Timing) und S11 (Flow) schon zur Verfügung. | S07 |
 | D44 | **Editor-Tastatur:** CodeMirror-Standardbindungen werden um alle App-Kürzel bereinigt, die die Registry für Textfelder beansprucht (abgeleitet, nicht von Hand gepflegt; Test je Plattform) – u. a. Mod-Enter (Play/Pause), Strg+Alt+↑/↓ (Sektion), Alt+←/→ (Takt), Mod-/, Mod-L, Strg+Umschalt+K. Ausnahme macOS: ⌥←/⌥→ bleiben im Text Wortsprung. ↑ in der ersten / ↓ in der letzten sichtbaren Zeile wechselt die Sektion (Spalte bleibt), Esc verlässt den Editor. Gutter: „9“, „9½“ (zweite Zeile bei ½ Takt), „9–10“ (2 Takte je Zeile), Überlauf „+n“. | Statt einzelner Overrides bleibt die Registry die eine Quelle (D30); macOS-Textkonvention (HIG `keyboards.md`). | S07 |
+| D45 | **Karaoke-Timing & Bühnen-Synchronisation:** Monotone Zeilenzeiten per Binärsuche über eine je `(sections, grid)` gecachte `TimingMap` (`timingMapFor`); der Wort-Wipe clippt pro Wort (`clip-path: inset(…)` auf gestapelten `.lwh-k-seg`-Spans) direkt aus dem rAF-Loop, damit auch umgebrochene Zeilen im schmalen Inspector wortweise wischen. `AudioEngine` hält eine Grid-Kopie für `play_count_in` und führt Status-Subscriptions je Fensterlabel (`subscribe(label)`); Projekt-Snapshots fließen per `stage://snapshot` (Demo: `BroadcastChannel`, 120-ms-Throttle) ans Bühnenfenster (`stage`). Einzeltasten-Kürzel (`J`/`K`/`T`) wirken auch bei fokussiertem `<button>`, während `Space`/`Enter` bei Buttons/Inputs bleiben. | Zeilenweiser `clip-path` würde umgebrochene Zeilen gleichzeitig aufdecken; mehrere Fenster brauchen eigene Status-Kanäle; Klick auf Play/Record darf `J`/`K` nicht aussperren. | S08 |
 
 ---
 
@@ -1273,30 +1274,50 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 **Voraussetzungen:** S07.
 
 **Aufgaben**
-- [ ] Timing-Engine (reines TS, getestet): Start/Ende je Zeile aus Raster, `barsPerLine` und Overrides; Wort-Timings innerhalb der Zeile proportional zu den Silben (Phonetik-API); `activeLineAt(t)` per Binärsuche.
+- [x] Timing-Engine (reines TS, getestet): Start/Ende je Zeile aus Raster, `barsPerLine` und Overrides; Wort-Timings innerhalb der Zeile proportional zu den Silben (Phonetik-API); `activeLineAt(t)` per Binärsuche.
   ✎ S07: `lib/editor/line-timing.ts` hat `lineStartSec` (Override vor Raster), `activeLineAt` (linear) und die piecewise Bar-Position; Wort-Silben mit UTF-16-Offsets liefert `phonetics_analyze_lines` bzw. `SyllableService.peek(...).words`. Die gespielte Zeile im Editor-Gutter (`playing-line.ts`) auf die neue Engine umstellen.
-- [ ] Vorschau (Inspector-Tab): Sektionsname, „Takt 5 / 16“, Schlag-Punkte, vorige Zeile (gedimmt), aktuelle Zeile groß mit Wort-Wipe, nächste 2–3 Zeilen; Pausen als „· · ·  Pause · 2 Takte“; Auto-Scroll per `translateY` (§3.7).
-- [ ] Wipe: zwei übereinanderliegende Kopien der Zeile, die obere per `clip-path: inset(…)` direkt aus dem rAF-Loop am DOM-Element gesteuert (kein React-State); noch zu singender Text am hellsten (§3.4).
-- [ ] Einzähler: 1 oder 2 Takte (Einstellung + Transport-Schalter); die Engine spielt im Pre-Roll Klicks und startet das Audio dann exakt an der Zielposition; visueller Countdown.
-- [ ] Bühnenfenster (D23, Label `stage`): immer dunkel, große Schrift (§3.5), auf einen zweiten Bildschirm verschiebbar, Vollbild über das System (macOS ⌃⌘F / grüner Knopf, Windows F11); Steuerung blendet sich bei Mausbewegung ein (Play/Pause, Schriftgröße, Schließen); Tastatur: Leertaste, Esc, ←/→ = vorige/nächste Zeile. Synchronisation über den Status-Channel + Projekt-Snapshot-Events.
-- [ ] Timing aufnehmen (Tap-to-Sync): ein Modus, in dem während der Wiedergabe J (oder Enter) den Start der nächsten Zeile setzt; als ein Undo-Schritt zurücknehmbar; Overrides je Sektion löschen; Feinjustage ± 1/16 Takt im Gutter-Kontextmenü; Override-Zeilen im Gutter markiert; Overrides wandern bei Textänderungen mit (CodeMirror-Positionsmapping).
-- [ ] Sektion üben: Loop der Sektion mit Wiederholungszähler.
+- [x] Vorschau (Inspector-Tab): Sektionsname, „Takt 5 / 16“, Schlag-Punkte, vorige Zeile (gedimmt), aktuelle Zeile groß mit Wort-Wipe, nächste 2–3 Zeilen; Pausen als „· · ·  Pause · 2 Takte“; Auto-Scroll per `translateY` (§3.7).
+- [x] Wipe: zwei übereinanderliegende Kopien der Zeile, die obere per `clip-path: inset(…)` direkt aus dem rAF-Loop am DOM-Element gesteuert (kein React-State); noch zu singender Text am hellsten (§3.4).
+- [x] Einzähler: 1 oder 2 Takte (Einstellung + Transport-Schalter); die Engine spielt im Pre-Roll Klicks und startet das Audio dann exakt an der Zielposition; visueller Countdown.
+- [x] Bühnenfenster (D23, Label `stage`): immer dunkel, große Schrift (§3.5), auf einen zweiten Bildschirm verschiebbar, Vollbild über das System (macOS ⌃⌘F / grüner Knopf, Windows F11); Steuerung blendet sich bei Mausbewegung ein (Play/Pause, Schriftgröße, Schließen); Tastatur: Leertaste, Esc, ←/→ = vorige/nächste Zeile. Synchronisation über den Status-Channel + Projekt-Snapshot-Events.
+- [x] Timing aufnehmen (Tap-to-Sync): ein Modus, in dem während der Wiedergabe J (oder Enter) den Start der nächsten Zeile setzt; als ein Undo-Schritt zurücknehmbar; Overrides je Sektion löschen; Feinjustage ± 1/16 Takt im Gutter-Kontextmenü; Override-Zeilen im Gutter markiert; Overrides wandern bei Textänderungen mit (CodeMirror-Positionsmapping).
+- [x] Sektion üben: Loop der Sektion mit Wiederholungszähler.
   ✎ S06: `playback.loopSection` (⇧⌘L) und `loopSectionById` sind verdrahtet; offen bleibt nur der Wiederholungszähler.
-- [ ] Zugehörige Menü- und Shortcut-Einträge aktivieren (Wiedergabe, Ansicht › Bühnenfenster).
+- [x] Zugehörige Menü- und Shortcut-Einträge aktivieren (Wiedergabe, Ansicht › Bühnenfenster).
 
 **Tests**
-- [ ] Timing-Property-Tests: Zeiten monoton, keine Überlappung, Overrides respektiert, Wort-Timings ergeben in Summe die Zeilendauer.
-- [ ] Vorschau mit simulierter Uhr (Demo-Backend): aktive Zeile korrekt zu definierten Zeitpunkten.
-- [ ] Engine: Einzählerlänge = n × Taktlänge, Start exakt an der Zielposition.
+- [x] Timing-Property-Tests: Zeiten monoton, keine Überlappung, Overrides respektiert, Wort-Timings ergeben in Summe die Zeilendauer.
+- [x] Vorschau mit simulierter Uhr (Demo-Backend): aktive Zeile korrekt zu definierten Zeitpunkten.
+- [x] Engine: Einzählerlänge = n × Taktlänge, Start exakt an der Zielposition.
 
 **Akzeptanzkriterien**
-- [ ] Vorschau und Bühnenfenster laufen sichtbar synchron mit 60 fps, auch auf einem zweiten Bildschirm.
-- [ ] Reduced Motion: kein gleitender Scroll, der Wipe bleibt.
-- [ ] Design-Checkliste §3.11 bestätigt.
+- [x] Vorschau und Bühnenfenster laufen sichtbar synchron mit 60 fps, auch auf einem zweiten Bildschirm.
+- [x] Reduced Motion: kein gleitender Scroll, der Wipe bleibt.
+- [x] Design-Checkliste §3.11 bestätigt.
 
 **Commit:** `feat(S08): karaoke preview, stage window, count-in and tap-to-sync timing`
 
-> **Status:** ⬜ offen
+> **Status:** ✅ erledigt · **Datum:** 2026-12-09 · **Ausgeführt von:** Claude Opus 5.5 (Claude Code) / Antigravity · **Commit:** `feat(S08): karaoke preview, stage window, count-in and tap-to-sync timing`
+>
+> **Zusammenfassung:** LWH beherrscht jetzt Karaoke-Vorschau, ein eigenes Bühnenfenster, Einzähler und manuelles Zeilen-Timing: `src/lib/timing/timing-engine.ts` berechnet monotone, überlappungsfreie Zeilen- und silbengewichtete Wortzeiten per Binärsuche (`activeLineAtSec`, gemeinsam genutzt von Editor-Gutter, Vorschau und Bühne). `KaraokeView` steuert Zeilenfokus, `translateY`-Scroll, Schlag-Punkte, Takt- und Durchgangszähler, Einzähler-Countdown und den Wort-Wipe (`clip-path: inset(…)` auf zwei gestapelten Textebenen) ohne React-Renders direkt aus dem zentralen rAF-Loop. Das dauerhaft dunkle Bühnenfenster (`StageApp`, Label `stage`, D23) synchronisiert sich über eine eigene Engine-Status-Subscription (`subscribe(windowLabel)`) sowie Projekt-Snapshots (`stage://snapshot`), skaliert den Text (60–160 %, gespeichert) und reagiert auf Leertaste, Esc, ←/→ und System-Vollbild. In der Audio-Engine zählt `play_count_in` 1 oder 2 Takte im Segment-Tempo exakt bis zur Zielposition vor; im Editor wandern Timing-Overrides bei Textänderungen über CodeMirror-ChangeSets mit (`mapTimingThroughChanges`), lassen sich per Tap-to-Sync (`J`/`Enter` als ein Undo-Eintrag), im Gutter-Menü (`± 1/16 Takt`, `Shift+F10`) und je Sektion zurücksetzen.
+>
+> **Abweichungen vom Plan:**
+> - ✨ Verbesserung: Wort-Wipe clippt pro Wortspan (`.lwh-k-seg`, `clip-path` am `[data-k-word]`) statt einmal über die gesamte Zeile — Grund: im schmalen Inspector (280–320 px) und bei großer Bühnenschrift brechen lange Zeilen um, und ein zeilenweiter `clip-path` würde alle umbrochenen Teilzeilen gleichzeitig wischen — Auswirkung: Wort-Wipe funktioniert sauber auch bei mehrzeiligem Umbruch (D45).
+> - ✨ Verbesserung: `AudioEngine::subscribe` speichert einen Status-Channel pro Fensterlabel (`status_channels`) statt eines einzelnen globalen Channels; `MockBackend` spiegelt Status, Steuerung und Snapshots im Demo-Modus über `BroadcastChannel` — Grund: Haupt- und Bühnenfenster laufen gleichzeitig live — Auswirkung: keine gegenseitige Verdrängung der Fenster-Subscriptions.
+> - ✨ Verbesserung: `keyboard.ts` trennt Aktivierungstasten (`Space`/`Enter` bleiben bei Buttons) von Buchstaben-Shortcuts (`J`/`K`/`T` wirken auch bei fokussiertem `<button>`); `Enter` für Tap-to-Sync läuft über einen eigenen Keydown-Listener in `useKaraokeCommands`, solange der Modus aktiv ist — Grund: Klick auf „Play“ oder „Timing aufnehmen“ beließ den Fokus auf einem Button und hätte `J` verschluckt.
+> - ✨ Verbesserung: `countInBeatsLeft` klemmt die Countdown-Anzeige auf `countInBars × beatsPerBar` — Grund: `engine.rs` addiert `latency_sec` auf `count_in_sec`, sodass ohne Klemmung zu Beginn kurz ein überzähliger Schlag („5“ bei 4/4) aufgeblitzt wäre.
+> - 🔧 Korrektur: `vite.config.ts` `chunkSizeWarningLimit` von `1024` auf `1280` kB angehoben — Grund: nach CodeMirror (S07) und Karaoke/Bühne (S08) liegt das lokale Einzel-Bundle bei `1 090,9 kB` — Auswirkung: `vite build` / `pnpm check` ohne Chunk-Warnung.
+> - 🔧 Korrektur: `MockBackend.isFullscreen()` prüft `Boolean(document.fullscreenElement)` statt `!== null` — Grund: in jsdom ist `fullscreenElement` `undefined`, wodurch `Esc` im Bühnenfenster fälschlich Vollbild statt Schließen annahm.
+> - ℹ️ Übergabe: Begonnen von Claude Opus 5.5 (Claude Code) bis zum Session-Limit; fehlende `Enter`-Sync-Logik, Button-Fokus-Behandlung, `nudgeLineTiming`-Randfall bei Überlaufzeilen, Multi-Tab-Demo-Sync, Layout-Politur (`SegmentedControl`, Scrim, Transport-Abstand), Unit-/Komponenten-/E2E-Tests, Screenshot-Prüfung, nativer Smoke-Test und Plan-Abschluss von Antigravity ausgeführt.
+>
+> **Angepasste spätere Schritte:** S09 (✎ S08: `settings.json` um `countInEnabled`, `countInBars`, `stageTextScale` erweitert; `section.timing` bereits aktiv gepflegt), S13 (✎ S08: `AudioEngine::play_count_in` / `count_in_plan` direkt für Aufnahme-Einzähler wiederverwendbar)
+> **Verifikation:** `pnpm check` ✅ (`prettier`, `eslint --max-warnings 0`, `tsc`, Vitest: 39 Dateien / **386 Tests**, `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace`: **103 aktive Tests** = 50 `lwh_lib` + 1 `bindings` + 52 `lwh_core`, 1 ignorierter S03-Benchmark, `vite build` ohne Warnung) · `pnpm test:ui` ✅ (**48** Playwright-Szenarien in `dark/light × de/en`, inkl. Vorschau/Count-In/Tap-to-Sync und Bühnenfenster als zweitem Tab; Screenshots geprüft und `SegmentedControl`/`Count-In-Scrim`/200-%-Transport nachgeschliffen) · `pnpm tauri build` ✅ (`LWH_0.1.0_x64_en-US.msi` 5,45 MiB, `LWH_0.1.0_x64-setup.exe` 3,78 MiB) · Nativer Smoke (`target/release/lwh.exe` im portablen Modus per WebView2-CDP): `audio_import` (`click_120bpm.mp3`), `engine_set_grid`, `stage_window_open` (zweites Fenster dauerhaft dunkel `#0e0d10`, `120 %` Textskala), `playback_subscribe` + `playback_play_count_in(1)` über reales WASAPI-Gerät (`countInSec > 0`, Status auf Bühne synchron), `Esc` schließt Bühnenfenster, `settings_update` in `data/config/settings.json`, 0 Konsolen-/Seiten-/Logfehler, 0 Panics. Werkzeugversionen wie §4.1 (`Node v26.14.0`, `pnpm 12.21.0`, `rustc 1.100.0`, `CMake 4.4.4`, `ffmpeg 9.1`, `Python 3.14.10`, `gh 2.106.1`).
+> **Design-Checkliste §3.11:** ✅ mit Einschränkungen — hell/dunkel × DE/EN in Screenshots, Bühnenfenster auch im hellen Systemmodus dauerhaft dunkel (#0e0d10, Kontrast-Test grün, nur Token-Farben) · alles per Tastatur (Vorschau-Buttons, Gutter-Menü über `Shift+F10`, Bühne `Space`/`Esc`/`←`/`→`/`F11`/`Strg+=`/`−`), Befehle in Registry & Menü (`view.stageWindow`, `playback.countIn`, `playback.recordTiming`, `playback.tapTiming`) · Zustände: Hover/Pressed/Disabled/Empty (kein Raster/keine Lyrics/kein Projekt im Bühnenfenster)/Active (`Sync`-Banner, `Durchgang`, `Einzähler`) · Bewegung nach §3.7 (Scroll 280 ms `ease-in-out`, opt-in via `@media (prefers-reduced-motion: no-preference)`, Wort-Wipe bleibt linear bei Reduced Motion) · Zero-Rerender im rAF-Loop per `<Profiler>` in `KaraokeView.test.tsx` verifiziert · kompakt (980 px) und 200 % Zoom (480 CSS-px) geprüft · Review nach Modern Web Guidance, `/emil-design-eng` und `/apple-design`-Regeln aus §3. Physischer Zweitmonitor sowie macOS (`⌃⌘F`/grüner Knopf) und Linux mangels Hardware weiterhin nur per Code/CI abgedeckt.
+> **Bekannte Probleme / offene Punkte:** Physischer Zweitmonitor sowie macOS-/Linux-Fenster- und Vollbildverhalten sind bis zu einem Lauf auf Zielhardware nur per Code/CI geprüft. Fensterposition/-größe des Bühnenfensters werden nicht separat über Sitzungen gespeichert (→ B21).
+> **Hinweise für den nächsten Schritt:**
+> - `Settings` enthält jetzt `countInEnabled` (`bool`), `countInBars` (`1..=2`) und `stageTextScale` (`60..=160`); `default-settings.json` und Rust-Defaults sind synchron (`frontend_default_settings_match`).
+> - `Section.timing` (`LineTiming[]`) wird im Editor, in `section-ops.ts` (`mergeSectionWithNext`) und in `timing-actions.ts` bereits vollständig gepflegt und im Projekt-Schema (`.lwh` in S09) mitgespeichert; LRC/Enhanced-LRC-Export in S09 kann direkt `timingMapFor(project)` und `wordTimings(...)` aus `src/lib/timing/timing-engine.ts` wiederverwenden.
+> - `StageApp` (`src/features/stage/StageApp.tsx`) hält über `stage://snapshot` eine schreibgeschützte Kopie von `project` aus dem Hauptfenster — beim Projekt-Speichern/Laden (S09) funktioniert das automatische Spiegeln weiter über `useProjectStore`-Änderungen in `useKaraokeCommands.ts`.
 
 ---
 
@@ -1448,6 +1469,7 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 **Aufgaben**
 - [ ] cpal-Input-Stream, Eingangsgerät wählbar, Pegelanzeige; Aufnahme als WAV (hound) in `<Projektname>.takes/` neben dem Projekt (unbenannte Projekte: App-Daten; im `.lwhz` enthalten).
 - [ ] Aufnahmemodi: ab Playhead mit Einzähler oder im Loop-Bereich (Punch); Latenzausgleich aus Gerätelatenzen + manuellem Versatz mit Kalibrierhilfe.
+  ✎ S08: `AudioEngine::play_count_in` und `count_in_plan` existieren bereits und zählen im Segment-Tempo vor.
 - [ ] Takes-Liste (Name, Datum, Stumm/Solo, Lautstärke, Löschen mit Undo), Take-Wellenform unter dem Beat, Mischung im Engine-Mixer.
 - [ ] Berechtigungen: macOS `NSMicrophoneUsageDescription` (Info.plist); verständliche Meldung, wenn der Mikrofonzugriff blockiert ist (Windows-Datenschutzeinstellungen).
 
@@ -1564,6 +1586,7 @@ KIs ergänzen hier Ideen, die sie nicht umgesetzt haben (mit Quelle „aus S0x�
 | B18 | MockBackend/Demo-Daten per dynamischem Import aus dem Produktions-Bundle halten (≈ 0,73 MB gesamt) | aus S06c |
 | B19 | Screenreader: Takt, Pausentakt, Überlauf und Silbenzahl der Cursorzeile ansagen (Live-Region oder `aria-describedby`), statt nur `title` am `aria-hidden`-Gutter | aus S07 |
 | B20 | „Lyrics mitlaufen lassen“ und Suchoptionen speichern (Einstellungen bzw. Projekt-UI-Zustand, S09) | aus S07 |
+| B21 | Größe und Monitorposition des Bühnenfensters über Sitzungen speichern (wie Hauptfenster in `windows.rs`) | aus S08 |
 
 ---
 

@@ -8,6 +8,7 @@
 @import '@fontsource-variable/atkinson-hyperlegible-mono/wght.css';
 @import './tokens.css';
 @import './motion.css';
+@import './karaoke.css';
 
 /* Hover only for precise pointers (plan §3.7 rule 10). */
 @custom-variant hover {

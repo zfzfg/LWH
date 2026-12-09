@@ -19,7 +19,7 @@ use tauri::{AppHandle, Emitter, Runtime};
 
 use super::render::{
     AudioRenderer, EngineGrid, LoopRange, MetronomeSettings, PlaybackBuffer, PlaybackState,
-    PlaybackStatus, RenderCommand,
+    PlaybackStatus, RenderCommand, count_in_plan,
 };
 
 /// Tauri event emitted when the active output device changes or fails.
@@ -70,6 +70,7 @@ struct SharedState {
     loop_enabled: AtomicBool,
     loop_start_bits: AtomicU64,
     loop_end_bits: AtomicU64,
+    count_in_frames: AtomicU64,
 }
 
 impl SharedState {
@@ -84,6 +85,7 @@ impl SharedState {
             loop_enabled: AtomicBool::new(false),
             loop_start_bits: AtomicU64::new(0.0f64.to_bits()),
             loop_end_bits: AtomicU64::new(0.0f64.to_bits()),
+            count_in_frames: AtomicU64::new(0),
         }
     }
 
@@ -120,12 +122,29 @@ impl SharedState {
         };
 
         let raw_sec = frames as f64 / f64::from(sr);
+        let count_in_frames = if playing {
+            self.count_in_frames.load(Ordering::Acquire)
+        } else {
+            0
+        };
         let latency_sec = if playing {
             (self.latency_ns.load(Ordering::Relaxed) as f64) * 1e-9
         } else {
             0.0
         };
-        let position_sec = if playing && latency_sec > 0.0 && latency_sec < 1.0 {
+        let latency_sec = if latency_sec > 0.0 && latency_sec < 1.0 {
+            latency_sec
+        } else {
+            0.0
+        };
+        // Counting in: the playhead waits at the target; the clicks still
+        // have the output latency ahead of them.
+        let count_in_sec = if count_in_frames > 0 {
+            count_in_frames as f64 / f64::from(sr) + latency_sec
+        } else {
+            0.0
+        };
+        let position_sec = if playing && count_in_frames == 0 && latency_sec > 0.0 {
             let adjusted = (raw_sec - latency_sec).max(0.0);
             if loop_range.enabled
                 && raw_sec >= loop_range.start_sec
@@ -144,6 +163,7 @@ impl SharedState {
             position_sec,
             duration_sec: duration_frames as f64 / f64::from(sr),
             r#loop: loop_range,
+            count_in_sec,
         }
     }
 }
@@ -218,7 +238,11 @@ enum ControlMsg {
     EnsureStreamRunning(mpsc::SyncSender<Result<()>>),
     ListDevices(mpsc::SyncSender<Result<Vec<AudioDeviceInfo>>>),
     SetDevice(Option<String>, mpsc::SyncSender<Result<Option<String>>>),
-    Subscribe(Channel<PlaybackStatus>, mpsc::SyncSender<PlaybackStatus>),
+    Subscribe(
+        String,
+        Channel<PlaybackStatus>,
+        mpsc::SyncSender<PlaybackStatus>,
+    ),
     Shutdown,
 }
 
@@ -229,6 +253,8 @@ pub struct AudioEngine {
     shared: Arc<SharedState>,
     stream_format: Arc<StreamFormat>,
     source_audio: Arc<Mutex<Option<Arc<ImportedAudio>>>>,
+    /// Copy of the renderer's grid for control-side planning (count-in).
+    grid: Mutex<Option<EngineGrid>>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -274,6 +300,7 @@ impl AudioEngine {
             shared,
             stream_format,
             source_audio,
+            grid: Mutex::new(None),
             thread: handle,
         }
     }
@@ -355,10 +382,51 @@ impl AudioEngine {
         Ok(())
     }
 
+    /// Counts in `bars` bars (clicks at the tempo playing at the playhead),
+    /// then starts playback exactly at the playhead (plan S08). Without a
+    /// grid or when already playing this is a plain [`Self::play`].
+    pub fn play_count_in(&self, bars: u32) -> Result<()> {
+        if !self.shared.loaded.load(Ordering::Acquire) {
+            return Err(Error::InvalidArgument("no audio loaded".into()));
+        }
+        let grid = self
+            .grid
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let sr = self.shared.sample_rate.load(Ordering::Acquire).max(1);
+        let dur = self.shared.duration_frames.load(Ordering::Acquire);
+        let mut frame = self.shared.frame_pos.load(Ordering::Acquire);
+        if frame >= dur {
+            frame = 0;
+        }
+        let plan = grid.and_then(|g| count_in_plan(&g, frame as f64 / f64::from(sr), bars, sr));
+        let playing = self.shared.playing.load(Ordering::Acquire);
+        let Some(plan) = plan.filter(|p| p.total_frames > 0 && !playing) else {
+            return self.play();
+        };
+        let (tx, rx) = mpsc::sync_channel(1);
+        self.control_tx
+            .send(ControlMsg::EnsureStreamRunning(tx))
+            .map_err(|_| Error::AudioDevice("audio engine stopped".into()))?;
+        rx.recv()
+            .map_err(|_| Error::AudioDevice("audio engine did not respond".into()))??;
+
+        self.push_render_cmd(RenderCommand::PlayCountIn(plan))?;
+        self.shared.frame_pos.store(frame, Ordering::Release);
+        self.shared
+            .count_in_frames
+            .store(plan.total_frames as u64, Ordering::Release);
+        self.shared.playing.store(true, Ordering::Release);
+        let _ = self.control_tx.send(ControlMsg::NotifyStatus);
+        Ok(())
+    }
+
     /// Pauses playback (5-ms fade-out).
     pub fn pause(&self) -> Result<()> {
         self.push_render_cmd(RenderCommand::Pause)?;
         self.shared.playing.store(false, Ordering::Release);
+        self.shared.count_in_frames.store(0, Ordering::Release);
         let _ = self.control_tx.send(ControlMsg::ApplyPendingIfNoStream);
         let _ = self.control_tx.send(ControlMsg::NotifyStatus);
         Ok(())
@@ -403,6 +471,10 @@ impl AudioEngine {
         {
             return Err(Error::InvalidArgument("invalid grid parameters".into()));
         }
+        *self
+            .grid
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = grid.clone();
         self.push_render_cmd(RenderCommand::SetGrid(grid))?;
         let _ = self.control_tx.send(ControlMsg::ApplyPendingIfNoStream);
         Ok(())
@@ -451,11 +523,17 @@ impl AudioEngine {
     }
 
     /// Subscribes `channel` to receive `PlaybackStatus` updates (~30 Hz while playing)
-    /// and returns the immediate current status.
-    pub fn subscribe(&self, channel: Channel<PlaybackStatus>) -> Result<PlaybackStatus> {
+    /// and returns the immediate current status. One subscription per window
+    /// (`subscriber` = window label): a reloaded window replaces its old one,
+    /// the main and the stage window both follow the playhead (S08).
+    pub fn subscribe(
+        &self,
+        subscriber: String,
+        channel: Channel<PlaybackStatus>,
+    ) -> Result<PlaybackStatus> {
         let (tx, rx) = mpsc::sync_channel(1);
         self.control_tx
-            .send(ControlMsg::Subscribe(channel, tx))
+            .send(ControlMsg::Subscribe(subscriber, channel, tx))
             .map_err(|_| Error::AudioDevice("audio engine stopped".into()))?;
         rx.recv()
             .map_err(|_| Error::AudioDevice("audio engine did not respond".into()))
@@ -515,6 +593,10 @@ impl CallbackState {
             self.renderer.state() == PlaybackState::Playing,
             Ordering::Release,
         );
+        self.shared.count_in_frames.store(
+            self.renderer.count_in_remaining_frames() as u64,
+            Ordering::Release,
+        );
         self.shared.loaded.store(
             self.renderer.state() != PlaybackState::Stopped,
             Ordering::Release,
@@ -559,7 +641,7 @@ struct EngineContext<R: Runtime> {
     callback_slot: Arc<Mutex<Option<CallbackState>>>,
     retired_rx: Consumer<Arc<PlaybackBuffer>>,
     error_signal: Arc<StreamErrorSignal>,
-    status_channel: Option<Channel<PlaybackStatus>>,
+    status_channels: Vec<(String, Channel<PlaybackStatus>)>,
     last_sent_status: Option<PlaybackStatus>,
 }
 
@@ -587,11 +669,13 @@ impl<R: Runtime> EngineContext<R> {
         if !force && self.last_sent_status == Some(status) {
             return;
         }
-        if let Some(ch) = &self.status_channel
-            && ch.send(status).is_ok()
-        {
-            self.last_sent_status = Some(status);
+        if self.status_channels.is_empty() {
+            return;
         }
+        // A closed window's channel fails: forget it.
+        self.status_channels
+            .retain(|(_, channel)| channel.send(status).is_ok());
+        self.last_sent_status = Some(status);
     }
 
     fn emit_device_changed(&self, reason: &str, paused: bool) {
@@ -911,7 +995,7 @@ fn run_engine_thread<R: Runtime>(
         callback_slot,
         retired_rx,
         error_signal,
-        status_channel: None,
+        status_channels: Vec::new(),
         last_sent_status: None,
     };
 
@@ -1010,9 +1094,11 @@ fn run_engine_thread<R: Runtime>(
                 })();
                 let _ = reply.send(res);
             }
-            ControlMsg::Subscribe(channel, reply) => {
+            ControlMsg::Subscribe(subscriber, channel, reply) => {
                 let status = ctx.shared.snapshot();
-                ctx.status_channel = Some(channel);
+                ctx.status_channels
+                    .retain(|(label, _)| *label != subscriber);
+                ctx.status_channels.push((subscriber, channel));
                 ctx.last_sent_status = Some(status);
                 let _ = reply.send(status);
             }

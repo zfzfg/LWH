@@ -15,12 +15,19 @@ use crate::storage::settings::WindowState;
 pub const MAIN: &str = "main";
 /// Label of the settings window.
 pub const SETTINGS: &str = "settings";
+/// Label of the stage window (karaoke on a second screen, plan D23/S08).
+pub const STAGE: &str = "stage";
 
 /// Default and minimum size of the main window (plan §3.3).
 const MAIN_SIZE: (f64, f64) = (1280.0, 800.0);
 const MAIN_MIN_SIZE: (f64, f64) = (960.0, 640.0);
 /// Fixed size of the settings window.
 const SETTINGS_SIZE: (f64, f64) = (640.0, 480.0);
+/// Default and minimum size of the stage window.
+const STAGE_SIZE: (f64, f64) = (1024.0, 640.0);
+const STAGE_MIN_SIZE: (f64, f64) = (480.0, 320.0);
+/// Background of the stage window (`--lwh-stage-bg`): no white flash on open.
+const STAGE_BACKGROUND: tauri::window::Color = tauri::window::Color(0x0e, 0x0d, 0x10, 0xff);
 /// Windows start hidden and are shown by the frontend once painted; this is the
 /// safety net if the frontend never reports in.
 const SHOW_FALLBACK: Duration = Duration::from_secs(6);
@@ -209,6 +216,29 @@ pub fn open_settings_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()>
         }
     }
     let window = builder.build()?;
+    apply_zoom(&window, scale);
+    show_later(&window);
+    Ok(())
+}
+
+/// Opens the stage window or focuses it. A normal top-level window (own
+/// taskbar entry, no menu) so it can live on a second screen and go full
+/// screen through the system (plan D23).
+pub fn open_stage_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
+    if let Some(existing) = app.get_webview_window(STAGE) {
+        let _ = existing.unminimize();
+        existing.show()?;
+        return existing.set_focus();
+    }
+    let scale = app.state::<AppState>().settings.get().ui_scale;
+    let window = base_builder(app, STAGE)
+        .inner_size(STAGE_SIZE.0, STAGE_SIZE.1)
+        .min_inner_size(STAGE_MIN_SIZE.0, STAGE_MIN_SIZE.1)
+        .resizable(true)
+        .background_color(STAGE_BACKGROUND)
+        .theme(Some(tauri::Theme::Dark))
+        .center()
+        .build()?;
     apply_zoom(&window, scale);
     show_later(&window);
     Ok(())

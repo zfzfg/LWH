@@ -3,6 +3,7 @@ import { Tabs as TabsPrimitive } from 'radix-ui';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
+import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Select } from '@/components/ui/Select';
 import { Slider } from '@/components/ui/Slider';
 import { detectUiLanguage } from '@/i18n';
@@ -225,6 +226,7 @@ function AudioPane() {
   const backend = useBackend();
   const selectedDevice = useSetting('audioOutputDevice');
   const storedVolume = useSetting('audioVolume');
+  const countInBars = useSetting('countInBars');
   const [dragVolume, setDragVolume] = useState<number | null>(null);
   const liveVolume = dragVolume ?? storedVolume;
   const [devices, setDevices] = useState<AudioDeviceInfo[]>([]);
@@ -327,6 +329,21 @@ function AudioPane() {
           </span>
         </div>
         <p className="max-w-80 text-footnote text-fg-2">{t('settings.audio.volumeHint')}</p>
+      </Row>
+
+      <Row label={t('settings.audio.countIn')}>
+        <SegmentedControl
+          label={t('settings.audio.countIn')}
+          value={String(countInBars) as '1' | '2'}
+          onValueChange={(value) => {
+            save({ countInBars: Number(value) });
+          }}
+          options={[
+            { value: '1', label: t('units.bars', { count: 1 }) },
+            { value: '2', label: t('units.bars', { count: 2 }) },
+          ]}
+        />
+        <p className="max-w-80 text-footnote text-fg-2">{t('settings.audio.countInHint')}</p>
       </Row>
 
       <SaveError message={deviceError ?? error} />

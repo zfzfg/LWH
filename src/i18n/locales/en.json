@@ -94,7 +94,8 @@
       "nextBar": "Next Bar",
       "metronome": "Metronome",
       "countIn": "Count-In",
-      "recordTiming": "Record Timing"
+      "recordTiming": "Record Timing",
+      "tapTiming": "Set Line Start"
     },
     "structure": {
       "analyze": "Analyze Again…",
@@ -172,7 +173,9 @@
       "metronome": "Metronome",
       "volume": "Volume",
       "mute": "Mute",
-      "unmute": "Unmute"
+      "unmute": "Unmute",
+      "countIn": "Count-In",
+      "countingIn": "Count-in · {{beat}}"
     },
     "sidebar": {
       "label": "Structure",
@@ -188,7 +191,6 @@
         "rhymes": "Rhymes",
         "ai": "AI"
       },
-      "previewEmpty": "The karaoke preview follows along once the beat plays.",
       "rhymesEmpty": "Select a word in the lyrics to find rhymes and synonyms.",
       "aiOff": "AI is off. LWH works fully without it.",
       "aiSetup": "Set Up AI…"
@@ -281,7 +283,15 @@
     "undoReplaceAll": "Undo: Replace All",
     "redoReplaceAll": "Redo: Replace All",
     "undoSongInfo": "Undo: Change Song Info",
-    "redoSongInfo": "Redo: Change Song Info"
+    "redoSongInfo": "Redo: Change Song Info",
+    "undoRecordTiming": "Undo: Record Timing",
+    "redoRecordTiming": "Redo: Record Timing",
+    "undoClearTiming": "Undo: Reset Line Starts",
+    "redoClearTiming": "Redo: Reset Line Starts",
+    "undoRemoveLineTiming": "Undo: Remove Line Start",
+    "redoRemoveLineTiming": "Redo: Remove Line Start",
+    "undoNudgeTiming": "Undo: Move Line Start",
+    "redoNudgeTiming": "Redo: Move Line Start"
   },
   "structureUi": {
     "reanalyze": "Detect Structure Again",
@@ -426,7 +436,9 @@
       "deviceHint": "Choose where LWH sends audio. Disconnecting an active device pauses playback.",
       "noDevices": "No audio output device detected. Connect headphones or speakers.",
       "volume": "Volume",
-      "volumeHint": "Adjusts the beat level relative to your system volume."
+      "volumeHint": "Adjusts the beat level relative to your system volume.",
+      "countIn": "Count-In",
+      "countInHint": "Length of the count-in when it is switched on in the transport bar. The clicks follow the tempo at the playhead."
     },
     "ai": {
       "comingSoon": "This is where you’ll connect an AI provider with your own key. LWH works fully without AI."
@@ -492,5 +504,38 @@
     "themePlaceholder": "e.g. city at night",
     "keywords": "Keywords",
     "keywordsPlaceholder": "Separate with commas"
+  },
+  "karaoke": {
+    "preRoll": "Pre-roll",
+    "barOf": "Bar {{bar}} / {{total}}",
+    "pass": "Pass {{pass}}",
+    "noGrid": "The preview needs a bar grid. Analyze the beat or set the tempo in the grid.",
+    "noLyrics": "Write lyrics into a section – they will run along with the beat here.",
+    "pauseDots": "· · ·\u2002",
+    "pause_one": "Rest · {{value}} bar",
+    "pause_other": "Rest · {{value}} bars"
+  },
+  "timing": {
+    "clearSection": "Reset Set Line Starts",
+    "overrideMark": "Line start set by hand",
+    "lineMenu": "Timing of Line {{line}}",
+    "nudgeEarlier": "Start Line 1/16 Bar Earlier",
+    "nudgeLater": "Start Line 1/16 Bar Later",
+    "removeOverride": "Remove Set Line Start",
+    "playFromLine": "Play From This Line",
+    "startSync": "Record Timing",
+    "stopSync": "Stop Recording Timing",
+    "syncHint": "Press J (or Enter) when “{{line}}” begins. Esc stops recording.",
+    "syncDone": "All lines set. Esc stops recording.",
+    "syncStarted": "Recording timing: play the beat and press J at the start of each line."
+  },
+  "stage": {
+    "title": "Stage",
+    "noProject": "Open a beat in the main window – its lyrics will appear here.",
+    "controls": "Stage Controls",
+    "textSmaller": "Smaller Text",
+    "textLarger": "Larger Text",
+    "fullscreen": "Toggle Full Screen",
+    "close": "Close Stage Window"
   }
 }

@@ -1,6 +1,7 @@
 import type {
   Grid,
   NormalizedAudioImport,
+  Project,
   ProjectAudio,
   SectionKind,
   SongLanguage,
@@ -120,6 +121,19 @@ export interface PlaybackStatus {
   positionSec: number;
   durationSec: number;
   loop: LoopRange;
+  /**
+   * Remaining count-in in seconds (S08): the engine clicks in while the
+   * position waits at the target. Absent or `0` = no count-in running.
+   */
+  countInSec?: number;
+}
+
+/**
+ * What the stage window shows (S08): the main window publishes the open
+ * project (or `null`) whenever it changes and when the stage asks for it.
+ */
+export interface StageSnapshot {
+  project: Project | null;
 }
 
 /** Payload emitted when the active output device changes or is lost. */
@@ -148,7 +162,7 @@ export interface PlaybackSubscription {
 export type BackendKind = 'tauri' | 'mock';
 
 /** Which window this webview renders. */
-export type WindowKind = 'main' | 'settings';
+export type WindowKind = 'main' | 'settings' | 'stage';
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
@@ -180,6 +194,16 @@ export interface Backend {
   onSettingsChanged(listener: (settings: Settings) => void): Promise<Unlisten>;
   /** Opens (or focuses) the settings window. */
   openSettingsWindow(): Promise<void>;
+  /** Opens (or focuses) the stage window (karaoke, always dark, S08). */
+  openStageWindow(): Promise<void>;
+  /** Main window → stage window: the project to show. */
+  publishStageSnapshot(snapshot: StageSnapshot): Promise<void>;
+  /** Stage window: receives project snapshots from the main window. */
+  onStageSnapshot(listener: (snapshot: StageSnapshot) => void): Promise<Unlisten>;
+  /** Stage window → main window: asks for a fresh snapshot (on start). */
+  requestStageSnapshot(): Promise<void>;
+  /** Main window: the stage window asks for a snapshot. */
+  onStageSnapshotRequest(listener: () => void): Promise<Unlisten>;
 
   /** Opens a native file dialog filtered to supported audio formats (`null` if cancelled). */
   pickAudioFile(filterName: string): Promise<string | null>;
@@ -201,6 +225,11 @@ export interface Backend {
 
   /** Starts or resumes playback of the currently loaded audio. */
   playbackPlay(): Promise<void>;
+  /**
+   * Counts in `bars` bars (clicks at the tempo at the playhead), then starts
+   * playback exactly at the playhead (S08). Without a grid: plain play.
+   */
+  playbackPlayCountIn(bars: number): Promise<void>;
   /** Pauses playback with a click-free fade-out. */
   playbackPause(): Promise<void>;
   /** Seeks to `positionSec` seconds. */
@@ -240,6 +269,8 @@ export interface Backend {
   closeWindow(): Promise<void>;
   setWindowTitle(title: string): Promise<void>;
   toggleFullscreen(): Promise<void>;
+  /** Whether the current window is in (system) full screen. */
+  isFullscreen(): Promise<boolean>;
   minimizeWindow(): Promise<void>;
   toggleMaximizeWindow(): Promise<void>;
 

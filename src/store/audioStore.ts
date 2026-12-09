@@ -22,6 +22,7 @@ import { defaultSectionName, makeEmptySection } from '@/lib/structure/section-op
 import { useHistoryStore } from './historyStore';
 import { applyGrid, gridFromAnalysis, syncGridToEngine } from './grid-actions';
 import { restoreSectionsKeepingText, useProjectStore } from './projectStore';
+import { useSettingsStore } from './settingsStore';
 
 export type ImportPhase = 'idle' | 'loading' | 'error';
 
@@ -289,6 +290,31 @@ export async function playFrom(backend: Backend, positionSec: number): Promise<v
     await backend.playbackPlay();
   } catch (error) {
     backend.log('error', `play failed: ${errorForLog(error)}`);
+    toast.error(describeError(error));
+  }
+}
+
+/**
+ * Starts playback – with the count-in when it is switched on and a grid
+ * exists (S08) – or pauses. Shared by Play/Pause, the transport and the
+ * stage window.
+ */
+export async function togglePlayback(backend: Backend): Promise<void> {
+  const state = useAudioStore.getState();
+  if (state.playbackState === 'stopped') return;
+  try {
+    if (state.playbackState === 'playing') {
+      await backend.playbackPause();
+      return;
+    }
+    state.resumeFollowPlayhead();
+    const { countInEnabled, countInBars } = useSettingsStore.getState().settings;
+    const hasGrid = useProjectStore.getState().project?.grid != null;
+    await (countInEnabled && hasGrid
+      ? backend.playbackPlayCountIn(countInBars)
+      : backend.playbackPlay());
+  } catch (error) {
+    backend.log('error', `playback toggle failed: ${errorForLog(error)}`);
     toast.error(describeError(error));
   }
 }

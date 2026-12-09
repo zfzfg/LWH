@@ -270,4 +270,34 @@ describe('LyricsEditor (S07)', () => {
         ?.style.getPropertyValue('--lwh-editor-font-size'),
     ).toBe('17px');
   });
+
+  it('marks timing overrides in the gutter, moves them on edits and nudges via the line menu (S08)', async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    const verse = view(1);
+    const grid = project().grid;
+    if (!grid) throw new Error('demo has a grid');
+
+    // Open the line timing menu via Shift+F10 on line 0 and nudge later.
+    act(() => {
+      verse.focus();
+      verse.dispatch({ selection: { anchor: 0 } });
+    });
+    fireEvent.keyDown(verse.contentDOM, { key: 'F10', shiftKey: true });
+    await user.click(await screen.findByRole('menuitem', { name: /1\/16 Bar Later/ }));
+    expect(project().sections[1]?.timing).toHaveLength(1);
+    expect(verse.dom.querySelectorAll('.cm-lwh-bar.is-override')).toHaveLength(1);
+
+    // Inserting a newline above moves the override to line 1.
+    const originalSec = project().sections[1]?.timing[0]?.startSec ?? 0;
+    act(() => {
+      verse.dispatch({ changes: { from: 0, insert: 'Vorspann\n' } });
+    });
+    expect(project().sections[1]?.timing).toEqual([{ line: 1, startSec: originalSec }]);
+
+    // Section menu clears overrides of the section.
+    await user.click(screen.getByRole('button', { name: 'Options for Strophe 1' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Reset Set Line Starts' }));
+    expect(project().sections[1]?.timing).toEqual([]);
+  });
 });

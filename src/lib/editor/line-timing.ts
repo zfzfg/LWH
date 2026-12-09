@@ -1,5 +1,6 @@
 import { barIndexAtSec } from '@/lib/grid/grid-math';
 import { barStartSec, type Grid, type Project, type Section } from '@/lib/project/types';
+import { activeLineAtSec } from '@/lib/timing/timing-engine';
 
 /**
  * Line ↔ bar ↔ time for the lyrics editor (plan D13, S07): one line covers
@@ -111,28 +112,14 @@ export function lineStartSec(grid: Grid, section: Section, index: number): numbe
   return barPositionSec(grid, section.startBar + index * section.barsPerLine);
 }
 
-/** The line being played at `sec`, if any (`null` in the pre-roll or past the lyrics). */
+/**
+ * The line being played at `sec`, if any (`null` in the pre-roll or past the
+ * lyrics). Delegates to the S08 timing engine (binary search over a cached
+ * timing map), so the editor gutter, the preview and the stage agree.
+ */
 export function activeLineAt(
   project: Pick<Project, 'grid' | 'sections'>,
   sec: number,
 ): { sectionId: string; line: number } | null {
-  const grid = project.grid;
-  if (!grid || sec < grid.firstDownbeatSec) return null;
-  const bar = barPositionAt(grid, sec);
-  const section = project.sections.find((s) => bar >= s.startBar && bar < s.startBar + s.barCount);
-  if (!section) return null;
-  const lineCount = occupiedLineCount(section.lyrics);
-  if (lineCount === 0) return null;
-  let line: number;
-  if (section.timing.length > 0) {
-    // Overrides can reorder starts (S08 keeps them monotonic): last start ≤ sec.
-    line = -1;
-    for (let i = 0; i < lineCount; i++) {
-      if (lineStartSec(grid, section, i) <= sec + 1e-9) line = i;
-    }
-    if (line < 0) return null;
-  } else {
-    line = Math.floor((bar - section.startBar) / section.barsPerLine + 1e-9);
-  }
-  return line < lineCount ? { sectionId: section.id, line } : null;
+  return activeLineAtSec(project, sec);
 }

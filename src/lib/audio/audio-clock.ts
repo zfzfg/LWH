@@ -127,6 +127,15 @@ export class AudioClock {
     return this.rafId !== null;
   }
 
+  /**
+   * Remaining count-in in seconds (S08). During a count-in the anchor time
+   * lies in the future, so {@link position} waits at the target until the
+   * music starts.
+   */
+  countInRemaining(atMs: number = this.now()): number {
+    return this.playing ? Math.max(0, (this.anchorTimeMs - atMs) / 1000) : 0;
+  }
+
   /** Current interpolated playback position in seconds. */
   position(atMs: number = this.now()): number {
     if (!this.playing) {
@@ -187,8 +196,14 @@ export class AudioClock {
     this.playing = status.state === 'playing';
 
     const reported = clampSec(status.positionSec, this.durationSec);
+    const countIn = this.playing ? Math.max(0, status.countInSec ?? 0) : 0;
 
-    if (!this.playing || !wasPlaying) {
+    if (countIn > 0) {
+      // Count-in: hold the target until the clicks are over.
+      this.anchorPosSec = reported;
+      this.anchorTimeMs = now + countIn * 1000;
+      this.residualSec = 0;
+    } else if (!this.playing || !wasPlaying) {
       this.anchorPosSec = reported;
       this.anchorTimeMs = now;
       this.residualSec = 0;
@@ -214,7 +229,8 @@ export class AudioClock {
     const now = this.now();
     const clamped = clampSec(sec, this.durationSec);
     this.anchorPosSec = clamped;
-    this.anchorTimeMs = now;
+    // Seeking during a count-in moves the target while the count-in continues.
+    if (this.countInRemaining(now) <= 0) this.anchorTimeMs = now;
     this.residualSec = 0;
     this.pendingSeek = {
       targetSec: clamped,

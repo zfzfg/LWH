@@ -1,5 +1,5 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
+import { emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
@@ -36,6 +36,7 @@ import type {
   PlaybackSubscription,
   Settings,
   SettingsPatch,
+  StageSnapshot,
   StructureAnalysis,
   SystemAppearance,
   Unlisten,
@@ -46,6 +47,10 @@ import type {
 const SETTINGS_CHANGED = 'settings://changed';
 /** Event emitted by the audio engine on output device switches or loss. */
 const AUDIO_DEVICE_CHANGED = 'audio://device-changed';
+/** Main → stage window: project snapshot (S08). */
+const STAGE_SNAPSHOT = 'stage://snapshot';
+/** Stage → main window: please send a snapshot. */
+const STAGE_REQUEST = 'stage://request';
 
 const LOGGERS: Record<LogLevel, (message: string) => Promise<void>> = { debug, info, warn, error };
 
@@ -122,7 +127,12 @@ function normalizePlaybackStatus(raw: BindingsPlaybackStatus): PlaybackStatus {
       endSec: raw.loop.endSec ?? 0,
       enabled: raw.loop.enabled,
     },
+    countInSec: raw.countInSec ?? 0,
   };
+}
+
+function windowKindOf(label: string): WindowKind {
+  return label === 'settings' || label === 'stage' ? label : 'main';
 }
 
 /** Backend talking to the Rust side through the generated, typed IPC bindings. */
@@ -132,7 +142,7 @@ export class TauriBackend implements Backend {
   private menu: TauriMenu | null = null;
 
   constructor() {
-    this.window = getCurrentWindow().label === 'settings' ? 'settings' : 'main';
+    this.window = windowKindOf(getCurrentWindow().label);
   }
 
   appInfo(): Promise<AppInfo> {
@@ -167,6 +177,30 @@ export class TauriBackend implements Backend {
 
   async openSettingsWindow(): Promise<void> {
     await commands.settingsWindowOpen();
+  }
+
+  async openStageWindow(): Promise<void> {
+    await commands.stageWindowOpen();
+  }
+
+  publishStageSnapshot(snapshot: StageSnapshot): Promise<void> {
+    return emitTo('stage', STAGE_SNAPSHOT, snapshot);
+  }
+
+  onStageSnapshot(listener: (snapshot: StageSnapshot) => void): Promise<Unlisten> {
+    return listen<StageSnapshot>(STAGE_SNAPSHOT, (event) => {
+      listener(event.payload);
+    });
+  }
+
+  requestStageSnapshot(): Promise<void> {
+    return emitTo('main', STAGE_REQUEST);
+  }
+
+  onStageSnapshotRequest(listener: () => void): Promise<Unlisten> {
+    return listen(STAGE_REQUEST, () => {
+      listener();
+    });
   }
 
   async pickAudioFile(filterName: string): Promise<string | null> {
@@ -215,6 +249,10 @@ export class TauriBackend implements Backend {
 
   async playbackPlay(): Promise<void> {
     await commands.playbackPlay();
+  }
+
+  async playbackPlayCountIn(bars: number): Promise<void> {
+    await commands.playbackPlayCountIn(bars);
   }
 
   async playbackPause(): Promise<void> {
@@ -311,6 +349,10 @@ export class TauriBackend implements Backend {
   async toggleFullscreen(): Promise<void> {
     const window = getCurrentWindow();
     await window.setFullscreen(!(await window.isFullscreen()));
+  }
+
+  isFullscreen(): Promise<boolean> {
+    return getCurrentWindow().isFullscreen();
   }
 
   minimizeWindow(): Promise<void> {

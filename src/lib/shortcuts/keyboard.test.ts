@@ -34,11 +34,15 @@ describe('commandForEvent', () => {
     input.remove();
   });
 
-  it('does not steal Space from a focused button', () => {
+  it('does not steal Space from a focused button, but lets plain letter keys through', () => {
     const button = document.createElement('button');
     const space = new KeyboardEvent('keydown', { key: ' ' });
     Object.defineProperty(space, 'target', { value: button });
     expect(commandForEvent(space, 'windows')).toBeNull();
+
+    const j = new KeyboardEvent('keydown', { key: 'j' });
+    Object.defineProperty(j, 'target', { value: button });
+    expect(commandForEvent(j, 'windows')).toBe('playback.tapTiming');
   });
 
   it('allows Space play/pause when a slider (timeline or volume) has focus', () => {

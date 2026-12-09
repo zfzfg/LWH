@@ -19,6 +19,7 @@ import { sectionCoverage } from '@/lib/editor/line-timing';
 import { formatTime } from '@/lib/format/time';
 import { barStartSec, type Grid, type Section, type SongLanguage } from '@/lib/project/types';
 import { playFrom } from '@/store/audioStore';
+import { clearSectionTiming } from '@/store/timing-actions';
 import { setSectionBarsPerLine } from '@/store/editor-actions';
 import { useProjectStore } from '@/store/projectStore';
 import { loopSectionById, renameSectionById } from '@/store/structure-actions';
@@ -212,6 +213,15 @@ export const SectionBlock = memo(function SectionBlock({
               }}
             >
               {t('structureUi.playFromHere')}
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              disabled={section.timing.length === 0}
+              onSelect={() => {
+                clearSectionTiming(section.id);
+              }}
+            >
+              {t('timing.clearSection')}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

@@ -222,4 +222,43 @@ describe('AudioClock', () => {
       vi.useRealTimers();
     }
   });
+
+  it('holds the target during a count-in and runs on when the music starts (S08)', () => {
+    const raf = createFakeRaf();
+    let now = 1000;
+    const clock = new AudioClock({
+      now: () => now,
+      requestFrame: raf.requestFrame,
+      cancelFrame: raf.cancelFrame,
+      isHidden: () => false,
+    });
+    clock.applyStatus({ state: 'paused', positionSec: 10, durationSec: 60, loop: LOOP_OFF });
+    clock.applyStatus({
+      state: 'playing',
+      positionSec: 10,
+      durationSec: 60,
+      loop: LOOP_OFF,
+      countInSec: 2,
+    });
+    expect(clock.countInRemaining()).toBeCloseTo(2, 6);
+    now += 1500;
+    expect(clock.position()).toBeCloseTo(10, 6);
+    expect(clock.countInRemaining()).toBeCloseTo(0.5, 6);
+    // Updates during the count-in re-anchor the end of the count-in.
+    clock.applyStatus({
+      state: 'playing',
+      positionSec: 10,
+      durationSec: 60,
+      loop: LOOP_OFF,
+      countInSec: 0.5,
+    });
+    now += 750;
+    expect(clock.countInRemaining()).toBe(0);
+    expect(clock.position()).toBeCloseTo(10.25, 6);
+    // First status after the count-in: small difference, smooth hand-over.
+    clock.applyStatus({ state: 'playing', positionSec: 10.24, durationSec: 60, loop: LOOP_OFF });
+    expect(clock.position()).toBeCloseTo(10.25, 2);
+    clock.applyStatus({ state: 'paused', positionSec: 10.3, durationSec: 60, loop: LOOP_OFF });
+    expect(clock.countInRemaining()).toBe(0);
+  });
 });

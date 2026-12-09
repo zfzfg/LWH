@@ -75,6 +75,10 @@ pub struct PlaybackStatus {
     pub duration_sec: f64,
     /// Active loop settings.
     pub r#loop: LoopRange,
+    /// Remaining count-in time in seconds while the engine clicks in before
+    /// the music starts (`0` = no count-in running, plan S08). The position
+    /// stays at the target until the count-in ends.
+    pub count_in_sec: f64,
 }
 
 /// One constant-tempo stretch of the metronome grid (plan S06b).
@@ -170,6 +174,94 @@ impl Default for MetronomeSettings {
     }
 }
 
+/// A count-in before playback starts (plan S08): `beats` clicks spaced
+/// `beat_frames` apart, then the music starts exactly at the playhead.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CountInPlan {
+    /// Length of the whole count-in in frames (`beats × beat_frames`, rounded).
+    pub total_frames: usize,
+    /// Distance between two count-in clicks in frames (fractional).
+    pub beat_frames: f64,
+    /// Number of clicks (`bars × beats_per_bar`).
+    pub beats: u32,
+    /// Beats per bar: the first beat of each bar is accented.
+    pub beats_per_bar: u32,
+}
+
+/// Plans a count-in of `bars` bars before `position_sec`, using the tempo of
+/// the segment that plays at the target (tempo maps, S06b). `None` when there
+/// is nothing to count (no bars, invalid grid).
+pub fn count_in_plan(
+    grid: &EngineGrid,
+    position_sec: f64,
+    bars: u32,
+    sample_rate: u32,
+) -> Option<CountInPlan> {
+    if bars == 0 || grid.beats_per_bar == 0 || sample_rate == 0 {
+        return None;
+    }
+    let segments = grid.segments();
+    let segment = segments
+        .iter()
+        .rev()
+        .find(|s| s.start_sec <= position_sec)
+        .or_else(|| segments.first())?;
+    if !segment.bpm.is_finite() || segment.bpm <= 0.0 {
+        return None;
+    }
+    let beat_frames = 60.0 / segment.bpm * f64::from(sample_rate);
+    let beats = bars.saturating_mul(grid.beats_per_bar);
+    Some(CountInPlan {
+        total_frames: (beat_frames * f64::from(beats)).round() as usize,
+        beat_frames,
+        beats,
+        beats_per_bar: grid.beats_per_bar,
+    })
+}
+
+/// Progress of a running count-in inside the renderer.
+#[derive(Debug, Clone, Copy)]
+struct CountInState {
+    plan: CountInPlan,
+    elapsed: usize,
+    next_beat: u32,
+}
+
+/// Mixes all sounding click voices for one frame (`None` when silent).
+fn next_click_sample(voices: &mut [ClickVoice], normal: &[f32], accent: &[f32]) -> Option<f32> {
+    let mut mix = 0.0f32;
+    let mut any = false;
+    for voice in voices.iter_mut() {
+        if !voice.active {
+            continue;
+        }
+        let samples = if voice.accent { accent } else { normal };
+        if voice.offset < samples.len() {
+            mix += samples[voice.offset];
+            any = true;
+            voice.offset += 1;
+            if voice.offset >= samples.len() {
+                voice.active = false;
+            }
+        } else {
+            voice.active = false;
+        }
+    }
+    any.then_some(mix)
+}
+
+/// Starts a click in a free voice (or steals the first one).
+fn trigger_click(voices: &mut [ClickVoice], accent: bool) {
+    let slot = voices.iter().position(|v| !v.active).unwrap_or(0);
+    if let Some(voice) = voices.get_mut(slot) {
+        *voice = ClickVoice {
+            offset: 0,
+            accent,
+            active: true,
+        };
+    }
+}
+
 /// One scheduled metronome click at an absolute buffer frame.
 #[derive(Debug, Clone, Copy)]
 struct ClickEvent {
@@ -213,6 +305,8 @@ pub enum RenderCommand {
     LoadBuffer(Option<Arc<PlaybackBuffer>>),
     /// Start or resume playback (with 5-ms fade-in).
     Play,
+    /// Count in (clicks only), then start playback exactly at the playhead.
+    PlayCountIn(CountInPlan),
     /// Pause playback (with 5-ms fade-out).
     Pause,
     /// Seek to an absolute time in seconds (5-ms crossfade if playing).
@@ -259,6 +353,7 @@ pub struct AudioRenderer {
     click_normal: Vec<f32>,
     click_accent: Vec<f32>,
     voices: [ClickVoice; CLICK_VOICES],
+    count_in: Option<CountInState>,
 }
 
 impl AudioRenderer {
@@ -293,6 +388,7 @@ impl AudioRenderer {
                 accent: false,
                 active: false,
             }; CLICK_VOICES],
+            count_in: None,
         }
     }
 
@@ -393,6 +489,7 @@ impl AudioRenderer {
                 let prev = self.buffer.take();
                 self.buffer = next;
                 self.playing = false;
+                self.count_in = None;
                 self.frame_pos = 0;
                 self.gain = 0.0;
                 self.xfade = None;
@@ -412,14 +509,34 @@ impl AudioRenderer {
                 }
                 None
             }
+            RenderCommand::PlayCountIn(plan) => {
+                if let Some(buf) = &self.buffer
+                    && buf.frames > 0
+                    && !self.playing
+                {
+                    if self.frame_pos >= buf.frames {
+                        self.frame_pos = 0;
+                    }
+                    self.voices.iter_mut().for_each(|v| v.active = false);
+                    self.playing = true;
+                    self.count_in = (plan.total_frames > 0).then_some(CountInState {
+                        plan,
+                        elapsed: 0,
+                        next_beat: 0,
+                    });
+                }
+                None
+            }
             RenderCommand::Pause => {
                 self.playing = false;
+                self.count_in = None;
                 self.voices.iter_mut().for_each(|v| v.active = false);
                 None
             }
             RenderCommand::SeekSec(sec) => {
                 let target = self.sec_to_frame(sec);
                 if (self.playing || self.gain > 0.0)
+                    && self.count_in.is_none()
                     && self.buffer.is_some()
                     && target != self.frame_pos
                 {
@@ -490,6 +607,12 @@ impl AudioRenderer {
         self.frame_pos
     }
 
+    /// Frames left in a running count-in (`0` when none).
+    pub fn count_in_remaining_frames(&self) -> usize {
+        self.count_in
+            .map_or(0, |ci| ci.plan.total_frames.saturating_sub(ci.elapsed))
+    }
+
     /// Current playhead position in seconds.
     pub fn position_sec(&self) -> f64 {
         self.frame_pos as f64 / f64::from(self.sample_rate)
@@ -514,6 +637,7 @@ impl AudioRenderer {
             position_sec: self.position_sec(),
             duration_sec: self.duration_sec(),
             r#loop: self.loop_range,
+            count_in_sec: self.count_in_remaining_frames() as f64 / f64::from(self.sample_rate),
         }
     }
 
@@ -583,8 +707,12 @@ impl AudioRenderer {
                 self.volume += vol_delta.signum() * gain_step;
             }
 
-            // Smooth play/pause envelope (5-ms ramp).
-            let target_gain = if self.playing { 1.0 } else { 0.0 };
+            // Smooth play/pause envelope (5-ms ramp); silent while counting in.
+            let target_gain = if self.playing && self.count_in.is_none() {
+                1.0
+            } else {
+                0.0
+            };
             let gain_delta = target_gain - self.gain;
             if gain_delta.abs() <= gain_step {
                 self.gain = target_gain;
@@ -593,6 +721,32 @@ impl AudioRenderer {
             }
 
             let out_slice = &mut out[frame_idx * ch..(frame_idx + 1) * ch];
+
+            // Count-in: clicks only, the playhead waits at the target.
+            if let Some(mut ci) = self.count_in {
+                if ci.next_beat < ci.plan.beats {
+                    let at = (f64::from(ci.next_beat) * ci.plan.beat_frames).round() as usize;
+                    if ci.elapsed >= at {
+                        let accent = ci.next_beat.is_multiple_of(ci.plan.beats_per_bar.max(1));
+                        trigger_click(&mut self.voices, accent);
+                        ci.next_beat += 1;
+                    }
+                }
+                let click =
+                    next_click_sample(&mut self.voices, &self.click_normal, &self.click_accent)
+                        .map_or(0.0, |c| (c * self.metronome.volume).clamp(-1.0, 1.0));
+                out_slice.fill(click);
+                ci.elapsed += 1;
+                self.count_in = (ci.elapsed < ci.plan.total_frames).then_some(ci);
+                if self.count_in.is_none() {
+                    // Clicks of the count-in must not ring into the music.
+                    self.voices.iter_mut().for_each(|v| v.active = false);
+                    self.click_idx = self
+                        .click_events
+                        .partition_point(|e| e.frame < self.frame_pos);
+                }
+                continue;
+            }
 
             if !self.playing && self.gain <= 0.0 {
                 self.xfade = None;
@@ -680,12 +834,7 @@ impl AudioRenderer {
                 {
                     let event = self.click_events[self.click_idx];
                     if event.frame == self.frame_pos {
-                        let slot = self.voices.iter().position(|v| !v.active).unwrap_or(0);
-                        self.voices[slot] = ClickVoice {
-                            offset: 0,
-                            accent: event.accent,
-                            active: true,
-                        };
+                        trigger_click(&mut self.voices, event.accent);
                     }
                     self.click_idx += 1;
                 }
@@ -724,34 +873,14 @@ impl AudioRenderer {
             }
 
             // Mix any sounding metronome clicks (own volume, not the music gain).
-            if self.metronome.enabled && self.metronome.volume > 0.0 {
-                let mut click_mix = 0.0f32;
-                let mut any_click = false;
-                for voice in &mut self.voices {
-                    if !voice.active {
-                        continue;
-                    }
-                    let samples = if voice.accent {
-                        &self.click_accent
-                    } else {
-                        &self.click_normal
-                    };
-                    if voice.offset < samples.len() {
-                        click_mix += samples[voice.offset];
-                        any_click = true;
-                        voice.offset += 1;
-                        if voice.offset >= samples.len() {
-                            voice.active = false;
-                        }
-                    } else {
-                        voice.active = false;
-                    }
-                }
-                if any_click {
-                    let scaled = click_mix * self.metronome.volume;
-                    for sample in out_slice.iter_mut().take(ch) {
-                        *sample = (*sample + scaled).clamp(-1.0, 1.0);
-                    }
+            if self.metronome.enabled
+                && self.metronome.volume > 0.0
+                && let Some(click_mix) =
+                    next_click_sample(&mut self.voices, &self.click_normal, &self.click_accent)
+            {
+                let scaled = click_mix * self.metronome.volume;
+                for sample in out_slice.iter_mut().take(ch) {
+                    *sample = (*sample + scaled).clamp(-1.0, 1.0);
                 }
             }
 
@@ -1075,5 +1204,131 @@ mod tests {
             window_max(&out, 4000, 480) > 0.05,
             "second pass click missing (cursor not re-aimed at wrap)"
         );
+    }
+
+    fn grid_120(first_downbeat_sec: f64) -> EngineGrid {
+        EngineGrid {
+            bpm: 120.0,
+            beats_per_bar: 4,
+            beat_unit: 4,
+            first_downbeat_sec,
+            tempo_segments: vec![],
+        }
+    }
+
+    #[test]
+    fn count_in_length_is_bars_times_bar_length() {
+        // 120 BPM 4/4 at 1 kHz: one bar = 2 s = 2000 frames.
+        let one = count_in_plan(&grid_120(0.0), 3.0, 1, 1000).unwrap();
+        assert_eq!(one.total_frames, 2000);
+        assert_eq!(one.beats, 4);
+        assert!((one.beat_frames - 500.0).abs() < 1e-9);
+        let two = count_in_plan(&grid_120(0.0), 3.0, 2, 1000).unwrap();
+        assert_eq!(two.total_frames, 4000);
+        assert_eq!(two.beats, 8);
+        assert!(count_in_plan(&grid_120(0.0), 3.0, 0, 1000).is_none());
+    }
+
+    #[test]
+    fn count_in_uses_the_tempo_playing_at_the_target() {
+        let grid = EngineGrid {
+            bpm: 120.0,
+            beats_per_bar: 3,
+            beat_unit: 4,
+            first_downbeat_sec: 0.0,
+            tempo_segments: vec![
+                EngineTempoSegment {
+                    start_bar: 0,
+                    bpm: 120.0,
+                    start_sec: 0.0,
+                },
+                EngineTempoSegment {
+                    start_bar: 4,
+                    bpm: 60.0,
+                    start_sec: 6.0,
+                },
+            ],
+        };
+        // Before the change: 3 beats × 0.5 s; after: 3 beats × 1 s.
+        assert_eq!(
+            count_in_plan(&grid, 2.0, 1, 1000).unwrap().total_frames,
+            1500
+        );
+        assert_eq!(
+            count_in_plan(&grid, 7.0, 1, 1000).unwrap().total_frames,
+            3000
+        );
+        // In the pre-roll the first segment's tempo counts.
+        let pre = EngineGrid {
+            first_downbeat_sec: 1.0,
+            ..grid_120(1.0)
+        };
+        assert_eq!(
+            count_in_plan(&pre, 0.2, 1, 1000).unwrap().total_frames,
+            2000
+        );
+    }
+
+    #[test]
+    fn count_in_clicks_then_starts_exactly_at_the_target() {
+        let sr = 8000; // 5-ms ramp = 40 frames; one beat at 120 BPM = 4000 frames
+        let mut r = AudioRenderer::new(sr, 1);
+        r.apply_command(RenderCommand::LoadBuffer(Some(dc_buffer(
+            sr, 1, 96_000, 0.5,
+        ))));
+        r.apply_command(RenderCommand::SetMetronome(MetronomeSettings {
+            enabled: false,
+            volume: 1.0,
+        }));
+        r.apply_command(RenderCommand::SeekSec(5.0));
+        let plan = count_in_plan(&grid_120(0.0), 5.0, 1, sr).unwrap();
+        r.apply_command(RenderCommand::PlayCountIn(plan));
+        assert_eq!(r.state(), PlaybackState::Playing);
+        assert_eq!(r.count_in_remaining_frames(), 16_000);
+        assert!((r.status().count_in_sec - 2.0).abs() < 1e-9);
+
+        let mut out = vec![0.0f32; 16_000];
+        r.render(&mut out);
+        // The playhead waited at the target; the count-in is over.
+        assert_eq!(r.frame_pos(), 40_000);
+        assert_eq!(r.count_in_remaining_frames(), 0);
+        // Clicks (even with the metronome off) on all four beats, the first
+        // one accented; no music (DC 0.5) during the count-in.
+        for beat in 0..4 {
+            assert!(
+                window_max(&out, beat * 4000, 480) > 0.05,
+                "beat {beat} missing"
+            );
+        }
+        assert!(window_max(&out, 0, 480) > window_max(&out, 4000, 480));
+        assert!(window_max(&out, 600, 3000) < 1e-6, "music or click leaked");
+
+        // Music starts on the very next frame with the 5-ms fade-in.
+        let mut music = vec![0.0f32; 40];
+        r.render(&mut music);
+        assert!((music[0] - 0.5 / 40.0).abs() < 1e-5, "got {}", music[0]);
+        assert!((music[39] - 0.5).abs() < 1e-5);
+        assert_eq!(r.frame_pos(), 40_040);
+    }
+
+    #[test]
+    fn pause_cancels_a_running_count_in() {
+        let sr = 1000;
+        let mut r = AudioRenderer::new(sr, 1);
+        r.apply_command(RenderCommand::LoadBuffer(Some(dc_buffer(
+            sr, 1, 10_000, 0.5,
+        ))));
+        let plan = count_in_plan(&grid_120(0.0), 0.0, 2, sr).unwrap();
+        r.apply_command(RenderCommand::PlayCountIn(plan));
+        let mut out = vec![0.0f32; 100];
+        r.render(&mut out);
+        r.apply_command(RenderCommand::Pause);
+        assert_eq!(r.state(), PlaybackState::Paused);
+        assert_eq!(r.count_in_remaining_frames(), 0);
+        assert_eq!(r.frame_pos(), 0);
+        // Count-in while already playing is ignored (no restart, no silence).
+        r.apply_command(RenderCommand::Play);
+        r.apply_command(RenderCommand::PlayCountIn(plan));
+        assert_eq!(r.count_in_remaining_frames(), 0);
     }
 }

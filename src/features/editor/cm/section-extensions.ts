@@ -21,6 +21,8 @@ export interface LineContext {
   barsPerLine: 0.5 | 1 | 2;
   /** 0-based line being played, or `null`. */
   playingLine: number | null;
+  /** Lines with a timing override (S08): marked in the gutter. */
+  overrideLines: ReadonlySet<number>;
   /** Syllables of a line text when known (async, S07 heuristic / S10). */
   syllablesOf: (text: string) => number | undefined;
   /** Search matches in this section and the current one (index), S07 find bar. */
@@ -34,9 +36,13 @@ export interface LineContext {
     overflow: (bars: number) => string;
     /** Tooltip for the syllable count, e.g. „11 Silben“. */
     syllables: (count: number) => string;
+    /** Tooltip suffix for overridden lines, e.g. „Zeitpunkt von Hand gesetzt“. */
+    override: string;
   };
   /** Click on a bar number: seek to the line start. */
   onSeekLine: (line: number) => void;
+  /** Right-click on a bar number (or Shift+F10): timing menu of a line (S08). */
+  onLineMenu: (line: number, x: number, y: number) => void;
 }
 
 export const DEFAULT_LINE_CONTEXT: LineContext = {
@@ -44,6 +50,7 @@ export const DEFAULT_LINE_CONTEXT: LineContext = {
   barCount: 1,
   barsPerLine: 1,
   playingLine: null,
+  overrideLines: new Set(),
   syllablesOf: () => undefined,
   matches: [],
   currentMatch: null,
@@ -52,8 +59,10 @@ export const DEFAULT_LINE_CONTEXT: LineContext = {
     bar: (label) => label,
     overflow: (bars) => `+${String(bars)}`,
     syllables: (count) => String(count),
+    override: '',
   },
   onSeekLine: () => undefined,
+  onLineMenu: () => undefined,
 };
 
 export const setLineContext = StateEffect.define<Partial<LineContext>>();
@@ -75,6 +84,7 @@ class BarMarker extends GutterMarker {
     readonly rest: boolean,
     readonly overflowBars: number,
     readonly playing: boolean,
+    readonly override: boolean,
     readonly title: string,
   ) {
     super();
@@ -90,6 +100,7 @@ class BarMarker extends GutterMarker {
       other.rest === this.rest &&
       other.overflowBars === this.overflowBars &&
       other.playing === this.playing &&
+      other.override === this.override &&
       other.title === this.title
     );
   }
@@ -100,7 +111,8 @@ class BarMarker extends GutterMarker {
       'cm-lwh-bar' +
       (this.rest ? ' is-rest' : '') +
       (this.overflowBars > 0 ? ' is-overflow' : '') +
-      (this.playing ? ' is-playing' : '');
+      (this.playing ? ' is-playing' : '') +
+      (this.override ? ' is-override' : '');
     el.textContent = this.overflowBars > 0 ? `+${String(this.overflowBars)}` : this.label;
     el.title = this.title;
     return el;
@@ -119,28 +131,38 @@ const barGutter = gutter({
     const docLine = view.state.doc.lineAt(line.from);
     const empty = view.state.doc.length === 0;
     const slot = lineSlot(ctx, docLine.number - 1, docLine.text, empty);
-    const title =
+    const override = ctx.overrideLines.has(docLine.number - 1);
+    const base =
       slot.overflowBars > 0
         ? `${ctx.labels.bar(slot.label)} · ${ctx.labels.overflow(slot.overflowBars)}`
         : slot.rest
           ? `${ctx.labels.bar(slot.label)} · ${ctx.labels.rest}`
           : ctx.labels.bar(slot.label);
+    const title = override && ctx.labels.override ? `${base} · ${ctx.labels.override}` : base;
     return new BarMarker(
       slot.label,
       slot.rest,
       slot.overflowBars,
       ctx.playingLine === docLine.number - 1,
+      override,
       title,
     );
   },
   lineMarkerChange: (update) => update.docChanged || contextChanged(update),
-  initialSpacer: () => new BarMarker('000–000', false, 0, false, ''),
+  initialSpacer: () => new BarMarker('000–000', false, 0, false, false, ''),
   domEventHandlers: {
     mousedown(view, line, event) {
       if (!(event instanceof MouseEvent) || event.button !== 0) return false;
       event.preventDefault();
       const index = view.state.doc.lineAt(line.from).number - 1;
       view.state.field(lineContextField).onSeekLine(index);
+      return true;
+    },
+    contextmenu(view, line, event) {
+      if (!(event instanceof MouseEvent)) return false;
+      event.preventDefault();
+      const index = view.state.doc.lineAt(line.from).number - 1;
+      view.state.field(lineContextField).onLineMenu(index, event.clientX, event.clientY);
       return true;
     },
   },
@@ -284,6 +306,13 @@ const lyricsTheme = EditorView.theme({
   '.cm-lwh-bar.is-overflow': { color: 'var(--lwh-warning)', fontWeight: '600' },
   '.cm-lwh-bar.is-playing': { color: 'var(--lwh-ink)', fontWeight: '600' },
   '.cm-lwh-bars .cm-gutterElement.is-playing': { boxShadow: 'inset -2px 0 0 var(--lwh-ink)' },
+  // Timing override (S08): a dotted underline under the bar number (not colour alone).
+  '.cm-lwh-bar.is-override': {
+    textDecoration: 'underline dotted',
+    textDecorationColor: 'var(--lwh-ink)',
+    textUnderlineOffset: '3px',
+    textDecorationThickness: '2px',
+  },
   '.cm-lwh-match': {
     backgroundColor: 'var(--lwh-ink-wash)',
     borderRadius: '2px',

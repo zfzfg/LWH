@@ -1,0 +1,14 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "stage",
+  "description": "Stage window (karaoke, S08): core IPC incl. events to/from the main window, show/close, title, fullscreen and log forwarding.",
+  "windows": ["stage"],
+  "permissions": [
+    "core:default",
+    "core:window:allow-show",
+    "core:window:allow-set-title",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-close",
+    "log:default"
+  ]
+}

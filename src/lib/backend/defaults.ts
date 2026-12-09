@@ -15,6 +15,8 @@ export const SETTINGS_LIMITS = {
   inspectorWidth: [280, 480],
   timelineHeight: [120, 360],
   audioVolume: [0, 100],
+  countInBars: [1, 2],
+  stageTextScale: [60, 160],
 } as const satisfies Record<string, readonly [number, number]>;
 
 export function clamp(value: number, [min, max]: readonly [number, number]): number {

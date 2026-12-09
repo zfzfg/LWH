@@ -124,6 +124,7 @@ export function buildMenuModel(platform: UiPlatform): MenuNode[] {
     cmd('playback.metronome'),
     cmd('playback.countIn'),
     cmd('playback.recordTiming'),
+    cmd('playback.tapTiming'),
   ]);
 
   const structure = sub('menu.structure', [

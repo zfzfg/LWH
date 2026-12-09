@@ -30,6 +30,8 @@ export const commands = {
 	settingsUpdate: (patch: SettingsPatch_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Settings_Serialize>("settings_update", { patch }, options),
 	/** Opens the settings window, or focuses it when it is already open. */
 	settingsWindowOpen: (options?: InvokeOptions) => __TAURI_INVOKE<null>("settings_window_open", undefined, options),
+	/** Opens the stage window (karaoke, always dark, S08) or focuses it. */
+	stageWindowOpen: (options?: InvokeOptions) => __TAURI_INVOKE<null>("stage_window_open", undefined, options),
 	/**
 	 * Imports an audio file on a blocking worker thread, streaming progress updates
 	 * over `progress` and loading the playback buffer into the audio engine.
@@ -43,6 +45,8 @@ export const commands = {
 	audioSetDevice: (deviceId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("audio_set_device", { deviceId }, options),
 	/** Starts or resumes playback. */
 	playbackPlay: (options?: InvokeOptions) => __TAURI_INVOKE<null>("playback_play", undefined, options),
+	/** Counts in `bars` bars, then starts playback exactly at the playhead (S08). */
+	playbackPlayCountIn: (bars: number, options?: InvokeOptions) => __TAURI_INVOKE<null>("playback_play_count_in", { bars }, options),
 	/** Pauses playback (with a 5-ms click-free fade-out). */
 	playbackPause: (options?: InvokeOptions) => __TAURI_INVOKE<null>("playback_pause", undefined, options),
 	/** Seeks to `position_sec` seconds. */
@@ -652,6 +656,12 @@ export type PlaybackStatus = {
 	durationSec: number | null,
 	/**  Active loop settings. */
 	loop: LoopRange,
+	/**
+	 *  Remaining count-in time in seconds while the engine clicks in before
+	 *  the music starts (`0` = no count-in running, plan S08). The position
+	 *  stays at the target until the count-in ends.
+	 */
+	countInSec: number | null,
 };
 
 /**  Complete LWH project (plan §2.3). */
@@ -853,6 +863,12 @@ export type SettingsPatch_Deserialize = {
 	audioOutputDevice?: string | null,
 	/**  New relative playback volume in percent (clamped to 0–100). */
 	audioVolume?: number | null,
+	/**  Count-in on/off. */
+	countInEnabled?: boolean | null,
+	/**  New count-in length in bars (clamped to 1–2). */
+	countInBars?: number | null,
+	/**  New stage text scale in percent (clamped to 60–160). */
+	stageTextScale?: number | null,
 };
 
 /**  A partial update from the frontend; `None` fields stay unchanged. */
@@ -873,6 +889,12 @@ export type SettingsPatch_Serialize = {
 	audioOutputDevice?: string | null,
 	/**  New relative playback volume in percent (clamped to 0–100). */
 	audioVolume?: number | null,
+	/**  Count-in on/off. */
+	countInEnabled?: boolean | null,
+	/**  New count-in length in bars (clamped to 1–2). */
+	countInBars?: number | null,
+	/**  New stage text scale in percent (clamped to 60–160). */
+	stageTextScale?: number | null,
 };
 
 /**  All persisted settings. */
@@ -895,6 +917,12 @@ export type Settings_Deserialize = {
 	audioOutputDevice?: string | null,
 	/**  Relative playback volume in percent, 0–100 (S04). */
 	audioVolume?: number,
+	/**  Count in before playback starts (transport toggle, S08). */
+	countInEnabled?: boolean,
+	/**  Count-in length in bars, 1–2 (S08). */
+	countInBars?: number,
+	/**  Text size of the stage window in percent, 60–160 (S08). */
+	stageTextScale?: number,
 };
 
 /**  All persisted settings. */
@@ -917,6 +945,12 @@ export type Settings_Serialize = {
 	audioOutputDevice: string | null,
 	/**  Relative playback volume in percent, 0–100 (S04). */
 	audioVolume: number,
+	/**  Count in before playback starts (transport toggle, S08). */
+	countInEnabled: boolean,
+	/**  Count-in length in bars, 1–2 (S08). */
+	countInBars: number,
+	/**  Text size of the stage window in percent, 60–160 (S08). */
+	stageTextScale: number,
 };
 
 /**  Song language used for phonetics and spell checking (plan §2.5). */

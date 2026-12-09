@@ -1,5 +1,5 @@
 import { EditorView } from '@codemirror/view';
-import { activeLineAt } from '@/lib/editor/line-timing';
+import { activeLineAtSec } from '@/lib/timing/timing-engine';
 import { getPlaybackPosition, subscribePlaybackPosition } from '@/store/audioStore';
 import { useEditorUiStore } from '@/store/editorUiStore';
 import { useProjectStore } from '@/store/projectStore';
@@ -44,7 +44,7 @@ export function startPlayingLineTracker(): () => void {
 
   const activeAt = (sec: number): Active => {
     const project = useProjectStore.getState().project;
-    return project ? activeLineAt(project, sec) : null;
+    return project ? activeLineAtSec(project, sec) : null;
   };
 
   const update = (sec: number) => {

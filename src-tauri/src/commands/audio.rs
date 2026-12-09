@@ -162,6 +162,15 @@ pub fn playback_play(state: State<'_, AppState>) -> Result<(), CommandError> {
     state.engine.play().map_err(CommandError::from)
 }
 
+/// Counts in `bars` bars, then starts playback exactly at the playhead (S08).
+#[tauri::command]
+pub fn playback_play_count_in(state: State<'_, AppState>, bars: u32) -> Result<(), CommandError> {
+    state
+        .engine
+        .play_count_in(bars.min(4))
+        .map_err(CommandError::from)
+}
+
 /// Pauses playback (with a 5-ms click-free fade-out).
 #[tauri::command]
 pub fn playback_pause(state: State<'_, AppState>) -> Result<(), CommandError> {
@@ -195,8 +204,12 @@ pub fn playback_set_volume(state: State<'_, AppState>, volume: f32) -> Result<()
 /// Subscribes to real-time playback status updates (~30 Hz while playing).
 #[tauri::command]
 pub fn playback_subscribe(
+    window: tauri::Window,
     state: State<'_, AppState>,
     channel: Channel<PlaybackStatus>,
 ) -> Result<PlaybackStatus, CommandError> {
-    state.engine.subscribe(channel).map_err(CommandError::from)
+    state
+        .engine
+        .subscribe(window.label().to_owned(), channel)
+        .map_err(CommandError::from)
 }

@@ -21,9 +21,10 @@ interface ProjectState {
   setSections: (sections: Section[], orphanedLyrics?: OrphanedLyric[]) => void;
   /**
    * Replaces one section's lyrics (S07 editor). No history entry: text undo
-   * lives in the section's CodeMirror history (D21).
+   * lives in the section's CodeMirror history (D21). `timing` replaces the
+   * section's overrides (they move with their lines, S08).
    */
-  setSectionLyrics: (sectionId: string, lyrics: string) => void;
+  setSectionLyrics: (sectionId: string, lyrics: string, timing?: Section['timing']) => void;
   /** Replaces the free notes (sidebar). */
   setNotes: (notes: string) => void;
   /** Replaces project metadata (song info, S07). */
@@ -101,14 +102,14 @@ export const useProjectStore = create<ProjectState>((set) => ({
         : s,
     );
   },
-  setSectionLyrics: (sectionId, lyrics) => {
+  setSectionLyrics: (sectionId, lyrics, timing) => {
     set((s) => {
       if (!s.project) return s;
       const index = s.project.sections.findIndex((sec) => sec.id === sectionId);
       const current = s.project.sections[index];
-      if (!current || current.lyrics === lyrics) return s;
+      if (!current || (current.lyrics === lyrics && timing === undefined)) return s;
       const sections = s.project.sections.slice();
-      sections[index] = { ...current, lyrics };
+      sections[index] = { ...current, lyrics, ...(timing ? { timing } : {}) };
       return {
         project: {
           ...s.project,

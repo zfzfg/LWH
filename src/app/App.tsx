@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { Toaster } from '@/components/ui/Toaster';
 import { TooltipProvider } from '@/components/ui/Tooltip';
 import { SettingsApp } from '@/features/settings/SettingsApp';
+import { StageApp } from '@/features/stage/StageApp';
 import { useBackend } from '@/lib/backend';
 import { ErrorBoundary } from './ErrorBoundary';
 import { MainApp } from './MainApp';
@@ -26,7 +27,15 @@ export function App() {
 
   return (
     <TooltipProvider>
-      <ErrorBoundary>{backend.window === 'settings' ? <SettingsApp /> : <MainApp />}</ErrorBoundary>
+      <ErrorBoundary>
+        {backend.window === 'settings' ? (
+          <SettingsApp />
+        ) : backend.window === 'stage' ? (
+          <StageApp />
+        ) : (
+          <MainApp />
+        )}
+      </ErrorBoundary>
       <Toaster />
     </TooltipProvider>
   );

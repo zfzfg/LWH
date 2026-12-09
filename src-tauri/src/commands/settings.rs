@@ -53,3 +53,10 @@ pub async fn settings_update(
 pub async fn settings_window_open(app: AppHandle) -> Result<(), CommandError> {
     windows::open_settings_window(&app).map_err(|err| CommandError::internal(err.to_string()))
 }
+
+/// Opens the stage window (karaoke, always dark, S08) or focuses it.
+// Async for the same reason as `settings_window_open`.
+#[tauri::command]
+pub async fn stage_window_open(app: AppHandle) -> Result<(), CommandError> {
+    windows::open_stage_window(&app).map_err(|err| CommandError::internal(err.to_string()))
+}

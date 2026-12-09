@@ -94,7 +94,8 @@
       "nextBar": "Takt vor",
       "metronome": "Metronom",
       "countIn": "Einzähler",
-      "recordTiming": "Timing aufnehmen"
+      "recordTiming": "Timing aufnehmen",
+      "tapTiming": "Zeilenstart setzen"
     },
     "structure": {
       "analyze": "Erneut analysieren…",
@@ -172,7 +173,9 @@
       "metronome": "Metronom",
       "volume": "Lautstärke",
       "mute": "Stumm schalten",
-      "unmute": "Ton einschalten"
+      "unmute": "Ton einschalten",
+      "countIn": "Einzähler",
+      "countingIn": "Einzähler · {{beat}}"
     },
     "sidebar": {
       "label": "Struktur",
@@ -188,7 +191,6 @@
         "rhymes": "Reime",
         "ai": "KI"
       },
-      "previewEmpty": "Die Karaoke-Vorschau läuft mit, sobald der Beat spielt.",
       "rhymesEmpty": "Wähle ein Wort im Text, um Reime und Synonyme zu finden.",
       "aiOff": "Die KI ist aus. LWH funktioniert vollständig ohne sie.",
       "aiSetup": "KI einrichten…"
@@ -281,7 +283,15 @@
     "undoReplaceAll": "Rückgängig: Alle ersetzen",
     "redoReplaceAll": "Wiederholen: Alle ersetzen",
     "undoSongInfo": "Rückgängig: Song-Info ändern",
-    "redoSongInfo": "Wiederholen: Song-Info ändern"
+    "redoSongInfo": "Wiederholen: Song-Info ändern",
+    "undoRecordTiming": "Rückgängig: Timing aufnehmen",
+    "redoRecordTiming": "Wiederholen: Timing aufnehmen",
+    "undoClearTiming": "Rückgängig: Zeilenstarts zurücksetzen",
+    "redoClearTiming": "Wiederholen: Zeilenstarts zurücksetzen",
+    "undoRemoveLineTiming": "Rückgängig: Zeilenstart entfernen",
+    "redoRemoveLineTiming": "Wiederholen: Zeilenstart entfernen",
+    "undoNudgeTiming": "Rückgängig: Zeilenstart verschieben",
+    "redoNudgeTiming": "Wiederholen: Zeilenstart verschieben"
   },
   "structureUi": {
     "reanalyze": "Struktur neu erkennen",
@@ -426,7 +436,9 @@
       "deviceHint": "Wähle das Ausgabegerät für Beats. Wird das aktive Gerät getrennt, pausiert die Wiedergabe.",
       "noDevices": "Kein Audio-Ausgabegerät gefunden. Schließ Kopfhörer oder Lautsprecher an.",
       "volume": "Lautstärke",
-      "volumeHint": "Regelt die Lautstärke des Beats relativ zur Systemlautstärke."
+      "volumeHint": "Regelt die Lautstärke des Beats relativ zur Systemlautstärke.",
+      "countIn": "Einzähler",
+      "countInHint": "Länge des Einzählers, wenn er in der Transportleiste eingeschaltet ist. Die Klicks folgen dem Tempo an der Abspielposition."
     },
     "ai": {
       "comingSoon": "Hier verbindest du später einen KI-Anbieter mit deinem eigenen Schlüssel. Ohne KI funktioniert LWH vollständig."
@@ -492,5 +504,38 @@
     "themePlaceholder": "z. B. Stadt bei Nacht",
     "keywords": "Stichwörter",
     "keywordsPlaceholder": "Mit Komma trennen"
+  },
+  "karaoke": {
+    "preRoll": "Vorlauf",
+    "barOf": "Takt {{bar}} / {{total}}",
+    "pass": "Durchgang {{pass}}",
+    "noGrid": "Die Vorschau braucht ein Taktraster. Lass den Beat analysieren oder stell das Tempo im Raster ein.",
+    "noLyrics": "Schreib Text in eine Sektion – hier läuft er dann mit dem Beat mit.",
+    "pauseDots": "· · ·\u2002",
+    "pause_one": "Pause · {{value}} Takt",
+    "pause_other": "Pause · {{value}} Takte"
+  },
+  "timing": {
+    "clearSection": "Gesetzte Zeilenstarts zurücksetzen",
+    "overrideMark": "Zeilenstart von Hand gesetzt",
+    "lineMenu": "Timing von Zeile {{line}}",
+    "nudgeEarlier": "Zeilenstart ¹⁄₁₆ Takt früher",
+    "nudgeLater": "Zeilenstart ¹⁄₁₆ Takt später",
+    "removeOverride": "Gesetzten Zeilenstart entfernen",
+    "playFromLine": "Ab dieser Zeile abspielen",
+    "startSync": "Timing aufnehmen",
+    "stopSync": "Timing-Aufnahme beenden",
+    "syncHint": "Drück J (oder Enter), wenn „{{line}}“ beginnt. Esc beendet die Aufnahme.",
+    "syncDone": "Alle Zeilen gesetzt. Esc beendet die Aufnahme.",
+    "syncStarted": "Timing aufnehmen: Spiel den Beat ab und drück J am Anfang jeder Zeile."
+  },
+  "stage": {
+    "title": "Bühne",
+    "noProject": "Öffne einen Beat im Hauptfenster – sein Text erscheint dann hier.",
+    "controls": "Bühnensteuerung",
+    "textSmaller": "Schrift kleiner",
+    "textLarger": "Schrift größer",
+    "fullscreen": "Vollbild ein/aus",
+    "close": "Bühnenfenster schließen"
   }
 }

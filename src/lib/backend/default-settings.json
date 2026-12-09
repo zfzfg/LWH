@@ -14,5 +14,8 @@
   },
   "settingsPane": "general",
   "audioOutputDevice": null,
-  "audioVolume": 100
+  "audioVolume": 100,
+  "countInEnabled": false,
+  "countInBars": 1,
+  "stageTextScale": 100
 }

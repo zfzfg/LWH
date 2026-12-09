@@ -5,10 +5,12 @@ import type { Backend } from './types';
 
 /**
  * Picks the real backend inside the Tauri webview and the mock everywhere else.
- * In the browser demo the settings "window" is the `#/settings` route of a second tab.
+ * In the browser demo the settings and stage "windows" are the `#/settings` and
+ * `#/stage` routes of a second tab.
  */
 export function createBackend(inTauri: boolean = isTauri()): Backend {
   if (inTauri) return new TauriBackend();
-  const window = globalThis.location.hash === '#/settings' ? 'settings' : 'main';
+  const hash = globalThis.location.hash;
+  const window = hash === '#/settings' ? 'settings' : hash === '#/stage' ? 'stage' : 'main';
   return new MockBackend({ window, persist: true });
 }

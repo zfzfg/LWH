@@ -1,0 +1,101 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { TooltipProvider } from '@/components/ui/Tooltip';
+import { BackendContext, DEFAULT_SETTINGS, MockBackend } from '@/lib/backend';
+import { createDemoProject } from '@/lib/demo/demo-project';
+import { usePlatformStore } from '@/lib/platform';
+import { barStartSec } from '@/lib/project/types';
+import { resetAudioState, useAudioStore } from '@/store/audioStore';
+import { resetLoopPasses } from '@/store/loop-passes';
+import { useProjectStore } from '@/store/projectStore';
+import { bindSettings, useSettingsStore } from '@/store/settingsStore';
+import { StageApp } from './StageApp';
+
+async function renderStage(withProject = true) {
+  const backend = new MockBackend({ window: 'stage' });
+  const project = withProject ? createDemoProject() : null;
+  if (project) {
+    backend.seedLoadedAudio(project.audio.durationSec);
+    await backend.engineSetGrid(project.grid);
+  }
+  await bindSettings(backend, await backend.getSettings());
+  useProjectStore.setState({ project });
+  render(
+    <BackendContext value={backend}>
+      <TooltipProvider>
+        <StageApp />
+      </TooltipProvider>
+    </BackendContext>,
+  );
+  return { backend, project };
+}
+
+beforeEach(() => {
+  resetAudioState();
+  resetLoopPasses();
+  usePlatformStore.getState().setPlatform('windows');
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
+});
+
+afterEach(() => {
+  delete document.documentElement.dataset.stage;
+  resetLoopPasses();
+  useProjectStore.getState().close();
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
+  resetAudioState();
+});
+
+describe('StageApp (S08)', () => {
+  it('stays always dark, updates the title and shows a fallback without a project', async () => {
+    await renderStage(false);
+    expect(document.documentElement.hasAttribute('data-stage')).toBe(true);
+    expect(screen.getByText(/Open a beat in the main window/)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(document.title).toBe('Stage');
+    });
+  });
+
+  it('handles keyboard playback, line jump, text scaling and Escape', async () => {
+    const user = userEvent.setup();
+    const { backend, project } = await renderStage(true);
+    if (!project?.grid) throw new Error('demo has a grid');
+
+    useAudioStore.getState().applyPlaybackStatus({
+      state: 'paused',
+      positionSec: 0,
+      durationSec: project.audio.durationSec,
+      loop: { startSec: 0, endSec: 0, enabled: false },
+    });
+
+    await waitFor(() => {
+      expect(document.title).toBe('Stage – Nachtlicht');
+    });
+
+    // Space starts playback, ArrowRight jumps to the next line.
+    await user.keyboard(' ');
+    expect(backend.calls).toContain('playbackPlay');
+
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    const firstVerseStart = barStartSec(project.grid, 4);
+    expect(backend.calls).toContain(`playbackSeek:${String(firstVerseStart)}`);
+
+    // Text scale button changes stageTextScale in settings.
+    await user.click(screen.getByRole('button', { name: 'Larger Text' }));
+    await waitFor(() => {
+      expect(useSettingsStore.getState().settings.stageTextScale).toBe(110);
+    });
+
+    // F11 toggles fullscreen; Escape exits fullscreen first instead of closing.
+    await user.click(screen.getByRole('button', { name: 'Toggle Full Screen' }));
+    expect(backend.calls).toContain('toggleFullscreen');
+
+    // Escape closes the stage window when not fullscreen.
+    act(() => {
+      fireEvent.keyDown(window, { key: 'Escape' });
+    });
+    await waitFor(() => {
+      expect(backend.calls).toContain('closeWindow');
+    });
+  });
+});

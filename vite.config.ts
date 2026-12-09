@@ -28,9 +28,9 @@ export default defineConfig({
     target: process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome120' : 'safari16',
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
     // The bundle is loaded from disk by the webview, never over a network;
-    // a single ~0.75 MB chunk is fine. The limit keeps real regressions
-    // visible instead of a permanent warning in `pnpm check` (S06c).
-    chunkSizeWarningLimit: 1024,
+    // a single ~1.1 MB chunk is fine. The limit keeps real regressions
+    // visible instead of a permanent warning in `pnpm check` (S06c, bumped S08).
+    chunkSizeWarningLimit: 1280,
   },
   test: {
     environment: 'jsdom',

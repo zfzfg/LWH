@@ -3,15 +3,17 @@ import { useTranslation } from 'react-i18next';
 import { toast } from '@/components/ui/Toaster';
 import { pickDroppedAudioPath } from '@/lib/audio/formats';
 import type { Backend } from '@/lib/backend';
-import { describeError, errorForLog } from '@/lib/errors';
+import { errorForLog } from '@/lib/errors';
 import { useCommand } from '@/lib/shortcuts/command-bus';
 import {
   importBeatFromPath,
   jumpToStart,
   pickAndImportBeat,
   toggleLoop,
+  togglePlayback,
   useAudioStore,
 } from '@/store/audioStore';
+import { updateSettings, useSetting, useSettingsStore } from '@/store/settingsStore';
 
 /**
  * Connects native audio playback updates, output device change events,
@@ -27,20 +29,16 @@ export function useAudioBridge(backend: Backend): void {
 
   useCommand('file.importBeat', () => void pickAndImportBeat(backend));
 
+  useCommand('playback.playPause', () => void togglePlayback(backend), {
+    enabled: canTogglePlayback,
+  });
+
+  const countInEnabled = useSetting('countInEnabled');
   useCommand(
-    'playback.playPause',
-    () => {
-      const playing = useAudioStore.getState().playbackState === 'playing';
-      if (!playing) {
-        useAudioStore.getState().resumeFollowPlayhead();
-      }
-      const action = playing ? backend.playbackPause() : backend.playbackPlay();
-      void action.catch((error: unknown) => {
-        backend.log('error', `playback toggle failed: ${errorForLog(error)}`);
-        toast.error(describeError(error));
-      });
-    },
-    { enabled: canTogglePlayback },
+    'playback.countIn',
+    () =>
+      void updateSettings({ countInEnabled: !useSettingsStore.getState().settings.countInEnabled }),
+    { checked: countInEnabled },
   );
 
   useCommand('playback.toStart', () => void jumpToStart(backend), { enabled: hasTimelineAudio });

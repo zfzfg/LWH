@@ -5,7 +5,7 @@ import { platformFromUserAgent } from '@/lib/platform';
 import type { MenuItemSpec } from '@/lib/shortcuts/menu-model';
 import type { CommandId } from '@/lib/shortcuts/registry';
 import { DEFAULT_SETTINGS, SETTINGS_LIMITS, clamp } from './defaults';
-import { beatTimeSec } from '@/lib/grid/grid-math';
+import { beatTimeSec, countInSeconds } from '@/lib/grid/grid-math';
 import { barStartSec, type Grid, type SongLanguage } from '@/lib/project/types';
 import { analyzeLineHeuristic } from '@/lib/phonetics/heuristic-syllables';
 import type { LinePhonetics } from './bindings';
@@ -30,6 +30,7 @@ import type {
   Settings,
   StructureAnalysis,
   SettingsPatch,
+  StageSnapshot,
   SystemAppearance,
   Unlisten,
   WindowKind,
@@ -37,6 +38,17 @@ import type {
 
 const STORAGE_KEY = 'lwh.demo.settings';
 const CHANNEL_NAME = 'lwh.demo.settings';
+/** Main tab ↔ stage tab of the browser demo (S08), like Tauri events. */
+const STAGE_CHANNEL_NAME = 'lwh.demo.stage';
+
+type StageMessage =
+  | { type: 'snapshot'; snapshot: StageSnapshot }
+  | { type: 'request' }
+  | { type: 'status'; status: PlaybackStatus }
+  | { type: 'play' }
+  | { type: 'pause' }
+  | { type: 'seek'; positionSec: number }
+  | { type: 'countIn'; bars: number };
 const MOCK_SAMPLE_RATE = 44100;
 const BASE_FRAMES_PER_BUCKET = 128;
 const MAX_TOP_LEVEL_BUCKETS = 2048;
@@ -169,6 +181,12 @@ export function applySettingsPatch(settings: Settings, patch: SettingsPatch): Se
     audioOutputDevice:
       patch.audioOutputDevice !== undefined ? patch.audioOutputDevice : settings.audioOutputDevice,
     audioVolume: clamp(patch.audioVolume ?? settings.audioVolume, SETTINGS_LIMITS.audioVolume),
+    countInEnabled: patch.countInEnabled ?? settings.countInEnabled,
+    countInBars: clamp(patch.countInBars ?? settings.countInBars, SETTINGS_LIMITS.countInBars),
+    stageTextScale: clamp(
+      patch.stageTextScale ?? settings.stageTextScale,
+      SETTINGS_LIMITS.stageTextScale,
+    ),
     panelLayout: {
       ...layout,
       sidebarWidth: clamp(layout.sidebarWidth, SETTINGS_LIMITS.sidebarWidth),
@@ -279,6 +297,9 @@ export class MockBackend implements Backend {
   private readonly deviceListeners = new Set<(payload: DeviceChangedPayload) => void>();
   private readonly playbackListeners = new Set<(status: PlaybackStatus) => void>();
   private readonly channel: BroadcastChannel | null;
+  private readonly stageChannel: BroadcastChannel | null;
+  private readonly stageListeners = new Set<(snapshot: StageSnapshot) => void>();
+  private readonly stageRequestListeners = new Set<() => void>();
   private readonly persist: boolean;
   private pickedAudioFile: string | null;
   private readonly customImport?: MockBackendOptions['onImportAudio'];
@@ -349,6 +370,44 @@ export class MockBackend implements Backend {
       this.settings = event.data;
       this.emit();
     });
+    this.stageChannel =
+      this.persist && typeof BroadcastChannel !== 'undefined'
+        ? new BroadcastChannel(STAGE_CHANNEL_NAME)
+        : null;
+    this.stageChannel?.addEventListener('message', (event: MessageEvent<StageMessage>) => {
+      this.onStageMessage(event.data);
+    });
+  }
+
+  /** Browser demo: the stage tab mirrors the main tab's playback and project. */
+  private onStageMessage(message: StageMessage) {
+    if (this.window === 'stage') {
+      if (message.type === 'snapshot') {
+        for (const listener of this.stageListeners) listener(message.snapshot);
+      } else if (message.type === 'status') {
+        for (const listener of this.playbackListeners) listener(message.status);
+      }
+      return;
+    }
+    if (this.window !== 'main') return;
+    if (message.type === 'request') {
+      for (const listener of this.stageRequestListeners) listener();
+      this.emitPlaybackStatus();
+    } else if (message.type === 'play') {
+      void this.playbackPlay().catch(() => undefined);
+    } else if (message.type === 'pause') {
+      void this.playbackPause();
+    } else if (message.type === 'seek') {
+      void this.playbackSeek(message.positionSec);
+    } else if (message.type === 'countIn') {
+      void this.playbackPlayCountIn(message.bars).catch(() => undefined);
+    }
+  }
+
+  private postStage(message: StageMessage): boolean {
+    if (!this.stageChannel) return false;
+    this.stageChannel.postMessage(message);
+    return true;
   }
 
   private emit() {
@@ -357,14 +416,15 @@ export class MockBackend implements Backend {
 
   private syncStatusTimer() {
     const playing = this.clock?.isPlaying ?? false;
-    if (playing && this.playbackListeners.size > 0 && this.statusTimer === null) {
+    const listening = this.playbackListeners.size > 0 || this.stageChannel !== null;
+    if (playing && listening && this.statusTimer === null) {
       this.statusTimer = setInterval(() => {
         this.emitPlaybackStatus();
         if (!(this.clock?.isPlaying ?? false)) {
           this.stopStatusTimer();
         }
       }, 33);
-    } else if ((!playing || this.playbackListeners.size === 0) && this.statusTimer !== null) {
+    } else if ((!playing || !listening) && this.statusTimer !== null) {
       this.stopStatusTimer();
     }
   }
@@ -385,14 +445,17 @@ export class MockBackend implements Backend {
       positionSec,
       durationSec,
       loop: { ...this.loopRange },
+      countInSec: this.clock ? this.clock.countInRemaining() : 0,
     };
   }
 
   private emitPlaybackStatus() {
+    if (this.window === 'stage') return;
     const snap = this.currentStatus();
     for (const listener of this.playbackListeners) {
       listener(snap);
     }
+    this.postStage({ type: 'status', status: snap });
   }
 
   /** Test helper: configures what `pickAudioFile` will return next. */
@@ -474,6 +537,43 @@ export class MockBackend implements Backend {
       globalThis.open(url, 'lwh-settings', 'width=640,height=480');
     }
     return Promise.resolve();
+  }
+
+  openStageWindow(): Promise<void> {
+    this.calls.push('openStageWindow');
+    if (this.persist) {
+      const url = `${globalThis.location.pathname}${globalThis.location.search}#/stage`;
+      globalThis.open(url, 'lwh-stage', 'width=1024,height=640');
+    }
+    return Promise.resolve();
+  }
+
+  /** Last snapshot published for the stage (tests). */
+  stageSnapshot: StageSnapshot | null = null;
+
+  publishStageSnapshot(snapshot: StageSnapshot): Promise<void> {
+    this.stageSnapshot = snapshot;
+    this.postStage({ type: 'snapshot', snapshot });
+    return Promise.resolve();
+  }
+
+  onStageSnapshot(listener: (snapshot: StageSnapshot) => void): Promise<Unlisten> {
+    this.stageListeners.add(listener);
+    return Promise.resolve(() => {
+      this.stageListeners.delete(listener);
+    });
+  }
+
+  requestStageSnapshot(): Promise<void> {
+    this.postStage({ type: 'request' });
+    return Promise.resolve();
+  }
+
+  onStageSnapshotRequest(listener: () => void): Promise<Unlisten> {
+    this.stageRequestListeners.add(listener);
+    return Promise.resolve(() => {
+      this.stageRequestListeners.delete(listener);
+    });
   }
 
   pickAudioFile(filterName: string): Promise<string | null> {
@@ -614,6 +714,7 @@ export class MockBackend implements Backend {
 
   playbackPlay(): Promise<void> {
     this.calls.push('playbackPlay');
+    if (this.window === 'stage' && this.postStage({ type: 'play' })) return Promise.resolve();
     if (!this.clock) {
       return Promise.reject(commandError('invalidArgument', 'No audio loaded'));
     }
@@ -623,8 +724,27 @@ export class MockBackend implements Backend {
     return Promise.resolve();
   }
 
+  playbackPlayCountIn(bars: number): Promise<void> {
+    this.calls.push(`playbackPlayCountIn:${String(bars)}`);
+    if (this.window === 'stage' && this.postStage({ type: 'countIn', bars })) {
+      return Promise.resolve();
+    }
+    if (!this.clock) {
+      return Promise.reject(commandError('invalidArgument', 'No audio loaded'));
+    }
+    const grid = this.engineGrid;
+    const seconds =
+      grid && !this.clock.isPlaying ? countInSeconds(grid, this.clock.position(), bars) : 0;
+    if (seconds > 0) this.clock.playCountIn(seconds);
+    else this.clock.play();
+    this.syncStatusTimer();
+    this.emitPlaybackStatus();
+    return Promise.resolve();
+  }
+
   playbackPause(): Promise<void> {
     this.calls.push('playbackPause');
+    if (this.window === 'stage' && this.postStage({ type: 'pause' })) return Promise.resolve();
     this.clock?.pause();
     this.syncStatusTimer();
     this.emitPlaybackStatus();
@@ -633,6 +753,9 @@ export class MockBackend implements Backend {
 
   playbackSeek(positionSec: number): Promise<void> {
     this.calls.push(`playbackSeek:${String(positionSec)}`);
+    if (this.window === 'stage' && this.postStage({ type: 'seek', positionSec })) {
+      return Promise.resolve();
+    }
     this.clock?.seek(positionSec);
     this.emitPlaybackStatus();
     return Promise.resolve();
@@ -876,6 +999,10 @@ export class MockBackend implements Backend {
     if (!this.persist) return;
     if (document.fullscreenElement) await document.exitFullscreen();
     else await document.documentElement.requestFullscreen();
+  }
+
+  isFullscreen(): Promise<boolean> {
+    return Promise.resolve(typeof document !== 'undefined' && Boolean(document.fullscreenElement));
   }
 
   minimizeWindow(): Promise<void> {

@@ -6,6 +6,7 @@ import {
   Play,
   Repeat,
   SkipBack,
+  Timer,
   Volume1,
   Volume2,
   VolumeX,
@@ -16,13 +17,19 @@ import { IconButton } from '@/components/ui/IconButton';
 import { Slider } from '@/components/ui/Slider';
 import { useOptionalBackend } from '@/lib/backend';
 import { formatTime } from '@/lib/format/time';
-import { positionAt } from '@/lib/grid/grid-math';
+import { countInBeatsLeft, positionAt } from '@/lib/grid/grid-math';
 import type { Project } from '@/lib/project/types';
 import { executeCommand, isCommandAvailable, useCommandBus } from '@/lib/shortcuts/command-bus';
 import { useShortcutText } from '@/lib/shortcuts/format';
 import type { CommandId } from '@/lib/shortcuts/registry';
-import { getPlaybackPosition, subscribePlaybackPosition, useAudioStore } from '@/store/audioStore';
-import { updateSettings, useSetting } from '@/store/settingsStore';
+import {
+  audioClock,
+  getPlaybackPosition,
+  subscribePlaybackPosition,
+  useAudioStore,
+} from '@/store/audioStore';
+import { getLoopPass, subscribeLoopPass } from '@/store/loop-passes';
+import { updateSettings, useSetting, useSettingsStore } from '@/store/settingsStore';
 
 /**
  * Transport bar below the timeline (plan §3.3) – top, never at the window's
@@ -51,6 +58,8 @@ export function TransportBar({ project }: { project: Project }) {
   const playShortcut = useShortcutText('playback.playPause');
   const loopShortcut = useShortcutText('playback.toggleLoop');
   const metronomeShortcut = useShortcutText('playback.metronome');
+  const countInEnabled = useSetting('countInEnabled');
+  const passRef = useRef<HTMLSpanElement>(null);
   const beatsPerBar = project.grid?.beatsPerBar ?? 4;
   const elapsedRef = useRef<HTMLSpanElement>(null);
   const positionRef = useRef<HTMLSpanElement>(null);
@@ -70,7 +79,16 @@ export function TransportBar({ project }: { project: Project }) {
       }
       // Musical position + visual metronome dots, straight on the DOM (§3.7.11).
       const grid = gridRef.current;
-      if (positionRef.current) {
+      const countIn = audioClock.countInRemaining();
+      if (positionRef.current && grid && countIn > 0) {
+        // Count-in (S08): beats left before the music starts.
+        const { bpm } = positionAt(grid, positionSec);
+        const maxBeats = useSettingsStore.getState().settings.countInBars * grid.beatsPerBar;
+        const beats = countInBeatsLeft(countIn, bpm, maxBeats);
+        positionRef.current.textContent = translateRef.current('shell.transport.countingIn', {
+          beat: beats,
+        });
+      } else if (positionRef.current) {
         positionRef.current.textContent = !grid
           ? translateRef.current('shell.transport.position', { bar: 1, beat: 1 })
           : (() => {
@@ -98,6 +116,18 @@ export function TransportBar({ project }: { project: Project }) {
     sync(getPlaybackPosition());
     return subscribePlaybackPosition(sync);
   }, [i18n.language, project.id]);
+
+  // Loop pass counter („Sektion üben“, S08), straight on the DOM.
+  useEffect(() => {
+    const show = (pass: number) => {
+      if (passRef.current) {
+        passRef.current.textContent =
+          pass > 0 ? translateRef.current('karaoke.pass', { pass }) : '';
+      }
+    };
+    show(getLoopPass());
+    return subscribeLoopPass(show);
+  }, [i18n.language]);
 
   const button = (
     id: CommandId,
@@ -130,7 +160,7 @@ export function TransportBar({ project }: { project: Project }) {
     <div
       role="group"
       aria-label={t('shell.transport.label')}
-      className="flex h-11 shrink-0 items-center gap-3 border-y border-line bg-window px-3 sm:gap-4"
+      className="flex h-11 shrink-0 items-center gap-2 border-y border-line bg-window px-2 sm:gap-4 sm:px-3"
     >
       <div className="flex items-center gap-1">
         {button('playback.toStart', t('shell.transport.toStart'), <SkipBack />)}
@@ -179,6 +209,11 @@ export function TransportBar({ project }: { project: Project }) {
       </div>
 
       <div className="ml-auto flex items-center gap-1.5">
+        <span
+          ref={passRef}
+          aria-live="off"
+          className="tabular font-mono text-footnote whitespace-nowrap text-fg-2 empty:hidden max-[760px]:hidden"
+        />
         {button(
           'playback.toggleLoop',
           t('shell.transport.loop'),
@@ -192,6 +227,13 @@ export function TransportBar({ project }: { project: Project }) {
           <Metronome />,
           metronomeShortcut,
           metronomeEnabled,
+        )}
+        {button(
+          'playback.countIn',
+          t('shell.transport.countIn'),
+          <Timer />,
+          undefined,
+          countInEnabled,
         )}
         <div className="flex items-center gap-1.5 pl-1">
           <IconButton
@@ -221,7 +263,7 @@ export function TransportBar({ project }: { project: Project }) {
                 void updateSettings({ audioVolume: value });
               }
             }}
-            className="w-20 max-[540px]:w-14"
+            className="w-20 max-[540px]:w-12"
           />
         </div>
       </div>

@@ -56,7 +56,8 @@
   --lwh-marker-7: #5fe0d0;
   --lwh-marker-8: #ff8a7a;
 
-  /* Stage window (always dark, S08) */
+  /* Stage window (always dark, plan §3.4, S08): what is still to sing is the
+     brightest; sung text turns ink; upcoming and previous lines step back. */
   --lwh-stage-bg: #0e0d10;
   --lwh-stage-upcoming: #f7f5f0;
   --lwh-stage-sung: #8a9dff;
@@ -109,8 +110,9 @@
   --lwh-dur-scroll: 280ms;
 }
 
+/* The stage window (`data-stage`) stays dark in a light system appearance. */
 @media (prefers-color-scheme: light) {
-  :root {
+  :root:not([data-stage]) {
     color-scheme: light;
 
     --lwh-bg-window: #f2f2ef;

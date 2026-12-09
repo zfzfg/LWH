@@ -14,6 +14,7 @@ import '@/styles/index.css';
 
 async function boot() {
   const backend = createBackend();
+  if (backend.window === 'stage') document.documentElement.dataset.stage = '';
   installGlobalErrorHandlers(backend);
   forwardConsoleToLog(backend);
   trackInputModality();
@@ -40,7 +41,11 @@ async function boot() {
   followUiLanguageSetting();
 
   // Browser demo: `?demo=1` opens the demo project directly (screenshots, tests).
-  if (backend.kind === 'mock' && new URLSearchParams(globalThis.location.search).has('demo')) {
+  if (
+    backend.kind === 'mock' &&
+    backend.window === 'main' &&
+    new URLSearchParams(globalThis.location.search).has('demo')
+  ) {
     await openDemoProject(backend);
   }
 

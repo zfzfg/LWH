@@ -28,6 +28,10 @@ export const SECTION_HISTORY_LABELS = {
   assignOrphan: { undo: 'history.undoAssignOrphan', redo: 'history.redoAssignOrphan' },
   discardOrphan: { undo: 'history.undoDiscardOrphan', redo: 'history.redoDiscardOrphan' },
   replaceAll: { undo: 'history.undoReplaceAll', redo: 'history.redoReplaceAll' },
+  recordTiming: { undo: 'history.undoRecordTiming', redo: 'history.redoRecordTiming' },
+  clearTiming: { undo: 'history.undoClearTiming', redo: 'history.redoClearTiming' },
+  removeLineTiming: { undo: 'history.undoRemoveLineTiming', redo: 'history.redoRemoveLineTiming' },
+  nudgeTiming: { undo: 'history.undoNudgeTiming', redo: 'history.redoNudgeTiming' },
 } as const;
 
 export type SectionHistoryKind = keyof typeof SECTION_HISTORY_LABELS;
