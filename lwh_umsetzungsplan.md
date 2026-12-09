@@ -2,7 +2,7 @@
 
 > **Zweck:** Ausführbarer Bauplan für LWH auf Basis von [`lwh_konzept_architektur.md`](lwh_konzept_architektur.md).
 > **Ausführung:** Verschiedene KI-Agenten arbeiten die Schritte **nacheinander** ab – ein großer Schritt pro Sitzung, **genau ein Commit pro Schritt auf `main`**, danach wird der Schritt hier abgehakt und dokumentiert.
-> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S08, 2026-12-09).
+> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S08b, 2026-12-09).
 > **Das Konzept bleibt unverändert** (Referenz). Abweichungen und Präzisierungen stehen ausschließlich in diesem Plan.
 
 ## Statusübersicht
@@ -20,6 +20,7 @@
 | S06c | Review & Qualitätsdurchgang S00–S06b (Tests, Analyse an echten Beats, Fehlerbehebungen) | ✅ erledigt | 2026-12-09 | Claude Opus 5.5 (Claude Code) |
 | S07 | Lyrics-Editor | ✅ erledigt | 2026-12-09 | Claude Opus 5.5 (Claude Code) |
 | S08 | Karaoke-Vorschau, Bühnenfenster & Timing | ✅ erledigt | 2026-12-09 | Claude Opus 5.5 (Claude Code) / Antigravity |
+| S08b | Downbeat- und Intro-Erkennung am Liedanfang (🔧 Korrektur) | ✅ erledigt | 2026-12-09 | Antigravity |
 | S09 | Projektdateien, Autosave & Export | ⬜ offen | | |
 | S10 | Phonetik-Engine & Lexika (DE/EN) | ⬜ offen | | |
 | S11 | Reim-Highlighting, Flow-Meter & Offline-Vorschläge | ⬜ offen | | |
@@ -195,6 +196,7 @@ Diese Entscheidungen präzisieren oder korrigieren das Konzept. Neue Entscheidun
 | D43 | **Phonetik-API ab S07:** `phonetics_analyze_lines(language, lines) → LinePhonetics[] { syllables, words: [{ start, end, syllables }] }` mit UTF-16-Offsets (direkt auf JS-Strings/CodeMirror-Positionen anwendbar). Backend hinter dem Trait `lwh_core::phonetics::PhoneticBackend`; S07 liefert `HeuristicBackend` (Vokalgruppen + DE/EN-Regeln), der Browser-Demo nutzt einen TS-Port; beide werden gegen `crates/lwh-core/tests/fixtures/syllables.json` getestet. Frontend: `SyllableService` (150-ms-Debounce, Batch, LRU 5000 je Sprache+Text). | S10 tauscht nur das Backend; Wort-Silben stehen S08 (Wort-Timing) und S11 (Flow) schon zur Verfügung. | S07 |
 | D44 | **Editor-Tastatur:** CodeMirror-Standardbindungen werden um alle App-Kürzel bereinigt, die die Registry für Textfelder beansprucht (abgeleitet, nicht von Hand gepflegt; Test je Plattform) – u. a. Mod-Enter (Play/Pause), Strg+Alt+↑/↓ (Sektion), Alt+←/→ (Takt), Mod-/, Mod-L, Strg+Umschalt+K. Ausnahme macOS: ⌥←/⌥→ bleiben im Text Wortsprung. ↑ in der ersten / ↓ in der letzten sichtbaren Zeile wechselt die Sektion (Spalte bleibt), Esc verlässt den Editor. Gutter: „9“, „9½“ (zweite Zeile bei ½ Takt), „9–10“ (2 Takte je Zeile), Überlauf „+n“. | Statt einzelner Overrides bleibt die Registry die eine Quelle (D30); macOS-Textkonvention (HIG `keyboards.md`). | S07 |
 | D45 | **Karaoke-Timing & Bühnen-Synchronisation:** Monotone Zeilenzeiten per Binärsuche über eine je `(sections, grid)` gecachte `TimingMap` (`timingMapFor`); der Wort-Wipe clippt pro Wort (`clip-path: inset(…)` auf gestapelten `.lwh-k-seg`-Spans) direkt aus dem rAF-Loop, damit auch umgebrochene Zeilen im schmalen Inspector wortweise wischen. `AudioEngine` hält eine Grid-Kopie für `play_count_in` und führt Status-Subscriptions je Fensterlabel (`subscribe(label)`); Projekt-Snapshots fließen per `stage://snapshot` (Demo: `BroadcastChannel`, 120-ms-Throttle) ans Bühnenfenster (`stage`). Einzeltasten-Kürzel (`J`/`K`/`T`) wirken auch bei fokussiertem `<button>`, während `Space`/`Enter` bei Buttons/Inputs bleiben. | Zeilenweiser `clip-path` würde umgebrochene Zeilen gleichzeitig aufdecken; mehrere Fenster brauchen eigene Status-Kanäle; Klick auf Play/Record darf `J`/`K` nicht aussperren. | S08 |
+| D46 | **Downbeat-Phase & Intro-Erkennung am Liedanfang:** `score_phases_in_range` trennt Taktart-Periodizität (`MeterPeriodicity`) von der Phasenwahl innerhalb der gewählten Taktart (`HarmonicPhase`: Tiefband + Chroma-Harmoniewechsel + Drop-Wiedereinstieg; `OpeningPhase`: zusätzlich Öffnungstakt-Check auf lokalem Intro-RMS gegen irrtümlichen Vorlauf bei 1-und-3-Kicks oder leisen Intros). Segment 0 einer Tempo-Map bewertet seine Takt-Phase eigenständig auf `[0, Übergang)` und rückt Übergänge über Fade-Pausen an den Wiedereinstieg (`best_pair` mit Hinweis-Nähe); nahe Sample 0 klemmen `refine_downbeat_phase` und Grid-Fit `[−45 ms, 0)` bzw. `[period − 45 ms, period)` an `0,0 s` statt um `+1` Takt zu springen. `structure::analyze_structure_features` richtet Sektionsgrenzen an verifizierten Tempo-Segment-Übergängen aus (B16 erledigt). Analyse-Cache → `-v4`, Struktur-Cache → `-structure-v3`. | Nutzer-Feedback + Screenshot („dizzy“): Segment-0-Phasenübernahme, Beat-3-Übergewicht, Negative-Wrap und frühe Pausen-Übergänge schnitten Takt 1 (`0,065 s` bzw. `0,116 s`) in den Vorlauf ab und verhinderten Lyrics ab Liedanfang. Gegen echte Beats, beschnittene Starts, leise Intros und echte Auftakte (die weiter Vorlauf bleiben) getestet. | S08b |
 
 ---
 
@@ -1321,6 +1323,43 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 
 ---
 
+### S08b – Downbeat- und Intro-Erkennung am Liedanfang (🔧 Korrektur)
+
+**Ziel:** Den hörbaren Liedanfang zuverlässig als Takt 1 und erste Sektion erkennen (statt den ersten Schlag bzw. Takt fälschlich in den „Vorlauf“ abzuschieben, wo keine Lyrics liegen können). Eingeschoben nach Nutzer-Feedback mit Timeline-Screenshot nach S08.
+**Voraussetzungen:** S08.
+
+**Aufgaben**
+- [x] Ursache an den echten Beats („dizzy“, „it's all my fault“) und der Pipeline in `lwh-core::analysis` behoben: `score_phases_in_range` trennt Taktartwahl (`PhaseMode::MeterPeriodicity`) von der Phasenwahl (`HarmonicPhase` mit Chroma-Harmoniewechseln, `< 120 ms` Flux-Fenster und Drop-Wiedereinstiegen sowie `OpeningPhase` auf lokalem Intro-RMS gegen abgeschnittene Vollsignal-Anfänge auch bei leisen Intros vor lauten Drops).
+- [x] `detect_tempo_segments`: Segment 0 mit eigenem Tempo bewertet seine Bar-Phase direkt auf `[0, Übergang)` statt vom Hauptteil durch eine Pause zu kopieren; Übergangshinweis rückt über stille Fade-Pausen bis zum Wiedereinstieg vor; `best_pair` gewichtet Nähe zum Hinweis gegen 2-Takt-Abdrift; `head_shift` normalisiert `kept[0].start_sec`.
+- [x] Klemmen bei Start nahe Sample 0: `[−45 ms, 0)` in `refine_downbeat_phase` und Segment-0-Verfeinerung sowie `final_period - final_first_beat <= 45 ms` bei beat-starker `frame 0` schnappen auf `0,0 s` statt um `+1` Takt/Beat in den Vorlauf zu springen.
+- [x] Struktur-Grenzen in `analysis::structure` richten sich an verifizierten Tempo-Segment-Übergängen aus (erledigt B16); Cache-Versionen auf `ANALYSIS_ALGO_VERSION = 4` (`-v4.json`) und `STRUCTURE_CACHE_VERSION = 3` (`-structure-v3.json`) erhöht.
+
+**Tests**
+- [x] Sechs neue Rust-Regressionstests (`trimmed_start_downbeat_is_not_pushed_to_pre_roll`, `equal_kicks_with_opening_chord_keep_downbeat_at_start`, `intro_segment_with_fade_pause_starts_at_beat_one_and_ends_at_drop`, `quiet_pickup_still_keeps_downbeat_at_start`, `quiet_intro_before_loud_drop_keeps_downbeat_at_start`, `tempo_segment_transition_places_intro_boundary`).
+- [x] Release-CLI an beiden echten Beats des Nutzers geprüft (Dateien nicht eingecheckt).
+
+**Akzeptanzkriterien**
+- [x] Beide echten Beats beginnen in 4/4 mit Takt 1 und `Intro` exakt auf dem ersten musikalischen Schlag (`0,065 s` statt `0,652 s` bei „dizzy“; `0,116 s` statt `0,830 s` bei „it's all my fault“) und wechseln auf Bar 5 exakt am Drop (`9,513 s` bzw. `11,536 s`).
+- [x] Echte schwache Auftakte vor Takt 1 bleiben weiter Vorlauf; `pnpm check` und `pnpm test:ui` grün.
+
+**Commit:** `fix(S08b): align opening downbeat and intro section to audio start`
+
+> **Status:** ✅ erledigt · **Datum:** 2026-12-09 · **Ausgeführt von:** Antigravity · **Commit:** `fix(S08b): align opening downbeat and intro section to audio start`
+>
+> **Zusammenfassung:** Am Beispiel-Screenshot („dizzy“) und in der CLI zeigten sich vier Ursachen, warum der Liedanfang im Vorlauf ohne Sektion/Lyrics landete: Segment 0 einer Tempo-Map übernahm die globale Bar-Phase über die Intro-Pause hinweg („dizzy“ `0,652 s` statt `0,065 s`, „it's all my fault“ `0,830 s` statt `0,116 s`), Beat-3-Kicks schlugen im Tiefband knapp Beat 1, frühe Angriffe `< 120 ms` oder `< 45 ms` vor Taktende wickelten um `+1` Takt um, und die Struktur-Analyse übersah die 4-Takt-Intro-Grenze. Nach dem Fix trennt `score_phases_in_range` Taktart-Periodizität (`MeterPeriodicity`) von harmonischer Phasenwahl (`HarmonicPhase`/`OpeningPhase`), Übergänge rücken über Fade-Pausen an den Wiedereinstieg (`best_pair` mit Hinweis-Nähe), Starts nahe Sample 0 klemmen sauber auf `0,0 s` und die Strukturanalyse übernimmt verifizierte Tempo-Übergänge als Intro-Grenze (D46, B16 erledigt; Caches `-v4` / `-structure-v3`). Beide echten Beats starten jetzt mit Takt 1 und `Intro bars 1..4` direkt auf dem ersten Schlag, während echte schwache Auftakte (`quiet_pickup`) unberührt Vorlauf bleiben.
+>
+> **Abweichungen vom Plan:**
+> - ✨ Verbesserung: Korrekturschritt S08b nach Nutzer-Feedback eingeschoben und B16 (Tempo-Übergänge als Sektionsgrenze) vorgezogen — Grund: der fehlerhafte Liedanfang betraf beide realen Nutzer-Beats unmittelbar beim Schreiben von Lyrics in S08 — Auswirkung: Analyse-/Struktur-Caches auf `-v4` / `-structure-v3` angehoben, D46 ergänzt, B16 erledigt; UI/Frontend blieben unberührt.
+>
+> **Angepasste spätere Schritte:** keine (nur Cache-Versionen in `lwh-core`).
+> **Verifikation:** `pnpm check` ✅ (`prettier`, `eslint --max-warnings 0`, `tsc`, Vitest: 39 Dateien / **386 Tests**, `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`: **109 aktive Tests** = 50 `lwh_lib` + 1 `bindings` + 58 `lwh_core`, 1 ignorierter S03-Benchmark, `vite build`) · `pnpm test:ui` ✅ (**48** Playwright-Szenarien) · Release-CLI echte Beats (vorher → nachher): „dizzy“ `0,652 s` (102→86 BPM ab Takt 3/`5,327 s`, `Hook bars 1..19`) → **`0,065 s`** (102 BPM Takte 1–4 bis **`9,513 s`**, dann 86 BPM, `Intro bars 1..4` / `Verse` / `Bridge` / `Outro`, Raster `479 ms`, Struktur `440 ms`); „it's all my fault“ `0,830 s` (84→101 BPM ab Takt 4/`9,353 s`, `Intro bars 1..6`) → **`0,116 s`** (84 BPM Takte 1–4 bis **`11,536 s`**, dann 101 BPM, `Intro bars 1..4` / `Hook 5..20` / `Hook 21..36` / `Bridge` / `Outro`, Raster `616 ms`, Struktur `565 ms`).
+> **Design-Checkliste §3.11:** – (reiner Rust-Analyse-/Strukturfix ohne UI-Änderungen; `pnpm test:ui` zur Regression mitgeprüft).
+> **Bekannte Probleme / offene Punkte:** Bei realen Tracks mit absichtlichem leisem Auftakt vor Takt 1 gilt weiter D10 (Audio vor dem ersten Downbeat ist Vorlauf; ggf. manuell per „Downbeat hier setzen“ verschiebbar).
+> **Hinweise für den nächsten Schritt:**
+> - `ANALYSIS_ALGO_VERSION` = `4` (`-v4.json`), `STRUCTURE_CACHE_VERSION` = `3` (`-structure-v3.json`); S09 startet direkt auf dem sauberen Stand.
+
+---
+
 ### S09 – Projektdateien, Autosave & Export
 
 **Ziel:** Arbeit sicher speichern, wiederherstellen, teilen und exportieren.
@@ -1581,7 +1620,7 @@ KIs ergänzen hier Ideen, die sie nicht umgesetzt haben (mit Quelle „aus S0x�
 | B13 | Einstellungsfenster passt seine Höhe dem aktiven Bereich an (HIG `settings.md`), statt bei großer Oberflächengröße zu scrollen | aus S02 |
 | B14 | Sichtbare Warnung bei instabilem Tempo (Schwelle an echten Beats kalibrieren, dann Badge im Raster-Popover statt nur Zahlen) | aus S05 |
 | B15 | Tempo-Segmente manuell editieren (BPM/Grenze je Segment im Raster-Popover) statt nur „löschen durch manuelles Tempo“ | aus S06b |
-| B16 | Intro im eigenen Tempo (erstes Tempo-Segment) bei der Struktur-Typisierung als „Intro“ vorschlagen; Struktur-Grenze an Tempo-Segment-Grenzen einrasten | aus S06c |
+| B16 | ~~Intro im eigenen Tempo (erstes Tempo-Segment) bei der Struktur-Typisierung als „Intro“ vorschlagen; Struktur-Grenze an Tempo-Segment-Grenzen einrasten~~ ✅ erledigt in S08b (D46) | aus S06c |
 | B17 | 6/8 von 2/4 unterscheiden (ternäre Unterteilung im Onset-Muster prüfen) — derzeit gleicher Tactus-Score, 6/8 wird nie gewählt | aus S06c |
 | B18 | MockBackend/Demo-Daten per dynamischem Import aus dem Produktions-Bundle halten (≈ 0,73 MB gesamt) | aus S06c |
 | B19 | Screenreader: Takt, Pausentakt, Überlauf und Silbenzahl der Cursorzeile ansagen (Live-Region oder `aria-describedby`), statt nur `title` am `aria-hidden`-Gutter | aus S07 |
@@ -1641,3 +1680,4 @@ KIs ergänzen hier Ideen, die sie nicht umgesetzt haben (mit Quelle „aus S0x�
 | 2026-12-09 | S00 | Erstfassung des Plans (v1.0) |
 | 2026-12-09 | S06b | Korrekturschritt Tempo-Map zwischen S06 und S07 eingeschoben (D09 → D39) |
 | 2026-12-09 | S06c | Review-/Qualitätsschritt zwischen S06b und S07 eingeschoben (Nutzerwunsch); D40, D41, B16–B18 ergänzt |
+| 2026-12-09 | S08b | Korrekturschritt Downbeat-/Intro-Erkennung am Liedanfang nach S08 eingeschoben (Nutzer-Feedback); D46 ergänzt, B16 erledigt |

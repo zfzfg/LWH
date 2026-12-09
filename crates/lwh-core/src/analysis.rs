@@ -29,7 +29,9 @@ pub const MEL_BANDS: usize = 96;
 /// v2 (S06b): results carry `tempo_segments` (variable-tempo detection).
 /// v3 (S06c): half-tempo tactus check, 4/4 preferred over 2/4, segment bar
 /// phase from the global bar lines.
-pub const ANALYSIS_ALGO_VERSION: u32 = 3;
+/// v4: chroma boundary novelty, independent intro-segment downbeat phase,
+/// gap-aware segment boundary refinement and near-zero opening beat preservation.
+pub const ANALYSIS_ALGO_VERSION: u32 = 4;
 /// Lowest tempo considered by the tempogram (BPM).
 pub const MIN_BPM: f64 = 50.0;
 /// Highest tempo considered by the tempogram (BPM).
@@ -471,6 +473,86 @@ fn sec_to_frame(sec: f64, sample_rate: u32) -> f64 {
     (sec * f64::from(sample_rate) - FLUX_PEAK_OFFSET) / HOP_SIZE as f64
 }
 
+/// Frame coordinate whose Hann-window centre falls at `sec` (matches `rms`,
+/// `low_energy` and `chroma`).
+fn energy_sec_to_frame(sec: f64, sample_rate: u32) -> f64 {
+    (sec * f64::from(sample_rate) - (FFT_SIZE / 2) as f64) / HOP_SIZE as f64
+}
+
+fn beat_rms_in(features: &AnalysisFeatures, sec: f64, window_sec: f64) -> f64 {
+    if features.rms.is_empty() {
+        return 0.0;
+    }
+    let lo = (energy_sec_to_frame(sec - 0.02, features.sample_rate).floor() as isize)
+        .clamp(0, features.rms.len() as isize - 1) as usize;
+    let hi = (energy_sec_to_frame(sec + window_sec.clamp(0.06, 0.22), features.sample_rate).ceil()
+        as isize)
+        .clamp(lo as isize, features.rms.len() as isize - 1) as usize;
+    features.rms[lo..=hi]
+        .iter()
+        .map(|&v| f64::from(v))
+        .fold(0.0f64, f64::max)
+}
+
+fn chroma_mean_in(
+    features: &AnalysisFeatures,
+    start_sec: f64,
+    end_sec: f64,
+) -> Option<[f64; CHROMA_BINS]> {
+    if features.frame_count == 0 || end_sec <= start_sec {
+        return None;
+    }
+    let lo = (energy_sec_to_frame(start_sec, features.sample_rate).ceil() as isize).max(0) as usize;
+    let hi = (energy_sec_to_frame(end_sec, features.sample_rate).floor() as isize)
+        .clamp(-1, features.frame_count as isize - 1);
+    if hi < lo as isize {
+        return None;
+    }
+    let mut sum = [0.0f64; CHROMA_BINS];
+    for frame in lo..=(hi as usize) {
+        if let Some(row) = features
+            .chroma
+            .get(frame * CHROMA_BINS..(frame + 1) * CHROMA_BINS)
+        {
+            for (slot, &val) in sum.iter_mut().zip(row) {
+                *slot += f64::from(val);
+            }
+        }
+    }
+    let norm = sum.iter().map(|v| v * v).sum::<f64>().sqrt();
+    if norm <= 1e-6 {
+        return None;
+    }
+    sum.iter_mut().for_each(|v| *v /= norm);
+    Some(sum)
+}
+
+fn chroma_change_at(features: &AnalysisFeatures, sec: f64, period_sec: f64) -> f64 {
+    let span = (period_sec * 0.85).max(0.12);
+    let Some(before) = chroma_mean_in(features, sec - span, sec - 0.015) else {
+        return 0.0;
+    };
+    let Some(after) = chroma_mean_in(features, sec, sec + span) else {
+        return 0.0;
+    };
+    let dist_sq: f64 = before
+        .iter()
+        .zip(&after)
+        .map(|(a, b)| (a - b) * (a - b))
+        .sum();
+    (dist_sq.sqrt() / std::f64::consts::SQRT_2).clamp(0.0, 1.0)
+}
+
+fn percentile_f64(values: &[f64], q: f64) -> f64 {
+    if values.is_empty() {
+        return 0.0;
+    }
+    let mut sorted = values.to_vec();
+    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let idx = ((sorted.len() - 1) as f64 * q).round() as usize;
+    sorted[idx.min(sorted.len() - 1)]
+}
+
 /// Log-normal tempo prior centred near 115 BPM (weak: ±1 octave ≈ ×0.61).
 fn tempo_prior(bpm: f64) -> f64 {
     let octaves = (bpm / 115.0).log2();
@@ -836,27 +918,209 @@ const DUPLE_METER_MARGIN: f64 = 0.12;
 /// the broadband attack transient of high clicks; energy alone lags attacks.
 /// Both are sampled as a maximum in a small window because flux peaks are
 /// 1–2 frames wide and their centre wobbles with the window phase.
-fn detect_meter(
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PhaseMode {
+    /// Compare periodicity across candidate meters without harmonic/drop bias.
+    MeterPeriodicity,
+    /// Rank phases within a chosen meter using harmonic novelty and breaks.
+    HarmonicPhase,
+    /// Same as `HarmonicPhase`, plus prefer a full-strength opening beat over
+    /// a razor-thin mid-bar tie so song starts are not pushed into pre-roll.
+    OpeningPhase,
+}
+
+/// Scores all `phases` bar-start candidates inside `[range_start, range_end)`
+/// for a constant grid `(first_beat_sec, period_sec)`.
+///
+/// Combines low-band flux/energy, harmonic (chroma) boundary change, post-break
+/// drop re-entries and—when `mode == PhaseMode::OpeningPhase`—a check that an
+/// already full-strength opening beat is not discarded into pre-roll over a
+/// razor-thin mid-bar tie. Returns `(phase, score)` for every phase and the
+/// winning `(best_phase, best_score, margin)`.
+#[allow(clippy::too_many_arguments)]
+fn score_phases_in_range(
+    features: &AnalysisFeatures,
     onset_low_norm: &[f32],
     low_energy_norm: &[f32],
-    fit: &GridFit,
-    sample_rate: u32,
-) -> MeterChoice {
+    first_beat_sec: f64,
+    period_sec: f64,
+    phases: usize,
+    range_start: f64,
+    range_end: f64,
+    mode: PhaseMode,
+) -> (Vec<(usize, f64)>, usize, f64, f64) {
+    let sample_rate = features.sample_rate;
     let duration = onset_low_norm.len() as f64 * HOP_SIZE as f64 / f64::from(sample_rate);
+    let end = range_end.min(duration);
     let beat_flux = |sec: f64| -> f32 {
         let centre = sec_to_frame(sec, sample_rate);
-        (-2..=2)
+        // Frame 0 always has zero flux (`prev_magnitudes = None`), so very
+        // early attacks (< 120 ms) can only appear at frames 1..=2.
+        let hi = if sec < 0.12 {
+            ((centre + 2.0).ceil() as i32).max(2) - centre.floor() as i32
+        } else {
+            2
+        };
+        let lo = -2;
+        (lo..=hi.min(5))
             .map(|d| envelope_at(onset_low_norm, centre + f64::from(d)))
             .fold(0.0f32, f32::max)
     };
     let beat_energy = |sec: f64| -> f32 {
-        // Energy peaks when the beat sits near the window centre.
-        let centre = (sec * f64::from(sample_rate) - (FFT_SIZE / 2) as f64) / HOP_SIZE as f64;
+        let centre = energy_sec_to_frame(sec, sample_rate);
         (-3..=3)
             .map(|d| envelope_at(low_energy_norm, centre + f64::from(d)))
             .fold(0.0f32, f32::max)
     };
 
+    let mut beat_times: Vec<(usize, f64)> = Vec::new();
+    let mut beat_index = 0usize;
+    loop {
+        let t = first_beat_sec + beat_index as f64 * period_sec;
+        if t >= end {
+            break;
+        }
+        if t >= range_start {
+            beat_times.push((beat_index, t));
+        }
+        beat_index += 1;
+        if beat_index > 100_000 {
+            break;
+        }
+    }
+
+    let rms_samples: Vec<f64> = beat_times
+        .iter()
+        .map(|&(_, t)| beat_rms_in(features, t, period_sec))
+        .collect();
+    let ref_p90_rms = percentile_f64(&rms_samples, 0.90).max(1e-6);
+
+    let mut phase_scores: Vec<(usize, f64)> = Vec::with_capacity(phases);
+    for phase in 0..phases {
+        let (mut d_flux, mut d_energy, mut d_chroma, mut d_drop, mut d_n) =
+            (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0usize);
+        let (mut o_flux, mut o_energy, mut o_chroma, mut o_drop, mut o_n) =
+            (0.0f64, 0.0f64, 0.0f64, 0.0f64, 0usize);
+        for (pos, &(b_idx, t)) in beat_times.iter().enumerate() {
+            let flux = f64::from(beat_flux(t));
+            let energy = f64::from(beat_energy(t));
+            let chroma = chroma_change_at(features, t, period_sec);
+            let cur_rms = rms_samples[pos];
+            let drop = if t >= range_start + period_sec {
+                let prev_rms = beat_rms_in(features, t - period_sec * 0.9, period_sec * 0.75);
+                if prev_rms < 0.22 * ref_p90_rms
+                    && cur_rms > 0.45 * ref_p90_rms
+                    && cur_rms > prev_rms * 2.0
+                {
+                    1.0
+                } else {
+                    0.0
+                }
+            } else {
+                0.0
+            };
+            if b_idx % phases == phase {
+                d_flux += flux;
+                d_energy += energy;
+                d_chroma += chroma;
+                d_drop += drop;
+                d_n += 1;
+            } else {
+                o_flux += flux;
+                o_energy += energy;
+                o_chroma += chroma;
+                o_drop += drop;
+                o_n += 1;
+            }
+        }
+        if d_n == 0 {
+            phase_scores.push((phase, f64::NEG_INFINITY));
+            continue;
+        }
+        let mean = |sum: f64, n: usize| if n > 0 { sum / n as f64 } else { 0.0 };
+        let (down_flux, down_energy, down_chroma) =
+            (mean(d_flux, d_n), mean(d_energy, d_n), mean(d_chroma, d_n));
+        let (other_flux, other_energy, other_chroma) =
+            (mean(o_flux, o_n), mean(o_energy, o_n), mean(o_chroma, o_n));
+        let drop_bonus = if d_drop > o_drop {
+            ((d_drop - o_drop) * 0.12).min(0.22)
+        } else {
+            0.0
+        };
+        let score = if mode != PhaseMode::MeterPeriodicity {
+            0.45 * down_energy
+                + 0.25 * (down_energy - other_energy)
+                + 0.35 * down_flux
+                + 0.20 * (down_flux - other_flux).max(-0.5)
+                + 0.22 * (down_chroma - other_chroma).max(-0.3)
+                + drop_bonus
+        } else {
+            0.45 * down_energy
+                + 0.25 * (down_energy - other_energy)
+                + 0.35 * down_flux
+                + 0.20 * (down_flux - other_flux).max(-0.5)
+        };
+        phase_scores.push((phase, score));
+    }
+
+    let mut ranked = phase_scores.clone();
+    ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    let (mut best_phase, best_score) = ranked.first().copied().unwrap_or((0, 0.0));
+    let second_score = ranked.get(1).map_or(best_score, |&(_, s)| s);
+
+    if mode == PhaseMode::OpeningPhase && !beat_times.is_empty() && phases > 1 {
+        let local_open_p90 =
+            percentile_f64(&rms_samples[..rms_samples.len().min(phases * 4)], 0.90);
+        let open_thresh = (0.25 * ref_p90_rms).min(0.40 * local_open_p90).max(0.02);
+        let open_pos = beat_times
+            .iter()
+            .take(phases * 2)
+            .enumerate()
+            .find(|&(i, _)| rms_samples[i] >= open_thresh)
+            .map(|(i, _)| i);
+        if let Some(op_idx) = open_pos {
+            let (open_beat_idx, open_t) = beat_times[op_idx];
+            let open_phase = open_beat_idx % phases;
+            if open_phase != best_phase {
+                let best_first = beat_times[op_idx..]
+                    .iter()
+                    .enumerate()
+                    .find(|&(_, &(b, _))| b % phases == best_phase)
+                    .map(|(rel, &(b, t))| (op_idx + rel, b, t));
+                if let Some((best_pos, _, best_t)) = best_first {
+                    let rms_open = rms_samples[op_idx];
+                    let rms_best = rms_samples[best_pos].max(1e-6);
+                    let low_open = f64::from(beat_energy(open_t));
+                    let low_best = f64::from(beat_energy(best_t)).max(1e-6);
+                    let open_score = phase_scores[open_phase].1;
+                    let pre_silent = open_t < 0.14
+                        || beat_rms_in(features, (open_t - period_sec * 0.65).max(0.0), 0.12)
+                            < rms_open * 0.45;
+                    let strong_opening =
+                        rms_open >= rms_best * 0.65 && low_open >= low_best * 0.45 && pre_silent;
+                    if strong_opening && best_score - open_score < 0.12 {
+                        best_phase = open_phase;
+                    }
+                }
+            }
+        }
+    }
+
+    (
+        phase_scores,
+        best_phase,
+        best_score,
+        best_score - second_score,
+    )
+}
+
+fn detect_meter(
+    features: &AnalysisFeatures,
+    onset_low_norm: &[f32],
+    low_energy_norm: &[f32],
+    fit: &GridFit,
+) -> MeterChoice {
+    let duration = onset_low_norm.len() as f64 * HOP_SIZE as f64 / f64::from(features.sample_rate);
     let mut candidates = Vec::new();
     // (beats_per_bar, beat_unit, tactus beats per bar, beat period, prior)
     let meters: [(u32, u32, f64, f64, f64); 4] = [
@@ -867,59 +1131,28 @@ fn detect_meter(
     ];
     for (beats_per_bar, beat_unit, tact_per_bar, unit_period, prior) in meters {
         let phases = tact_per_bar as usize;
-        let mut best: Option<(usize, f64)> = None;
-        for phase in 0..phases {
-            let (mut d_flux, mut d_energy, mut d_n) = (0.0f32, 0.0f32, 0usize);
-            let (mut o_flux, mut o_energy, mut o_n) = (0.0f32, 0.0f32, 0usize);
-            let mut beat_index = 0usize;
-            loop {
-                let t = fit.first_beat_sec + beat_index as f64 * fit.period_sec;
-                if t >= duration {
-                    break;
-                }
-                if beat_index % phases == phase {
-                    d_flux += beat_flux(t);
-                    d_energy += beat_energy(t);
-                    d_n += 1;
-                } else {
-                    o_flux += beat_flux(t);
-                    o_energy += beat_energy(t);
-                    o_n += 1;
-                }
-                beat_index += 1;
-                if beat_index > 100_000 {
-                    break;
-                }
-            }
-            if d_n == 0 {
-                continue;
-            }
-            let mean = |sum: f32, n: usize| {
-                if n > 0 {
-                    f64::from(sum / n as f32)
-                } else {
-                    0.0
-                }
-            };
-            let (down_flux, down_energy) = (mean(d_flux, d_n), mean(d_energy, d_n));
-            let (other_flux, other_energy) = (mean(o_flux, o_n), mean(o_energy, o_n));
-            let score = 0.45 * down_energy
-                + 0.25 * (down_energy - other_energy)
-                + 0.35 * down_flux
-                + 0.20 * (down_flux - other_flux).max(-0.5)
-                + prior;
-            if best.is_none_or(|(_, s)| score > s) {
-                best = Some((phase, score));
-            }
-        }
-        if let Some((phase, score)) = best {
+        // Meter selection scores periodicity (`is_opening = false`) without
+        // penalising a meter when the track starts in a different-tempo intro;
+        // opening alignment runs next on the chosen grid / segment 0.
+        let (_, phase, raw_score, _) = score_phases_in_range(
+            features,
+            onset_low_norm,
+            low_energy_norm,
+            fit.first_beat_sec,
+            fit.period_sec,
+            phases,
+            0.0,
+            duration,
+            PhaseMode::MeterPeriodicity,
+        );
+        if raw_score.is_finite() {
             candidates.push(MeterChoice {
                 beats_per_bar,
                 beat_unit,
                 tact_per_bar,
                 bpm: 60.0 / unit_period,
                 phase,
-                score,
+                score: raw_score + prior,
                 margin: 0.0,
             });
         }
@@ -1072,6 +1305,8 @@ struct SegmentSpec {
 /// list (first BPM = segment 0) plus the worst segment fit ratio.
 fn detect_tempo_segments(
     onset: &[f32],
+    onset_low_norm: &[f32],
+    low_energy_norm: &[f32],
     peaks: &[(usize, f32)],
     features: &AnalysisFeatures,
     global_fit: &GridFit,
@@ -1271,6 +1506,76 @@ fn detect_tempo_segments(
     // fine (its fit covers the head backwards). If the first spec is the
     // global filler it likewise covers the head.
 
+    // If an intro/preceding segment fades into a pause right after `hint`
+    // before the following segment enters, advance the transition hint to the
+    // musical re-entry so the bar boundary aligns with the drop instead of the
+    // middle of the decay tail.
+    for i in 0..ordered.len().saturating_sub(1) {
+        let hint = ordered[i].hint;
+        let search_end = (hint + 7.5).min(duration);
+        if search_end <= hint + 1.0 {
+            continue;
+        }
+        let next_ref_start = search_end;
+        let next_ref_end = (next_ref_start + 8.0).min(duration);
+        let next_rms_vals: Vec<f64> = {
+            let lo = (energy_sec_to_frame(next_ref_start, features.sample_rate).floor() as isize)
+                .clamp(0, features.rms.len() as isize - 1) as usize;
+            let hi = (energy_sec_to_frame(next_ref_end, features.sample_rate).ceil() as isize)
+                .clamp(lo as isize, features.rms.len() as isize - 1) as usize;
+            features.rms[lo..=hi]
+                .iter()
+                .map(|&v| f64::from(v))
+                .collect()
+        };
+        let next_ref = percentile_f64(&next_rms_vals, 0.85).max(1e-6);
+        let step = 0.10f64;
+        let win = 0.25f64;
+        let mut quiet_start: Option<f64> = None;
+        let mut drop_at: Option<f64> = None;
+        let mut t = (hint - 0.5).max(0.0);
+        while t + win <= search_end {
+            let r = beat_rms_in(features, t, win);
+            if r < 0.22 * next_ref {
+                if quiet_start.is_none() {
+                    quiet_start = Some(t);
+                }
+            } else if let Some(qs) = quiet_start {
+                if t - qs >= 0.45 && r >= 0.45 * next_ref {
+                    drop_at = Some(t);
+                    break;
+                }
+                quiet_start = None;
+            }
+            t += step;
+        }
+        if let Some(drop_sec) = drop_at {
+            let next_fit = &ordered[i + 1].fit;
+            let next_cov = score_grid_range(
+                next_fit,
+                onset,
+                peaks,
+                features.sample_rate,
+                ordered[i + 1].bpm,
+                hint,
+                drop_sec,
+            );
+            let prev_cov = score_grid_range(
+                &ordered[i].fit,
+                onset,
+                peaks,
+                features.sample_rate,
+                ordered[i].bpm,
+                hint,
+                drop_sec,
+            );
+            if next_cov <= prev_cov + 0.08 {
+                ordered[i].hint = drop_sec;
+                ordered[i + 1].hint = drop_sec;
+            }
+        }
+    }
+
     // --- Assign bars / start times -----------------------------------------
     let tact_per_bar = meter.tact_per_bar.max(1e-9);
     let global_bar = tact_per_bar * global_fit.period_sec;
@@ -1285,14 +1590,55 @@ fn detect_tempo_segments(
         let fit = &spec.fit;
         worst_ratio = worst_ratio.max(fit.rms_sec / fit.period_sec.max(1e-9));
         let bar_dur = tact_per_bar * fit.period_sec;
-        // First downbeat of this spec's grid. `meter.phase` counts tactus
-        // beats from the *global* fit's beat 0, so it only applies there
-        // (S06c). A deviant segment takes its bar phase from the global bar
-        // lines at its boundary: at a real tempo change the bar line carries
-        // over, so the segment beat closest to a global downbeat near the
-        // transition is a downbeat.
+        // First downbeat of this spec's grid.
+        // For segment 0 with its own tempo (`!is_global`), score bar phases
+        // directly on the segment's own audio (`[0, end)`) instead of copying
+        // `global_downbeat` across a transition/gap (which would shift bar 1
+        // onto a mid-bar beat). Subsequent deviant segments take their phase
+        // from the global bar lines at the transition.
         let mut downbeat = if is_global(fit) {
             global_downbeat
+        } else if idx == 0 {
+            let seg0_end = ordered.get(1).map_or(duration, |n| n.hint);
+            let phases = tact_per_bar.round().max(1.0) as usize;
+            let (scores, best_phase, best_score, _) = score_phases_in_range(
+                features,
+                onset_low_norm,
+                low_energy_norm,
+                fit.first_beat_sec,
+                fit.period_sec,
+                phases,
+                0.0,
+                seg0_end,
+                PhaseMode::OpeningPhase,
+            );
+            if best_score.is_finite() {
+                let mut cand_phase = best_phase;
+                // Only defer to continuity when the intro's own bar cues are
+                // virtually tied and there is another phrase right after.
+                if let Some(next) = ordered.get(1)
+                    && (scores.iter().map(|s| s.1).fold(f64::INFINITY, f64::min) - best_score).abs()
+                        < 0.015
+                {
+                    let boundary = if is_global(&next.fit) {
+                        next.hint
+                    } else {
+                        spec.hint
+                    };
+                    let base_global = ((boundary - global_downbeat) / global_bar).round();
+                    let g = global_downbeat + base_global * global_bar;
+                    let k = ((g - fit.first_beat_sec) / fit.period_sec).round() as i64;
+                    let gp = k.rem_euclid(phases as i64) as usize;
+                    if let Some((_, gs)) = scores.iter().find(|&&(p, _)| p == gp)
+                        && best_score - gs < 0.015
+                    {
+                        cand_phase = gp;
+                    }
+                }
+                fit.first_beat_sec + cand_phase as f64 * fit.period_sec
+            } else {
+                fit.first_beat_sec
+            }
         } else {
             let boundary = ordered
                 .get(idx + 1)
@@ -1341,7 +1687,7 @@ fn detect_tempo_segments(
         let prev_bar_dur = tact_per_bar * 60.0 / (prev.bpm / units_per_tact).max(1e-9);
         let base_prev = ((hint - prev.start_sec) / prev_bar_dur).round();
         let base_new = ((hint - downbeat) / bar_dur).round();
-        let mut best_pair: Option<(f64, f64, f64)> = None; // (diff, prev_t, new_t)
+        let mut best_pair: Option<(f64, f64, f64, f64)> = None; // (cost, diff, prev_t, new_t)
         for dp in -2i64..=2 {
             let prev_bars = base_prev + dp as f64;
             if prev_bars < 1.0 {
@@ -1354,12 +1700,14 @@ fn detect_tempo_segments(
                     continue;
                 }
                 let diff = (prev_t - new_t).abs();
-                if best_pair.is_none_or(|(d, _, _)| diff < d) {
-                    best_pair = Some((diff, prev_t, new_t));
+                let mid_dist = (0.5 * (prev_t + new_t) - hint).abs();
+                let cost = diff + 0.15 * mid_dist;
+                if best_pair.is_none_or(|(c, _, _, _)| cost < c) {
+                    best_pair = Some((cost, diff, prev_t, new_t));
                 }
             }
         }
-        let (diff, prev_t, new_t) = best_pair.unwrap_or((0.0, hint, hint));
+        let (_, diff, prev_t, new_t) = best_pair.unwrap_or((0.0, 0.0, hint, hint));
         let continuity = diff <= 0.30 * prev_bar_dur.min(bar_dur);
         let (start_sec, start_bar) = if continuity {
             let bars = ((prev_t - prev.start_sec) / prev_bar_dur).round().max(1.0);
@@ -1411,6 +1759,18 @@ fn detect_tempo_segments(
     if head_shift > 0 {
         let dur0 = tact_per_bar * 60.0 / (kept[0].bpm / units_per_tact).max(1e-9);
         kept[0].start_sec -= f64::from(head_shift) * dur0;
+        if dur0 > 0.0 {
+            if (-0.045..0.0).contains(&kept[0].start_sec) {
+                kept[0].start_sec = 0.0;
+            } else {
+                while kept[0].start_sec < 0.0 {
+                    kept[0].start_sec += dur0;
+                }
+                while kept[0].start_sec - dur0 >= 0.0 {
+                    kept[0].start_sec -= dur0;
+                }
+            }
+        }
         for seg in &mut kept {
             seg.start_bar -= head_shift;
         }
@@ -1542,11 +1902,17 @@ fn refine_downbeat_phase(samples: &[f32], sample_rate: u32, analysis: &mut GridA
     };
     let bar_sec = unit_sec * analysis.beats_per_bar as f64;
     let mut first = analysis.first_downbeat_sec + shift_sec;
-    while first < 0.0 && bar_sec > 0.0 {
-        first += bar_sec;
-    }
-    while first - bar_sec >= 0.0 && bar_sec > 0.0 {
-        first -= bar_sec;
+    if bar_sec > 0.0 {
+        if analysis.first_downbeat_sec < 0.1 * bar_sec && (-0.045..0.0).contains(&first) {
+            first = 0.0;
+        } else {
+            while first < 0.0 {
+                first += bar_sec;
+            }
+            while first - bar_sec >= 0.0 {
+                first -= bar_sec;
+            }
+        }
     }
     analysis.first_downbeat_sec = first;
 }
@@ -1577,12 +1943,23 @@ pub fn analyze_grid(
                 seg.start_sec,
                 end,
             ) {
-                // Keep the refined value on the same bar as fitted.
+                // Keep the refined value on the same bar as fitted (clamp `-45 ms..0`
+                // on segment 0 to `0.0` so a downbeat at sample 0 never wraps by a bar).
                 let bar_sec = unit_sec * analysis.beats_per_bar as f64;
                 let mut refined = seg.start_sec + shift;
                 if bar_sec > 0.0 {
                     let k = ((seg.start_sec - refined) / bar_sec).round();
                     refined += k * bar_sec;
+                    if i == 0 && (-0.045..0.0).contains(&refined) {
+                        refined = 0.0;
+                    } else if i == 0 {
+                        while refined < 0.0 {
+                            refined += bar_sec;
+                        }
+                        while refined - bar_sec >= 0.0 {
+                            refined -= bar_sec;
+                        }
+                    }
                 }
                 analysis.tempo_segments[i].start_sec = refined;
             }
@@ -1741,6 +2118,17 @@ pub fn analyze_features(
         final_first_beat = first_beat;
     }
     let final_period = 60.0 / final_bpm;
+    // If IRLS placed beat 0 just inside `[period - 45 ms, period)` because the
+    // track starts right at sample 0 (before `FLUX_PEAK_OFFSET`), snap beat 0
+    // to `0.0` when `frame 0` already carries beat-level RMS rather than silence.
+    if final_period - final_first_beat <= 0.045
+        && let Some(&r0) = features.rms.first()
+    {
+        let r_next = beat_rms_in(features, final_first_beat, final_period);
+        if f64::from(r0) >= 0.55 * r_next && r_next > 0.0 {
+            final_first_beat = 0.0;
+        }
+    }
 
     on_progress(AnalysisProgress {
         stage: AnalysisStage::DetectingMeter,
@@ -1754,7 +2142,25 @@ pub fn analyze_features(
         kept_beats: best.fit.kept_beats,
     };
     let low_energy = normalise_envelope(&features.low_energy);
-    let meter = detect_meter(&onset_low, &low_energy, &fit, features.sample_rate);
+    let mut meter = detect_meter(features, &onset_low, &low_energy, &fit);
+    // Refine phase of the chosen meter using harmonic change + drop + opening-beat cues
+    // so constant-tempo intros do not clip opening beats into pre-roll.
+    let duration = features.duration_sec();
+    let phases = meter.tact_per_bar.round().max(1.0) as usize;
+    let (_, opening_phase, raw_phase_score, _) = score_phases_in_range(
+        features,
+        &onset_low,
+        &low_energy,
+        final_first_beat,
+        final_period,
+        phases,
+        0.0,
+        duration,
+        PhaseMode::OpeningPhase,
+    );
+    if raw_phase_score.is_finite() {
+        meter.phase = opening_phase;
+    }
     let bar_sec = meter.tact_per_bar * final_period;
     // The phase beat is the first downbeat at/after the first tracked beat;
     // shifting back whole bars would only move it before the audio starts
@@ -1769,12 +2175,36 @@ pub fn analyze_features(
         first_downbeat += bar_sec;
     }
 
+    // Refine global downbeat phase (used by non-opening tempo segments) without
+    // forcing `first_active_beat` parity onto later main segments after an intro.
+    let (_, main_phase, main_score, _) = score_phases_in_range(
+        features,
+        &onset_low,
+        &low_energy,
+        final_first_beat,
+        final_period,
+        phases,
+        0.0,
+        duration,
+        PhaseMode::HarmonicPhase,
+    );
+    let _ = main_score;
+    let mut meter_for_segments = meter;
+    meter_for_segments.phase = main_phase;
+
     // S06b: variable-tempo segments (e.g. a faster intro over a steady main
     // tempo). Detection is verified against the global grid per region; on
     // truly constant tracks it returns no segments.
     check_cancelled(cancel)?;
-    let (tempo_segments, worst_ratio) =
-        detect_tempo_segments(&onset, &peaks, features, &fit, &meter);
+    let (tempo_segments, worst_ratio) = detect_tempo_segments(
+        &onset,
+        &onset_low,
+        &low_energy,
+        &peaks,
+        features,
+        &fit,
+        &meter_for_segments,
+    );
     let segmented = !tempo_segments.is_empty();
     let (grid_bpm, grid_first_downbeat) = if segmented {
         (tempo_segments[0].bpm, tempo_segments[0].start_sec)
@@ -2034,8 +2464,8 @@ mod tests {
 
     #[test]
     fn cache_file_name_is_colon_safe() {
-        assert_eq!(analysis_cache_file_name("blake3:abc123"), "abc123-v3.json");
-        assert_eq!(analysis_cache_file_name(""), "audio-v3.json");
+        assert_eq!(analysis_cache_file_name("blake3:abc123"), "abc123-v4.json");
+        assert_eq!(analysis_cache_file_name(""), "audio-v4.json");
     }
 
     #[test]
@@ -2300,6 +2730,239 @@ mod tests {
         let cancel = AtomicBool::new(false);
         let err = analyze_grid(&samples, SR, &cancel, &mut |_| {}).unwrap_err();
         assert_eq!(err.code(), crate::ErrorCode::CorruptFile);
+    }
+
+    #[test]
+    fn trimmed_start_downbeat_is_not_pushed_to_pre_roll() {
+        // Tracks trimmed right onto beat 1 (~0.015 s) used to wrap by +1 bar or
+        // +1 beat into pre-roll when RMS calibration nudged slightly < 0.
+        let samples = click_track(120.0, 0.015, 4, 24.0, false, 0.0, 42);
+        let result = analyse(&samples);
+        assert!(
+            result.first_downbeat_sec <= 0.05,
+            "trimmed beat 1 wrapped into pre-roll: {} s",
+            result.first_downbeat_sec
+        );
+    }
+
+    #[test]
+    fn equal_kicks_with_opening_chord_keep_downbeat_at_start() {
+        // Synthetic beat starting cleanly at `0.08 s` where kicks on beats 1
+        // and 3 match in low-end energy (slightly stronger bass on beat 3
+        // later), yet beat 1 is a full-strength opening beat with chord
+        // changes: beat 1 (`~0.08 s`) must not be cut off into pre-roll.
+        let bpm = 96.0;
+        let offset = 0.08;
+        let period = 60.0 / bpm;
+        let duration_sec = 24.0;
+        let n = (duration_sec * SR as f64) as usize;
+        let mut samples = vec![0.0f32; n];
+        let chords = [[220.0, 261.63, 329.63], [196.0, 246.94, 293.66]];
+        let mut beat = 0usize;
+        loop {
+            let t = offset + beat as f64 * period;
+            if t >= duration_sec {
+                break;
+            }
+            let bar = beat / 4;
+            let in_bar = beat % 4;
+            let chord = chords[bar % 2];
+            let start = (t * SR as f64).round() as usize;
+            let chord_len = ((period * 0.9) * SR as f64) as usize;
+            for i in 0..chord_len {
+                if start + i >= n {
+                    break;
+                }
+                let x = i as f64 / SR as f64;
+                let s: f64 = chord
+                    .iter()
+                    .map(|&f| (2.0 * std::f64::consts::PI * f * x).sin())
+                    .sum();
+                samples[start + i] += (s * (-x * 4.5).exp() * 0.14) as f32;
+            }
+            if in_bar == 0 || in_bar == 2 {
+                // Slightly heavier bass kick on beat 3 in later bars.
+                let amp = if in_bar == 2 && bar >= 2 { 0.96 } else { 0.90 };
+                for i in 0..(0.16 * SR as f64) as usize {
+                    if start + i >= n {
+                        break;
+                    }
+                    let x = i as f64 / SR as f64;
+                    let f = 52.0 + 68.0 * (-x * 28.0).exp();
+                    samples[start + i] += ((2.0 * std::f64::consts::PI * f * x).sin()
+                        * (-x * 16.0).exp()
+                        * amp) as f32;
+                }
+            }
+            beat += 1;
+        }
+        let result = analyse(&samples);
+        assert!(
+            result.first_downbeat_sec <= 0.14,
+            "opening beat lost to pre-roll: {} s",
+            result.first_downbeat_sec
+        );
+    }
+
+    #[test]
+    fn intro_segment_with_fade_pause_starts_at_beat_one_and_ends_at_drop() {
+        // Mirrors the user's real beats ("dizzy" / "it's all my fault"): a 4-bar
+        // 102 BPM chord intro starting at 0.07 s, bars 3–4 fading into pause,
+        // then an 86 BPM full-band main section dropping cleanly on bar 5.
+        let intro_bpm = 102.0;
+        let main_bpm = 86.0;
+        let offset = 0.07;
+        let p0 = 60.0 / intro_bpm;
+        let p1 = 60.0 / main_bpm;
+        let drop_sec = offset + 16.0 * p0; // exact bar 5 downbeat
+        let main_bars = 18;
+        let total_sec = drop_sec + main_bars as f64 * 4.0 * p1 + 1.0;
+        let n = (total_sec * SR as f64) as usize;
+        let mut samples = vec![0.0f32; n];
+        // Intro: 102 BPM bars 1–2 strong strums + fade across bar 3 to silence in bar 4.
+        for b in 0..12usize {
+            let t = offset + b as f64 * p0;
+            let amp = if b < 8 {
+                if b % 2 == 0 { 0.80 } else { 0.35 }
+            } else {
+                0.28 * (12 - b) as f64 / 4.0
+            };
+            let start = (t * SR as f64).round() as usize;
+            let f_chord = if (b / 2).is_multiple_of(2) {
+                [110.0, 220.0, 329.63]
+            } else {
+                [146.83, 220.0, 293.66]
+            };
+            for i in 0..(0.35 * SR as f64) as usize {
+                if start + i >= n {
+                    break;
+                }
+                let x = i as f64 / SR as f64;
+                let sig: f64 = f_chord
+                    .iter()
+                    .map(|&f| (2.0 * std::f64::consts::PI * f * x).sin())
+                    .sum();
+                samples[start + i] += (sig * (-x * 9.0).exp() * amp * 0.25) as f32;
+            }
+        }
+        // Main: 86 BPM kicks on 1 & 3 (3 slightly hotter low-end) + snares on 2 & 4.
+        let mut noise = rng(19);
+        for b in 0..(main_bars * 4) {
+            let t = drop_sec + b as f64 * p1;
+            let start = (t * SR as f64).round() as usize;
+            let in_bar = b % 4;
+            if in_bar == 0 || in_bar == 2 {
+                let amp = if in_bar == 2 { 0.94 } else { 0.88 };
+                for i in 0..(0.20 * SR as f64) as usize {
+                    if start + i >= n {
+                        break;
+                    }
+                    let x = i as f64 / SR as f64;
+                    let f = 50.0 + 70.0 * (-x * 28.0).exp();
+                    samples[start + i] += ((2.0 * std::f64::consts::PI * f * x).sin()
+                        * (-x * 14.0).exp()
+                        * amp) as f32;
+                }
+            } else {
+                for i in 0..(0.12 * SR as f64) as usize {
+                    if start + i >= n {
+                        break;
+                    }
+                    let x = i as f64 / SR as f64;
+                    samples[start + i] += noise() * (-x * 30.0).exp() as f32 * 0.45;
+                }
+            }
+        }
+        let result = analyse(&samples);
+        assert!(
+            result.first_downbeat_sec <= 0.13,
+            "segmented intro start shifted into pre-roll: {} s (segments {:?})",
+            result.first_downbeat_sec,
+            result.tempo_segments
+        );
+        assert!(
+            result.tempo_segments.len() >= 2,
+            "expected segmented intro, got {:?}",
+            result.tempo_segments
+        );
+        assert_eq!(
+            result.tempo_segments[1].start_bar, 4,
+            "drop segment should start at bar 5 (0-based 4): {:?}",
+            result.tempo_segments
+        );
+    }
+
+    #[test]
+    fn quiet_pickup_still_keeps_downbeat_on_bar_one() {
+        // Genuine weak hi-hat pickup at `0.15 s` before a heavy downbeat at `0.65 s`
+        // must keep `first_downbeat_sec ≈ 0.65 s` so true pickups remain pre-roll.
+        let mut samples = click_track(120.0, 0.65, 4, 24.0, false, 0.0, 7);
+        let pickup_start = (0.15 * SR as f64).round() as usize;
+        for i in 0..(0.06 * SR as f64) as usize {
+            let x = i as f64 / SR as f64;
+            samples[pickup_start + i] += ((2.0 * std::f64::consts::PI * 1_800.0 * x).sin()
+                * (-x * 70.0).exp()
+                * 0.22) as f32;
+        }
+        let result = analyse(&samples);
+        assert!(
+            (result.first_downbeat_sec - 0.65).abs() <= 0.05,
+            "genuine pickup pulled downbeat to {} s",
+            result.first_downbeat_sec
+        );
+    }
+
+    #[test]
+    fn quiet_intro_before_loud_drop_keeps_downbeat_at_start() {
+        // 4 quiet chord bars (constant 100 BPM) starting at 0.09 s before loud
+        // drums + bass enter on bar 5: whole-song loud RMS must not push the
+        // quiet intro's beat 1 into pre-roll.
+        let bpm = 100.0;
+        let offset = 0.09;
+        let period = 60.0 / bpm;
+        let bars = 20usize;
+        let total_sec = offset + bars as f64 * 4.0 * period + 1.0;
+        let n = (total_sec * SR as f64) as usize;
+        let mut samples = vec![0.0f32; n];
+        let chords = [[220.0, 261.63, 329.63], [174.61, 220.0, 261.63]];
+        for b in 0..(bars * 4) {
+            let t = offset + b as f64 * period;
+            let bar = b / 4;
+            let in_bar = b % 4;
+            let start = (t * SR as f64).round() as usize;
+            let chord = chords[bar % 2];
+            let chord_amp = if bar < 4 { 0.08 } else { 0.20 };
+            for i in 0..((period * 0.85) * SR as f64) as usize {
+                if start + i >= n {
+                    break;
+                }
+                let x = i as f64 / SR as f64;
+                let s: f64 = chord
+                    .iter()
+                    .map(|&f| (2.0 * std::f64::consts::PI * f * x).sin())
+                    .sum();
+                samples[start + i] += (s * (-x * 5.0).exp() * chord_amp) as f32;
+            }
+            if bar >= 4 && (in_bar == 0 || in_bar == 2) {
+                let amp = if in_bar == 2 { 0.95 } else { 0.88 };
+                for i in 0..(0.18 * SR as f64) as usize {
+                    if start + i >= n {
+                        break;
+                    }
+                    let x = i as f64 / SR as f64;
+                    let f = 55.0 + 65.0 * (-x * 26.0).exp();
+                    samples[start + i] += ((2.0 * std::f64::consts::PI * f * x).sin()
+                        * (-x * 14.0).exp()
+                        * amp) as f32;
+                }
+            }
+        }
+        let result = analyse(&samples);
+        assert!(
+            result.first_downbeat_sec <= 0.14,
+            "quiet intro before loud drop lost to pre-roll: {} s",
+            result.first_downbeat_sec
+        );
     }
 
     #[test]

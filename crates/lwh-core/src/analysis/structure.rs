@@ -24,7 +24,8 @@ use crate::{Error, Result};
 
 /// Version of the structure cache file name (`<hash>-structure-v<version>.json`).
 /// v2 (S06c): long segments are split into phrase-aligned blocks.
-pub const STRUCTURE_CACHE_VERSION: u32 = 2;
+/// v3: invalidated alongside `ANALYSIS_ALGO_VERSION` v4 (start-of-song alignment).
+pub const STRUCTURE_CACHE_VERSION: u32 = 3;
 /// Checkerboard novelty half-window in bars.
 const NOVELTY_WINDOW_BARS: usize = 8;
 /// Minimum interior segment length in bars (intro/outro may be 2).
@@ -808,8 +809,39 @@ pub fn analyze_structure_features(
     let total_bars = total_bars_for(grid, duration_sec) as usize;
     let bars = aggregate_bars(features, grid, total_bars, duration_sec);
     let novelty = novelty_curve(&bars);
-    let boundaries =
-        split_long_segments(pick_boundaries(&novelty, total_bars), &novelty, total_bars);
+    let mut base_boundaries = pick_boundaries(&novelty, total_bars);
+    // Align/insert boundaries for verified tempo-map transitions (B16) so
+    // an intro or contrasting section in its own tempo never bleeds across
+    // the drop into the neighbouring section.
+    for seg in grid.tempo_segments.iter().skip(1) {
+        let b = seg.start_bar as usize;
+        if b < 2 || total_bars.saturating_sub(b) < 2 {
+            continue;
+        }
+        if let Some(pos) = base_boundaries.iter().position(|&k| k.abs_diff(b) <= 2) {
+            let prev = if pos > 0 { base_boundaries[pos - 1] } else { 0 };
+            let next = base_boundaries.get(pos + 1).copied().unwrap_or(total_bars);
+            if b.saturating_sub(prev) >= 2 && next.saturating_sub(b) >= 2 {
+                base_boundaries[pos] = b;
+            }
+        } else {
+            let pos = base_boundaries.partition_point(|&k| k < b);
+            let prev = if pos > 0 { base_boundaries[pos - 1] } else { 0 };
+            let next = base_boundaries.get(pos).copied().unwrap_or(total_bars);
+            let min_left = if pos == 0 { 2 } else { MIN_SEGMENT_BARS };
+            let min_right = if pos == base_boundaries.len() {
+                2
+            } else {
+                MIN_SEGMENT_BARS
+            };
+            if b.saturating_sub(prev) >= min_left && next.saturating_sub(b) >= min_right {
+                base_boundaries.insert(pos, b);
+            }
+        }
+    }
+    base_boundaries.sort_unstable();
+    base_boundaries.dedup();
+    let boundaries = split_long_segments(base_boundaries, &novelty, total_bars);
 
     let mut spans: Vec<(usize, usize)> = Vec::new();
     let mut start = 0usize;
@@ -1090,7 +1122,7 @@ mod tests {
     fn cache_name_is_colon_safe() {
         assert_eq!(
             structure_cache_file_name("blake3:abc123"),
-            "abc123-structure-v2.json"
+            "abc123-structure-v3.json"
         );
     }
 
@@ -1228,6 +1260,68 @@ mod tests {
         );
         // Short songs and already short sections stay untouched.
         assert_eq!(split_long_segments(vec![8], &flat, 20), vec![8]);
+    }
+
+    #[test]
+    fn tempo_segment_transition_places_intro_boundary() {
+        // B16 regression: a 4-bar faster intro segment followed by a steady main
+        // section aligns a section boundary to `tempo_segments[1].start_bar`.
+        let mut samples = vec![0.0f32; (28.0 * SR as f64) as usize];
+        // 4 bars of quiet 120 BPM chord intro, then 100 BPM drums from bar 4.
+        let grid = Grid {
+            bpm: 120.0,
+            beats_per_bar: 4,
+            beat_unit: 4,
+            first_downbeat_sec: 0.2,
+            source: GridSource::Analysis,
+            locked: false,
+            tempo_segments: vec![
+                crate::project::TempoSegment {
+                    start_bar: 0,
+                    bpm: 120.0,
+                    start_sec: 0.2,
+                },
+                crate::project::TempoSegment {
+                    start_bar: 4,
+                    bpm: 100.0,
+                    start_sec: 8.2,
+                },
+            ],
+        };
+        let bar_starts = grid.bar_start_times(28.0);
+        for (bar, &bar_sec) in bar_starts
+            .iter()
+            .take(bar_starts.len().saturating_sub(1))
+            .enumerate()
+        {
+            let amp = if bar < 4 { 0.25 } else { 0.85 };
+            let drum = if bar < 4 { 0.0 } else { 0.8 };
+            let root = if bar < 4 { 48.0 } else { 55.0 };
+            add_chord_bar(
+                &mut samples,
+                bar_sec,
+                root,
+                &[0.0, 4.0, 7.0],
+                &[1.0, 0.6],
+                amp,
+                drum,
+                bar as f64,
+            );
+        }
+        let cancel = AtomicBool::new(false);
+        let result = analyze_structure(&samples, SR, &grid, &cancel, &mut |_| {}).unwrap();
+        assert!(
+            result.sections.len() >= 2,
+            "expected intro separated from main section: {:?}",
+            result.sections
+        );
+        assert_eq!(result.sections[0].start_bar, 0);
+        assert_eq!(
+            result.sections[0].bar_count, 4,
+            "intro should end at tempo transition bar 4: {:?}",
+            result.sections
+        );
+        assert_eq!(result.sections[0].kind, SectionKind::Intro);
     }
 
     #[test]
