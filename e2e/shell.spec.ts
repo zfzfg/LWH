@@ -68,6 +68,35 @@ test('beat import and playback simulation', async ({ page }) => {
 
   await playBtn.click();
   await expect(page.getByRole('button', { name: /^Pause$/ })).toBeVisible();
+  await expect(page.getByRole('slider', { name: 'Timeline' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('timeline zoom, seek, loop, and volume controls', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('/?demo=1&platform=windows');
+  const timelineSlider = page.getByRole('slider', { name: 'Timeline' });
+  await expect(timelineSlider).toBeVisible();
+
+  // Zoom in and show whole song.
+  await page.getByRole('button', { name: /Zoom In|Timeline vergrößern/ }).click();
+  await expect(page.getByRole('button', { name: /Zoom Out|Timeline verkleinern/ })).toBeEnabled();
+
+  // Click waveform to seek and drag ruler to create a loop.
+  const box = await timelineSlider.boundingBox();
+  expect(box).not.toBeNull();
+  if (box) {
+    await page.mouse.click(box.x + box.width * 0.2, box.y + box.height * 0.5);
+    await page.mouse.move(box.x + box.width * 0.25, box.y - 40);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.55, box.y - 40);
+    await page.mouse.up();
+  }
+
+  await expect(page.getByRole('button', { name: 'Loop' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('slider', { name: /Loop Start|Loop-Anfang/ })).toBeVisible();
+  await page.screenshot(shot('timeline-zoom-loop'));
+
   expect(errors).toEqual([]);
 });
 
@@ -79,5 +108,8 @@ test('settings window', async ({ page }) => {
   await page.screenshot(shot('settings-general'));
   await page.getByRole('tab').nth(1).click();
   await page.screenshot(shot('settings-editor'));
+  await page.getByRole('tab').nth(2).click();
+  await expect(page.getByRole('combobox')).toBeVisible();
+  await page.screenshot(shot('settings-audio'));
   expect(errors).toEqual([]);
 });

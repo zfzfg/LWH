@@ -24,6 +24,7 @@ export function useNativeMenu(backend: Backend): void {
       label: (key) => translate(key, platform === 'macos' ? { context: 'mac' } : undefined),
       keyLabels: keyLabels(),
       isEnabled: isCommandAvailable,
+      isChecked: (id) => Boolean(handlers[id]?.checked),
       labelKeyFor: (id) => handlers[id]?.labelKey,
     });
     backend

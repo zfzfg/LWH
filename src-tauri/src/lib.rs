@@ -72,6 +72,9 @@ fn setup<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error
     }
     let settings = outcome.settings().clone();
     let engine = AudioEngine::start(app.clone(), settings.audio_output_device.clone());
+    if let Err(err) = engine.set_volume(settings.audio_volume as f32 / 100.0) {
+        log::warn!("could not apply saved audio volume at startup: {err}");
+    }
     app.manage(AppState {
         paths,
         settings: SettingsStore::new(settings_path, settings),

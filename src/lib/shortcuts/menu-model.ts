@@ -1,6 +1,6 @@
 import type { UiPlatform } from '@/lib/platform';
 import { formatAccelerator, isPlainKey, parseAccelerator, type KeyLabels } from './accelerator';
-import { commandKeys, type CommandId } from './registry';
+import { commandDef, commandKeys, type CommandId } from './registry';
 
 /**
  * The native menu (plan §3.2, D18) as plain data. `buildMenuModel` describes
@@ -173,6 +173,8 @@ export type MenuItemSpec =
       /** Native accelerator (macOS/Linux). */
       accelerator?: string;
       enabled: boolean;
+      /** Defined for toggle commands (`CheckMenuItem`). */
+      checked?: boolean;
     }
   | { type: 'separator' }
   | { type: 'predefined'; item: PredefinedItem }
@@ -184,6 +186,7 @@ export interface ResolveContext {
   label: (key: string) => string;
   keyLabels: KeyLabels;
   isEnabled: (id: CommandId) => boolean;
+  isChecked?: (id: CommandId) => boolean;
   /** Label key override from the registered handler (e.g. Show ↔ Hide Sidebar). */
   labelKeyFor: (id: CommandId) => string | undefined;
 }
@@ -197,23 +200,25 @@ function resolveCommand(id: CommandId, ctx: ResolveContext): MenuItemSpec {
   const label = escapeMnemonic(ctx.label(ctx.labelKeyFor(id) ?? `commands.${id}`), ctx.platform);
   const primary = commandKeys(id, ctx.platform).find((k) => !isPlainKey(parseAccelerator(k)));
   const enabled = ctx.isEnabled(id);
+  const checked = commandDef(id).toggle ? Boolean(ctx.isChecked?.(id)) : undefined;
+  const checkField = checked !== undefined ? { checked } : {};
   if (!primary) {
     // Plain-key shortcuts (Space, K) are hinted on Windows only, see below.
     const plain = commandKeys(id, ctx.platform)[0];
     if (ctx.platform === 'windows' && plain) {
       const hint = formatAccelerator(parseAccelerator(plain), ctx.platform, ctx.keyLabels);
-      return { type: 'item', id, text: `${label}\t${hint}`, enabled };
+      return { type: 'item', id, text: `${label}\t${hint}`, enabled, ...checkField };
     }
-    return { type: 'item', id, text: label, enabled };
+    return { type: 'item', id, text: label, enabled, ...checkField };
   }
   if (ctx.platform === 'windows') {
     // Windows: the shortcut is only *shown* (text after a tab is right-aligned by
     // Win32). The webview keydown handler does the work – layout-aware and
     // without fighting WebView2 over accelerators (plan D29, R10).
     const hint = formatAccelerator(parseAccelerator(primary), ctx.platform, ctx.keyLabels);
-    return { type: 'item', id, text: `${label}\t${hint}`, enabled };
+    return { type: 'item', id, text: `${label}\t${hint}`, enabled, ...checkField };
   }
-  return { type: 'item', id, text: label, accelerator: primary, enabled };
+  return { type: 'item', id, text: label, accelerator: primary, enabled, ...checkField };
 }
 
 /** Turns the structure into labelled items for the current language and state. */

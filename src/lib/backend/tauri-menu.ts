@@ -1,8 +1,10 @@
 import {
+  CheckMenuItem,
   Menu,
   MenuItem,
   PredefinedMenuItem,
   Submenu,
+  type CheckMenuItemOptions,
   type MenuItemOptions,
 } from '@tauri-apps/api/menu';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -10,14 +12,14 @@ import type { UiPlatform } from '@/lib/platform';
 import type { MenuItemSpec } from '@/lib/shortcuts/menu-model';
 import type { CommandId } from '@/lib/shortcuts/registry';
 
-type Patchable = MenuItem | Submenu;
+type Patchable = MenuItem | CheckMenuItem | Submenu;
 
 interface Rendered {
   /** Structure signature: a different one forces a full rebuild. */
   shape: string;
   menu: Menu;
   /** Item handles by path ("2/5") with their last applied state. */
-  nodes: Map<string, { handle: Patchable; text: string; enabled: boolean }>;
+  nodes: Map<string, { handle: Patchable; text: string; enabled: boolean; checked?: boolean }>;
 }
 
 function shapeOf(items: MenuItemSpec[]): string {
@@ -25,7 +27,7 @@ function shapeOf(items: MenuItemSpec[]): string {
     .map((item) => {
       switch (item.type) {
         case 'item':
-          return `i:${item.id}`;
+          return `${item.checked !== undefined ? 'c' : 'i'}:${item.id}`;
         case 'separator':
           return '-';
         case 'predefined':
@@ -80,8 +82,8 @@ export class TauriMenu {
     items: MenuItemSpec[],
     prefix: string,
     nodes: Rendered['nodes'],
-  ): Promise<(MenuItem | Submenu | PredefinedMenuItem)[]> {
-    const out: (MenuItem | Submenu | PredefinedMenuItem)[] = [];
+  ): Promise<(MenuItem | CheckMenuItem | Submenu | PredefinedMenuItem)[]> {
+    const out: (MenuItem | CheckMenuItem | Submenu | PredefinedMenuItem)[] = [];
     for (const [index, item] of items.entries()) {
       const path = `${prefix}${index}`;
       switch (item.type) {
@@ -101,9 +103,21 @@ export class TauriMenu {
             },
           };
           if (item.accelerator) options.accelerator = item.accelerator;
-          const handle = await MenuItem.new(options);
-          nodes.set(path, { handle, text: item.text, enabled: item.enabled });
-          out.push(handle);
+          if (item.checked !== undefined) {
+            const checkOpts: CheckMenuItemOptions = { ...options, checked: item.checked };
+            const handle = await CheckMenuItem.new(checkOpts);
+            nodes.set(path, {
+              handle,
+              text: item.text,
+              enabled: item.enabled,
+              checked: item.checked,
+            });
+            out.push(handle);
+          } else {
+            const handle = await MenuItem.new(options);
+            nodes.set(path, { handle, text: item.text, enabled: item.enabled });
+            out.push(handle);
+          }
           break;
         }
         case 'submenu': {
@@ -142,6 +156,15 @@ export class TauriMenu {
         if (node.enabled !== item.enabled) {
           node.enabled = item.enabled;
           updates.push(node.handle.setEnabled(item.enabled));
+        }
+        if (
+          item.type === 'item' &&
+          item.checked !== undefined &&
+          node.checked !== item.checked &&
+          'setChecked' in node.handle
+        ) {
+          node.checked = item.checked;
+          updates.push(node.handle.setChecked(item.checked));
         }
       }
       if (item.type === 'submenu') updates.push(this.patch(item.items, `${path}/`, rendered));

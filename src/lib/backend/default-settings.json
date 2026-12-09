@@ -13,5 +13,6 @@
     "timelineHeight": 168
   },
   "settingsPane": "general",
-  "audioOutputDevice": null
+  "audioOutputDevice": null,
+  "audioVolume": 100
 }

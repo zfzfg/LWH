@@ -66,6 +66,7 @@ export function applySettingsPatch(settings: Settings, patch: SettingsPatch): Se
     settingsPane: patch.settingsPane ?? settings.settingsPane,
     audioOutputDevice:
       patch.audioOutputDevice !== undefined ? patch.audioOutputDevice : settings.audioOutputDevice,
+    audioVolume: clamp(patch.audioVolume ?? settings.audioVolume, SETTINGS_LIMITS.audioVolume),
     panelLayout: {
       ...layout,
       sidebarWidth: clamp(layout.sidebarWidth, SETTINGS_LIMITS.sidebarWidth),
@@ -185,6 +186,7 @@ export class MockBackend implements Backend {
   private clock: MockPlaybackClock | null = null;
   private loopRange: LoopRange = { startSec: 0, endSec: 0, enabled: false };
   private statusTimer: ReturnType<typeof setInterval> | null = null;
+  private volume = 1;
 
   /** Last menu passed to {@link setMenu} (tests and debugging). */
   menu: MenuItemSpec[] = [];
@@ -225,6 +227,7 @@ export class MockBackend implements Backend {
       ...(this.persist ? loadStored() : {}),
       ...options.settings,
     };
+    this.volume = this.settings.audioVolume / 100;
     this.channel =
       this.persist && typeof BroadcastChannel !== 'undefined'
         ? new BroadcastChannel(CHANNEL_NAME)
@@ -331,6 +334,7 @@ export class MockBackend implements Backend {
 
   updateSettings(patch: SettingsPatch): Promise<Settings> {
     this.settings = applySettingsPatch(this.settings, patch);
+    this.volume = this.settings.audioVolume / 100;
     if (this.persist) {
       try {
         globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(this.settings));
@@ -532,7 +536,15 @@ export class MockBackend implements Backend {
 
   playbackSetVolume(volume: number): Promise<void> {
     this.calls.push(`playbackSetVolume:${String(volume)}`);
+    if (Number.isFinite(volume)) {
+      this.volume = Math.max(0, Math.min(1, volume));
+    }
     return Promise.resolve();
+  }
+
+  /** Test helper: current mock playback volume (`0..1`). */
+  getMockVolume(): number {
+    return this.volume;
   }
 
   subscribePlayback(listener: (status: PlaybackStatus) => void): Promise<PlaybackSubscription> {

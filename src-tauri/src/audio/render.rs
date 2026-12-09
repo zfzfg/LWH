@@ -209,11 +209,15 @@ impl AudioRenderer {
                 None
             }
             RenderCommand::SetVolume(vol) => {
-                self.target_volume = if vol.is_finite() {
+                let clamped = if vol.is_finite() {
                     vol.clamp(0.0, 1.0)
                 } else {
                     1.0
                 };
+                self.target_volume = clamped;
+                if !self.playing && self.gain <= 0.0 {
+                    self.volume = clamped;
+                }
                 None
             }
         }

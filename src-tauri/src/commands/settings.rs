@@ -35,6 +35,11 @@ pub async fn settings_update(
         {
             log::warn!("could not apply audio device from settings update: {err}");
         }
+        if next.audio_volume != before.audio_volume
+            && let Err(err) = state.engine.set_volume(next.audio_volume as f32 / 100.0)
+        {
+            log::warn!("could not apply audio volume from settings update: {err}");
+        }
         if let Err(err) = app.emit(SETTINGS_CHANGED_EVENT, &next) {
             log::warn!("could not broadcast settings change: {err}");
         }

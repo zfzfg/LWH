@@ -145,7 +145,15 @@
     "timeline": {
       "label": "Timeline",
       "preRoll": "Pre-roll",
-      "summary": "{{title}}, {{duration}}, {{sections}} sections"
+      "valueText": "{{current}} of {{total}}",
+      "loopStart": "Loop Start",
+      "loopEnd": "Loop End",
+      "context": {
+        "seekHere": "Move Playhead Here",
+        "setLoopStart": "Set Loop Start Here",
+        "setLoopEnd": "Set Loop End Here",
+        "clearLoop": "Clear Loop"
+      }
     },
     "transport": {
       "label": "Transport",
@@ -157,7 +165,9 @@
       "position": "Bar {{bar}} · {{beat}}",
       "loop": "Loop",
       "metronome": "Metronome",
-      "volume": "Volume"
+      "volume": "Volume",
+      "mute": "Mute",
+      "unmute": "Unmute"
     },
     "sidebar": {
       "label": "Structure",
@@ -247,7 +257,14 @@
       "comingSoon": "Spell checking and more editor options arrive with the lyrics editor."
     },
     "audio": {
-      "comingSoon": "Choose the output device and volume here once LWH plays beats."
+      "outputDevice": "Output Device",
+      "deviceSystem": "System Default ({{device}})",
+      "deviceSystemUnknown": "System Default",
+      "deviceUnavailable": "Unavailable ({{device}})",
+      "deviceHint": "Choose where LWH sends audio. Disconnecting an active device pauses playback.",
+      "noDevices": "No audio output device detected. Connect headphones or speakers.",
+      "volume": "Volume",
+      "volumeHint": "Adjusts the beat level relative to your system volume."
     },
     "ai": {
       "comingSoon": "This is where you’ll connect an AI provider with your own key. LWH works fully without AI."

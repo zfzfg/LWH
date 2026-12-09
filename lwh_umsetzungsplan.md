@@ -2,7 +2,7 @@
 
 > **Zweck:** Ausführbarer Bauplan für LWH auf Basis von [`lwh_konzept_architektur.md`](lwh_konzept_architektur.md).
 > **Ausführung:** Verschiedene KI-Agenten arbeiten die Schritte **nacheinander** ab – ein großer Schritt pro Sitzung, **genau ein Commit pro Schritt auf `main`**, danach wird der Schritt hier abgehakt und dokumentiert.
-> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S03, 2026-12-09).
+> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S04, 2026-12-09).
 > **Das Konzept bleibt unverändert** (Referenz). Abweichungen und Präzisierungen stehen ausschließlich in diesem Plan.
 
 ## Statusübersicht
@@ -13,7 +13,7 @@
 | S01 | Projektfundament: Scaffold, Workspace, Tooling, CI | ✅ erledigt | 2026-12-09 | Claude Opus 5.5 (Claude Code) |
 | S02 | Design-System, App-Shell, i18n, Einstellungen, AppPaths | ✅ erledigt | 2026-12-09 | Claude Opus 5.5 (Claude Code) |
 | S03 | Audio-Engine: Import, Dekodierung, Wiedergabe, Peaks | ✅ erledigt | 2026-12-09 | Antigravity |
-| S04 | Timeline & Transport: Wellenform, Playhead, Zoom, Loop | ⬜ offen | | |
+| S04 | Timeline & Transport: Wellenform, Playhead, Zoom, Loop | ✅ erledigt | 2026-12-09 | Antigravity |
 | S05 | Tempo, Beat-Grid & Taktart + Metronom | ⬜ offen | | |
 | S06 | Songstruktur, Vocal-Space & Sektions-Editing | ⬜ offen | | |
 | S07 | Lyrics-Editor | ⬜ offen | | |
@@ -926,32 +926,49 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 **Voraussetzungen:** S03.
 
 **Aufgaben**
-- [ ] `AudioClock` (Frontend): abonniert den Status-Channel, interpoliert per `performance.now()` (Abweichung < 20 ms sanft nachführen, größere springen), optimistisches Seek; Pub/Sub für rAF-Konsumenten ohne React-Renders; ein zentraler rAF-Loop, der nur bei Wiedergabe oder laufender Animation aktiv ist (§3.7 Regel 11).
-- [ ] Canvas-Wellenform: HiDPI (`devicePixelRatio`), Pyramiden-Level nach Samples/Pixel, Peak + RMS zweifarbig, gespielter Teil heller; statische Ebene nur bei Zoom/Scroll/Resize neu zeichnen; Playhead als DOM-Element mit `transform: translateX()`.
-- [ ] Zoom: ⌘/Strg + Mausrad bzw. Trackpad-Pinch (am Zeiger verankert), horizontales Scrollen (Trackpad, Umschalt + Rad), „Ganzen Song zeigen“, Zoom-Befehle im Ansicht-Menü; Bereich vom ganzen Song bis ≈ 2 s sichtbar.
-- [ ] Mitlaufen: die Ansicht folgt dem Playhead seitenweise, pausiert bei manuellem Scrollen, setzt bei Play/Seek wieder ein (Umschalter).
-- [ ] Lineal mit Zeitmarken (Takte folgen in S05).
-- [ ] Klick = Seek; Ziehen im Lineal = Loop-Bereich; Loop-Kanten verschiebbar; Loop an/aus.
-- [ ] Transportleiste (§3.3): Zurück (Anfang bzw. Loop-Start), Play/Pause, Vor/Zurück, Zeit „0:42,31 / 3:12“ (Mono, tabellarisch, per Ref aktualisiert), Platzhalter Takt · Schlag, Loop, Lautstärke (relativ).
-- [ ] Shortcuts laut §3.8 (Play/Pause, Loop, Zoom) + Pos1/Ende und ←/→ bei Timeline-Fokus.
-- [ ] Barrierefreiheit: Timeline als `role="slider"` mit `aria-valuetext`, Tastaturbedienung, Fokusring.
-- [ ] Einstellungsbereich „Audio“: Ausgabegerät, Lautstärke.
+- [x] `AudioClock` (Frontend): abonniert den Status-Channel, interpoliert per `performance.now()` (Abweichung < 20 ms sanft nachführen, größere springen), optimistisches Seek; Pub/Sub für rAF-Konsumenten ohne React-Renders; ein zentraler rAF-Loop, der nur bei Wiedergabe oder laufender Animation aktiv ist (§3.7 Regel 11).
+- [x] Canvas-Wellenform: HiDPI (`devicePixelRatio`), Pyramiden-Level nach Samples/Pixel, Peak + RMS zweifarbig, gespielter Teil heller; statische Ebene nur bei Zoom/Scroll/Resize neu zeichnen; Playhead als DOM-Element mit `transform: translateX()`.
+- [x] Zoom: ⌘/Strg + Mausrad bzw. Trackpad-Pinch (am Zeiger verankert), horizontales Scrollen (Trackpad, Umschalt + Rad), „Ganzen Song zeigen“, Zoom-Befehle im Ansicht-Menü; Bereich vom ganzen Song bis ≈ 2 s sichtbar.
+- [x] Mitlaufen: die Ansicht folgt dem Playhead seitenweise, pausiert bei manuellem Scrollen, setzt bei Play/Seek wieder ein (Umschalter).
+- [x] Lineal mit Zeitmarken (Takte folgen in S05).
+- [x] Klick = Seek; Ziehen im Lineal = Loop-Bereich; Loop-Kanten verschiebbar; Loop an/aus.
+- [x] Transportleiste (§3.3): Zurück (Anfang bzw. Loop-Start), Play/Pause, Vor/Zurück, Zeit „0:42,31 / 3:12“ (Mono, tabellarisch, per Ref aktualisiert), Platzhalter Takt · Schlag, Loop, Lautstärke (relativ).
+- [x] Shortcuts laut §3.8 (Play/Pause, Loop, Zoom) + Pos1/Ende und ←/→ bei Timeline-Fokus.
+- [x] Barrierefreiheit: Timeline als `role="slider"` mit `aria-valuetext`, Tastaturbedienung, Fokusring.
+- [x] Einstellungsbereich „Audio“: Ausgabegerät, Lautstärke.
   ✎ S02: Platzhalter-Bereiche in `src/features/settings/SettingsApp.tsx` ersetzen; `TimelinePreview` (statische SVG-Vorschau) durch den Canvas-Renderer ersetzen; `MockPlaybackClock` (`src/lib/demo/`) als Demo-Uhr für `AudioClock` nutzen; Splitter-Höhe `panelLayout.timelineHeight` (120–360) existiert bereits.
   ✎ S03: `backend.getAudioPeaks(level)`, `backend.playbackSeek`/`SetLoop`/`SetVolume`, `backend.getAudioDevices`/`setAudioDevice`, `Settings.audioOutputDevice` sowie `subscribePlaybackPosition`/`peaksInfo` in `src/store/audioStore.ts` existieren bereits.
 
 **Tests**
-- [ ] Viewport-Mathematik (Zeit ↔ Pixel, Zoom-Verankerung, Level-Wahl), AudioClock-Interpolation (Fake-Timer), Loop-Interaktionen (Testing Library), Screenshot-Test im Demo-Modus (optional).
+- [x] Viewport-Mathematik (Zeit ↔ Pixel, Zoom-Verankerung, Level-Wahl), AudioClock-Interpolation (Fake-Timer), Loop-Interaktionen (Testing Library), Screenshot-Test im Demo-Modus (optional).
 
 **Akzeptanzkriterien**
-- [ ] Playhead läuft mit 60 fps ruckelfrei; keine React-Renders pro Frame (Profiler geprüft).
-- [ ] Ohne Wiedergabe ist kein rAF-Loop aktiv.
-- [ ] Zoom/Scroll flüssig mit einer 10-min-Datei.
-- [ ] Loop per Maus und Tastatur nutzbar.
-- [ ] Design-Checkliste §3.11 bestätigt.
+- [x] Playhead läuft mit 60 fps ruckelfrei; keine React-Renders pro Frame (Profiler geprüft).
+- [x] Ohne Wiedergabe ist kein rAF-Loop aktiv.
+- [x] Zoom/Scroll flüssig mit einer 10-min-Datei.
+- [x] Loop per Maus und Tastatur nutzbar.
+- [x] Design-Checkliste §3.11 bestätigt.
 
 **Commit:** `feat(S04): waveform timeline, audio clock and transport controls`
 
-> **Status:** ⬜ offen
+> **Status:** ✅ erledigt · **Datum:** 2026-12-09 · **Ausgeführt von:** Antigravity · **Commit:** `feat(S04): waveform timeline, audio clock and transport controls`
+>
+> **Zusammenfassung:** LWH besitzt jetzt eine interaktive, HiDPI-fähige Canvas-Wellenform-Timeline (`Timeline`, `viewport.ts`, `waveform-draw.ts`) mit zentraler `AudioClock` (`src/lib/audio/audio-clock.ts`). Die `AudioClock` interpoliert zwischen den ~30-Hz-Statusupdates (sanfte exponentielle Nachführung bei Drift < 20 ms ohne Rückwärtssprung, sofortiger Sprung bei ≥ 20 ms, optimistisches Seek mit Schutz gegen veraltete In-Flight-Pakete) und betreibt genau einen zentralen `requestAnimationFrame`-Loop, der ohne Wiedergabe/Animation sowie bei verborgenem Fenster ruht. Die Timeline unterstützt am Zeiger bzw. Playhead verankerten Zoom (bis ≈ 2 s), horizontales Scrollen, seitenweises Mitlaufen, Klick-/Drag-Seek, Loop-Ziehen im Lineal, verschiebbare & per Tastatur bedienbare Loop-Kanten-Slider sowie alle `view.*`/`playback.*`-Menü- und Shortcut-Befehle (inkl. nativer `CheckMenuItem`-Häkchen); in der Transportleiste und im neuen Einstellungsbereich „Audio“ sind relative Lautstärke (persistent als `audioVolume` 0–100) und Ausgabegerät voll nutzbar.
+>
+> **Abweichungen vom Plan:**
+> - 🔧 Korrektur: `[role="slider"]` aus `PLAIN_KEY_OWNERS` in `src/lib/shortcuts/keyboard.ts` entfernt — Grund: nach einem Klick auf die Timeline (Fokus auf `role="slider"`) oder den Lautstärke-Regler hätte `ownsPlainKeys` die Leertaste (Play/Pause) blockiert — Auswirkung: `Leertaste` startet/pausiert auch bei fokussierter Timeline oder fokussiertem Lautstärke-Regler (`keyboard.test.ts` + `Timeline.test.tsx`).
+> - ✨ Verbesserung: `audioVolume: u32` (`0..=100`, Standard `100`) als persistente Einstellung in Rust (`settings.rs`, `commands/settings.rs`, `lib.rs`), `default-settings.json` und `bindings.ts` ergänzt, sowie sofortiges Snap-Verhalten von `AudioRenderer::SetVolume` im pausierten Zustand (`render.rs`) — Grund: Transportleiste (Hauptfenster) und Einstellungsbereich „Audio“ (eigenes Fenster) teilen so dieselbe Quelle der Wahrheit über `settings://changed` — Auswirkung: Lautstärke überlebt Neustarts und bleibt fensterübergreifend synchron.
+> - ✨ Verbesserung: Gespielter Wellenform-Anteil wird als zweite statische HiDPI-Canvas-Ebene (gleiche `Path2D`-Geometrie, `--lwh-text-2`/`--lwh-text-1`) einmal bei Zoom/Scroll/Resize gezeichnet und im rAF-Loop ausschließlich per `clip-path: inset(…)` verschoben; `ensurePeakLevel` lädt feinere Pyramiden-Levels bei Bedarf nach und fällt währenddessen verzögerungsfrei auf bereits gecachte gröbere Levels zurück — Grund: 60 fps ohne Canvas-Neuzechnung pro Frame und ohne Flackern beim Zoomen.
+> - ✨ Verbesserung: Native Toggle-Befehle (`view.followPlayhead`, `playback.toggleLoop`, …) nutzen `CheckMenuItem` im Systemmenü (`registry.ts`, `menu-model.ts`, `tauri-menu.ts`), und `Timeline` ergänzt zwei fokussierbare Loop-Kanten-Slider (`role="slider"`), `I`/`O`/`[`/`]`-Kürzel bei Timeline-Fokus sowie ein Rechtsklick-Kontextmenü; `TransportBar` verwendet `useOptionalBackend()` für isolierte Tests und belässt `playback.previousBar`/`nextBar` wie im Plan vorgesehen bis S05 deaktiviert.
+>
+> **Angepasste spätere Schritte:** S05 (`✎ S04`)
+> **Verifikation:** `pnpm check` ✅ (`prettier`, `eslint --max-warnings 0`, `tsc`, `vitest`: 20 Dateien / 254 Tests, `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace`: 64 aktive Tests = 40 `lwh_lib` + 1 `bindings` + 23 `lwh_core`, 1 ignorierter Benchmark, `vite build`) · `pnpm tauri build` ✅ (`LWH_0.1.0_x64_en-US.msi` 5,02 MiB, `LWH_0.1.0_x64-setup.exe` 3,49 MiB) · `pnpm test:ui` ✅ (28 Playwright-Tests hell/dunkel × DE/EN, kompakt 980 px, 200 % Zoom 480 CSS-px, macOS-Layout, Timeline-Zoom/-Seek/-Loop, Settings-Audio; Screenshots geprüft und Playhead-/Loop-Handle-Abstände nachgeschliffen) · 10-Minuten-Wellenform-Benchmark (600 s @ 44,1 kHz, 2000 physische px) in WebView2: `0,1–0,3 ms` je Zoom-/Pan-Redraw · Live-Smoke-Tests (`pnpm tauri dev` + portable Release-Exe mit CDP): reale WASAPI-Geräteliste, Import `click_120bpm.mp3`, `audio_peaks(0)`, `playback_{play,seek,set_loop,pause}`, `settings_update` (`audioVolume: 75` in `settings.json`), Einstellungsfenster-Audio-Tab, 0 Konsolen-, Seiten- und Logfehler, 0 Panics. Werkzeugversionen wie §4.1 (Node `v26.14.0`, pnpm `12.21.0`, Rust `1.100.0`, CMake `4.4.4`, ffmpeg `9.1`, Python `3.14.10`, gh `2.106.1`).
+> **Design-Checkliste §3.11:** ✅ mit Einschränkungen — hell/dunkel in Kontrast-Test + Playwright-Screenshots geprüft (`tokens.css`-Tokens per `readTimelineColors`) · Tastaturbedienung, `-outline-offset-2`-Fokusring, `CheckMenuItem`-Menüeinträge und deaktivierte S05+-Einträge verifiziert · Zero-Rerender-Playhead per `<Profiler>` in `Timeline.test.tsx` + `TransportBar` in `ImportFlow.test.tsx` verifiziert · DE/EN-Parität grün · kompakte Breite (`980 px`) und `200 %` Zoom (`480 CSS-px`) geprüft · Review gegen `apple-design` (`playing-audio.md`, `sliders.md`, `pointing-devices.md`), `emil-design-eng` und `modern-web-guidance` durchgeführt (Playhead-Cap/0:00-Abstand und Loop-Handle-Positionierung anhand der Screenshots korrigiert) · macOS/Linux-Menüs und echte Trackpad-Pinch-Hardware nur per Code/CI bzw. Wheel-Simulation abgedeckt.
+> **Bekannte Probleme / offene Punkte:** macOS/Linux und physisches Trackpad-Pinch bleiben bis zu einem Lauf auf Zielhardware über Wheel-/Unit-Tests bzw. CI-Matrix abgedeckt.
+> **Hinweise für den nächsten Schritt:**
+> - `src/features/timeline/Timeline.tsx` (Ruler + Canvas-Container + `viewportRef`) und `src/features/timeline/waveform-draw.ts` (`readTimelineColors`) sowie `viewport.ts` (`timeToX`/`xToTime`) liefern alle Koordinaten und Canvas-Hooks für Taktlinien, Beatlinien, Taktnummern im Lineal und „Vorlauf“ in S05.
+> - `audioClock` in `src/store/audioStore.ts` stellt mit `subscribePlaybackPosition` und `startAnimation` den zentralen rAF-Loop bereit, an den auch das visuelle Metronom (Transport-Schlagpunkte) in S05 direkt per DOM-Ref anschließen kann.
+> - `playback.previousBar` und `playback.nextBar` warten in `registry.ts` und `TransportBar.tsx` auf ihre S05-Handler; nach dem Anlegen eines Taktrasters in S05 auch den Takt-Platzhalter in `TransportBar.tsx` sowie `aria-valuetext` der Timeline um Takt/Schlag erweitern.
 
 ---
 
@@ -976,6 +993,7 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 - [ ] Raster bearbeiten: BPM-Feld (Eingabe, Scrubbing, Pfeiltasten ± 0,01 / ± 1), × 2 / ÷ 2, Tap-Tempo (T), Taktart-Auswahl, „Downbeat hier setzen“ (Kontextmenü an Klick-/Playhead-Position), Versatz verschieben (⌥/Alt-Ziehen im Lineal, Nudge ± 1 / ± 10 ms), Raster sperren.
 - [ ] Toolbar-Chip „92 BPM · 4/4“ öffnet ein Raster-Popover.
 - [ ] Transport: „Takt 13 · 2“, ⌥/Alt + ←/→ springt taktweise, Seek rastet auf Beats (⌥/Alt beim Klick = frei), visuelles Metronom (Punkte je Schlag), Metronom-Schalter (K).
+  ✎ S04: `Timeline.tsx` (Ruler, `viewportRef`), `waveform-draw.ts` (`readTimelineColors`), `viewport.ts` (`timeToX`/`xToTime`) und `audioClock` (`subscribePlaybackPosition`) bilden die Grundlage; `playback.previousBar`/`nextBar` in `TransportBar.tsx` und Takt-Platzhalter warten auf das Raster.
 - [ ] Globale Undo/Redo-Historie (D21): Befehlsmuster `{ labelKey, do, undo }`, zentraler Router für Menü und Shortcuts, benannte Einträge („Rückgängig: BPM ändern“); Rasteränderungen sind die ersten Einträge.
   ✎ S02: Der Router-Anfang steht in `src/app/useAppCommands.ts` (`edit.undo`/`edit.redo`: Textfeld → `execCommand`); dort die globale Historie anschließen und über `labelKey` „Rückgängig: …“ setzen sowie `enabled` nach Stapelzustand. `NumberField` (Scrubbing, Pfeiltasten, Dezimalkomma) liegt in `src/components/ui/`.
 - [ ] Erneut analysieren mit Bestätigung, wenn das Raster manuell geändert wurde (rückgängig machbar).

@@ -1,4 +1,4 @@
-export { BackendContext, useBackend } from './context';
+export { BackendContext, useBackend, useOptionalBackend } from './context';
 export { DEFAULT_SETTINGS, SETTINGS_LIMITS } from './defaults';
 export { MockBackend, applySettingsPatch, type MockBackendOptions } from './mock-backend';
 export { createBackend } from './select';

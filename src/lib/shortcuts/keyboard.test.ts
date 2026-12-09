@@ -40,6 +40,14 @@ describe('commandForEvent', () => {
     Object.defineProperty(space, 'target', { value: button });
     expect(commandForEvent(space, 'windows')).toBeNull();
   });
+
+  it('allows Space play/pause when a slider (timeline or volume) has focus', () => {
+    const slider = document.createElement('div');
+    slider.setAttribute('role', 'slider');
+    const space = new KeyboardEvent('keydown', { key: ' ' });
+    Object.defineProperty(space, 'target', { value: slider });
+    expect(commandForEvent(space, 'windows')).toBe('playback.playPause');
+  });
 });
 
 describe('isTextEntry', () => {

@@ -4,7 +4,7 @@ import { ResizeHandle } from '@/components/ui/ResizeHandle';
 import { LyricSheet } from '@/features/editor/LyricSheet';
 import { Inspector } from '@/features/inspector/Inspector';
 import { StructureSidebar } from '@/features/structure/StructureSidebar';
-import { TimelinePreview } from '@/features/timeline/TimelinePreview';
+import { Timeline } from '@/features/timeline/Timeline';
 import { TransportBar } from '@/features/transport/TransportBar';
 import { SETTINGS_LIMITS, type PanelLayout } from '@/lib/backend';
 import type { Project } from '@/lib/project/types';
@@ -103,7 +103,7 @@ export function Workspace({ project }: { project: Project }) {
   return (
     <div className="flex h-full flex-col bg-window">
       <Toolbar project={project} sidebarShown={sidebarShown} inspectorShown={inspectorShown} />
-      <TimelinePreview project={project} height={live.timelineHeight} />
+      <Timeline key={project.id} project={project} height={live.timelineHeight} />
       <ResizeHandle
         orientation="horizontal"
         label={t('shell.resizeTimeline')}

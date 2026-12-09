@@ -643,6 +643,8 @@ export type SettingsPatch_Deserialize = {
 	settingsPane?: SettingsPane | null,
 	/**  New preferred audio output device (`null` = system default). */
 	audioOutputDevice?: string | null,
+	/**  New relative playback volume in percent (clamped to 0–100). */
+	audioVolume?: number | null,
 };
 
 /**  A partial update from the frontend; `None` fields stay unchanged. */
@@ -661,6 +663,8 @@ export type SettingsPatch_Serialize = {
 	settingsPane?: SettingsPane | null,
 	/**  New preferred audio output device (`null` = system default). */
 	audioOutputDevice?: string | null,
+	/**  New relative playback volume in percent (clamped to 0–100). */
+	audioVolume?: number | null,
 };
 
 /**  All persisted settings. */
@@ -681,6 +685,8 @@ export type Settings_Deserialize = {
 	settingsPane?: SettingsPane,
 	/**  Preferred audio output device ID (`None` = system default, S03). */
 	audioOutputDevice?: string | null,
+	/**  Relative playback volume in percent, 0–100 (S04). */
+	audioVolume?: number,
 };
 
 /**  All persisted settings. */
@@ -701,6 +707,8 @@ export type Settings_Serialize = {
 	settingsPane: SettingsPane,
 	/**  Preferred audio output device ID (`None` = system default, S03). */
 	audioOutputDevice: string | null,
+	/**  Relative playback volume in percent, 0–100 (S04). */
+	audioVolume: number,
 };
 
 /**  Song language used for phonetics and spell checking (plan §2.5). */

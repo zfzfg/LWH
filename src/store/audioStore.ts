@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { toast } from '@/components/ui/Toaster';
 import { i18n, translate } from '@/i18n';
+import { AudioClock, type FrameAnimator, type PositionListener } from '@/lib/audio/audio-clock';
 import { fileNameFromPath } from '@/lib/audio/formats';
 import {
   MockBackend,
@@ -38,36 +39,105 @@ interface AudioState {
   playbackState: PlaybackState;
   durationSec: number;
   loop: LoopRange;
+  followPlayhead: boolean;
+  followPausedByScroll: boolean;
 
   applyPlaybackStatus: (status: PlaybackStatus) => void;
   setDraggingFiles: (dragging: boolean) => void;
   clearImportError: () => void;
+  setFollowPlayhead: (enabled: boolean) => void;
+  pauseFollowByScroll: () => void;
+  resumeFollowPlayhead: () => void;
 }
 
 const DEFAULT_LOOP: LoopRange = { startSec: 0, endSec: 0, enabled: false };
 
-let latestPositionSec = 0;
-const positionListeners = new Set<(positionSec: number) => void>();
-let activeImportId = 0;
+/** Central frontend playback clock and rAF coordinator (plan S04, §3.7 rule 11). */
+export const audioClock = new AudioClock();
 
-/** Latest playback position in seconds without subscribing a component to re-renders. */
-export function getPlaybackPosition(): number {
-  return latestPositionSec;
+let activeImportId = 0;
+let peakCacheEpoch = 0;
+const peakLevelCache = new Map<number, Int16Array>();
+const peakLevelPending = new Map<number, Promise<Int16Array | null>>();
+const peakCacheListeners = new Set<() => void>();
+
+function clearPeakCache(): void {
+  peakCacheEpoch++;
+  peakLevelCache.clear();
+  peakLevelPending.clear();
 }
 
-/** Subscribes to ~30 Hz playback position updates for DOM-ref time/playhead elements. */
-export function subscribePlaybackPosition(listener: (positionSec: number) => void): () => void {
-  positionListeners.add(listener);
+function seedPeakCache(level: number, data: Int16Array | null): void {
+  if (level >= 0 && data) {
+    peakLevelCache.set(level, data);
+  }
+}
+
+function notifyPeakCache(): void {
+  for (const listener of peakCacheListeners) {
+    listener();
+  }
+}
+
+/** Returns cached packed `i16` `[min, max, rms]` triples for `level`, if already loaded. */
+export function getCachedPeakLevel(level: number): Int16Array | undefined {
+  return peakLevelCache.get(level);
+}
+
+/** Subscribes to background peak-pyramid level loads for canvas redraws. */
+export function subscribePeakCache(listener: () => void): () => void {
+  peakCacheListeners.add(listener);
   return () => {
-    positionListeners.delete(listener);
+    peakCacheListeners.delete(listener);
   };
 }
 
-function setPlaybackPosition(positionSec: number): void {
-  latestPositionSec = positionSec;
-  for (const listener of positionListeners) {
-    listener(positionSec);
-  }
+/**
+ * Requests `level` from the backend if not yet cached, deduplicating in-flight
+ * calls and notifying canvas subscribers once loaded.
+ */
+export async function ensurePeakLevel(backend: Backend, level: number): Promise<Int16Array | null> {
+  const existing = peakLevelCache.get(level);
+  if (existing) return existing;
+  const pending = peakLevelPending.get(level);
+  if (pending) return pending;
+
+  const epoch = peakCacheEpoch;
+  const promise = backend
+    .getAudioPeaks(level)
+    .then((data) => {
+      if (epoch !== peakCacheEpoch) return null;
+      peakLevelCache.set(level, data);
+      notifyPeakCache();
+      return data;
+    })
+    .catch((error: unknown) => {
+      if (epoch === peakCacheEpoch) {
+        backend.log('warn', `failed to load peak level ${String(level)}: ${errorForLog(error)}`);
+      }
+      return null;
+    })
+    .finally(() => {
+      peakLevelPending.delete(level);
+    });
+
+  peakLevelPending.set(level, promise);
+  return promise;
+}
+
+/** Latest interpolated playback position in seconds without subscribing to React re-renders. */
+export function getPlaybackPosition(): number {
+  return audioClock.position();
+}
+
+/** Subscribes to central rAF / seek / status position updates without React re-renders. */
+export function subscribePlaybackPosition(listener: PositionListener): () => void {
+  return audioClock.subscribe(listener);
+}
+
+/** Registers a transient animation callback on the central rAF loop. */
+export function startCentralAnimation(animator: FrameAnimator): () => void {
+  return audioClock.startAnimation(animator);
 }
 
 function defaultSongLanguage(): SongLanguage {
@@ -88,21 +158,26 @@ export const useAudioStore = create<AudioState>((set, get) => ({
   playbackState: 'stopped',
   durationSec: 0,
   loop: DEFAULT_LOOP,
+  followPlayhead: true,
+  followPausedByScroll: false,
 
   applyPlaybackStatus: (status) => {
-    setPlaybackPosition(status.positionSec);
+    audioClock.applyStatus(status);
     const prev = get();
+    const startedPlaying = prev.playbackState !== 'playing' && status.state === 'playing';
     if (
       status.state !== prev.playbackState ||
       status.durationSec !== prev.durationSec ||
       status.loop.enabled !== prev.loop.enabled ||
       status.loop.startSec !== prev.loop.startSec ||
-      status.loop.endSec !== prev.loop.endSec
+      status.loop.endSec !== prev.loop.endSec ||
+      (startedPlaying && prev.followPausedByScroll)
     ) {
       set({
         playbackState: status.state,
         durationSec: status.durationSec,
         loop: status.loop,
+        ...(startedPlaying ? { followPausedByScroll: false } : {}),
       });
     }
   },
@@ -116,7 +191,87 @@ export const useAudioStore = create<AudioState>((set, get) => ({
   clearImportError: () => {
     set({ importStatus: 'idle', importError: null, importFileName: null, importProgress: null });
   },
+
+  setFollowPlayhead: (enabled) => {
+    set({ followPlayhead: enabled, followPausedByScroll: false });
+  },
+
+  pauseFollowByScroll: () => {
+    const s = get();
+    if (s.followPlayhead && !s.followPausedByScroll) {
+      set({ followPausedByScroll: true });
+    }
+  },
+
+  resumeFollowPlayhead: () => {
+    if (get().followPausedByScroll) {
+      set({ followPausedByScroll: false });
+    }
+  },
 }));
+
+/** Updates the playhead optimistically without waiting for IPC (used during scrubbing). */
+export function seekAudioPreview(positionSec: number): number {
+  const duration = useAudioStore.getState().durationSec;
+  const clamped = Math.min(Math.max(0, Number.isFinite(positionSec) ? positionSec : 0), duration);
+  audioClock.seek(clamped);
+  useAudioStore.getState().resumeFollowPlayhead();
+  return clamped;
+}
+
+/** Seeks optimistically in `AudioClock` and dispatches `playbackSeek` to the backend. */
+export async function seekAudio(backend: Backend, positionSec: number): Promise<void> {
+  const clamped = seekAudioPreview(positionSec);
+  try {
+    await backend.playbackSeek(clamped);
+  } catch (error) {
+    backend.log('error', `seek failed: ${errorForLog(error)}`);
+    toast.error(describeError(error));
+  }
+}
+
+/** Updates loop UI state and `AudioClock` immediately without sending IPC yet (used while dragging). */
+export function previewLoopRange(loopRange: LoopRange): void {
+  audioClock.setLoop(loopRange);
+  useAudioStore.setState({ loop: loopRange });
+}
+
+/** Updates loop range in UI, clock, and audio engine. */
+export async function setLoopRange(backend: Backend, loopRange: LoopRange): Promise<void> {
+  previewLoopRange(loopRange);
+  try {
+    await backend.playbackSetLoop(loopRange);
+  } catch (error) {
+    backend.log('error', `set loop failed: ${errorForLog(error)}`);
+    toast.error(describeError(error));
+  }
+}
+
+/** Toggles loop on/off while preserving the configured loop boundaries. */
+export async function toggleLoop(backend: Backend): Promise<void> {
+  const { loop, durationSec } = useAudioStore.getState();
+  if (durationSec <= 0) return;
+  const validBounds = loop.endSec > loop.startSec;
+  const next: LoopRange = loop.enabled
+    ? { ...loop, enabled: false }
+    : validBounds
+      ? { ...loop, enabled: true }
+      : { startSec: 0, endSec: durationSec, enabled: true };
+  await setLoopRange(backend, next);
+}
+
+/**
+ * Jumps to the loop start when looping is active (or back to 0:00 if already
+ * near loop start or when loop is off).
+ */
+export async function jumpToStart(backend: Backend): Promise<void> {
+  const { loop, durationSec } = useAudioStore.getState();
+  if (durationSec <= 0) return;
+  const pos = getPlaybackPosition();
+  const hasLoopStart = loop.enabled && loop.endSec > loop.startSec && loop.startSec > 0;
+  const target = hasLoopStart && Math.abs(pos - loop.startSec) > 0.25 ? loop.startSec : 0;
+  await seekAudio(backend, target);
+}
 
 /** Imports an audio beat from `path`, updates peak pyramid metadata, and opens the new project. */
 export async function importBeatFromPath(backend: Backend, path: string): Promise<boolean> {
@@ -146,7 +301,20 @@ export async function importBeatFromPath(backend: Backend, path: string): Promis
     if (importId !== activeImportId) return false;
 
     const project = createProjectFromAudioImport(result, defaultSongLanguage());
-    setPlaybackPosition(0);
+    clearPeakCache();
+    seedPeakCache(coarsestLevel, overviewPeaks);
+
+    const initialLoop: LoopRange = {
+      startSec: 0,
+      endSec: result.audio.durationSec,
+      enabled: false,
+    };
+    audioClock.applyStatus({
+      state: 'paused',
+      positionSec: 0,
+      durationSec: result.audio.durationSec,
+      loop: initialLoop,
+    });
 
     useAudioStore.setState({
       importStatus: 'idle',
@@ -158,7 +326,8 @@ export async function importBeatFromPath(backend: Backend, path: string): Promis
       overviewPeaks,
       playbackState: 'paused',
       durationSec: result.audio.durationSec,
-      loop: { startSec: 0, endSec: result.audio.durationSec, enabled: false },
+      loop: initialLoop,
+      followPausedByScroll: false,
     });
 
     useProjectStore.getState().open(project);
@@ -238,11 +407,19 @@ export function cancelBeatImport(backend: Backend): void {
 /** Opens the built-in demo project and seeds mock playback audio when running under `MockBackend`. */
 export async function openDemoProject(backend: Backend): Promise<void> {
   const demo = createDemoProject();
-  setPlaybackPosition(0);
+  clearPeakCache();
   if (backend instanceof MockBackend) {
     const levels = backend.seedLoadedAudio(demo.audio.durationSec);
     const coarsest = levels.length - 1;
     const overviewPeaks = coarsest >= 0 ? await backend.getAudioPeaks(coarsest) : null;
+    seedPeakCache(coarsest, overviewPeaks);
+    const initialLoop: LoopRange = { startSec: 0, endSec: demo.audio.durationSec, enabled: false };
+    audioClock.applyStatus({
+      state: 'paused',
+      positionSec: 0,
+      durationSec: demo.audio.durationSec,
+      loop: initialLoop,
+    });
     useAudioStore.setState({
       importStatus: 'idle',
       importError: null,
@@ -254,8 +431,11 @@ export async function openDemoProject(backend: Backend): Promise<void> {
       overviewPeaks,
       playbackState: 'paused',
       durationSec: demo.audio.durationSec,
-      loop: { startSec: 0, endSec: demo.audio.durationSec, enabled: false },
+      loop: initialLoop,
+      followPausedByScroll: false,
     });
+  } else {
+    audioClock.reset();
   }
   useProjectStore.getState().open(demo);
 }
@@ -263,7 +443,8 @@ export async function openDemoProject(backend: Backend): Promise<void> {
 /** Resets audio state (used when closing a project or between tests). */
 export function resetAudioState(): void {
   activeImportId++;
-  setPlaybackPosition(0);
+  clearPeakCache();
+  audioClock.reset();
   useAudioStore.setState({
     importStatus: 'idle',
     importFileName: null,
@@ -276,5 +457,7 @@ export function resetAudioState(): void {
     playbackState: 'stopped',
     durationSec: 0,
     loop: DEFAULT_LOOP,
+    followPlayhead: true,
+    followPausedByScroll: false,
   });
 }

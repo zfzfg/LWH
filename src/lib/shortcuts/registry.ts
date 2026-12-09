@@ -27,6 +27,8 @@ export interface CommandDef {
   readonly nativeInText?: boolean;
   /** Fires repeatedly while the key is held (zoom, nudging). */
   readonly repeat?: boolean;
+  /** Rendered as a native checkmark toggle item in the menu bar. */
+  readonly toggle?: boolean;
   /** Step that brings the command to life (documentation for later agents). */
   readonly since: `S${number}`;
 }
@@ -133,8 +135,8 @@ export const COMMANDS = {
     keys: { mac: ['Alt+Cmd+Minus'], other: ['Ctrl+Alt+Minus'] },
   },
   'view.zoomToFit': { category: 'view', since: 'S04' },
-  'view.followPlayhead': { category: 'view', since: 'S04' },
-  'view.vocalSpace': { category: 'view', since: 'S06' },
+  'view.followPlayhead': { category: 'view', since: 'S04', toggle: true },
+  'view.vocalSpace': { category: 'view', since: 'S06', toggle: true },
   'view.lyricsLarger': {
     category: 'view',
     since: 'S07',
@@ -173,11 +175,13 @@ export const COMMANDS = {
   'playback.toggleLoop': {
     category: 'playback',
     since: 'S04',
+    toggle: true,
     keys: { mac: ['Cmd+L'], other: ['Ctrl+L'] },
   },
   'playback.loopSection': {
     category: 'playback',
     since: 'S06',
+    toggle: true,
     keys: { mac: ['Shift+Cmd+L'], other: ['Ctrl+Shift+L'] },
   },
   'playback.previousBar': {
@@ -195,12 +199,14 @@ export const COMMANDS = {
   'playback.metronome': {
     category: 'playback',
     since: 'S05',
+    toggle: true,
     keys: { mac: ['K'], other: ['K'] },
   },
-  'playback.countIn': { category: 'playback', since: 'S08' },
+  'playback.countIn': { category: 'playback', since: 'S08', toggle: true },
   'playback.recordTiming': {
     category: 'playback',
     since: 'S08',
+    toggle: true,
     keys: { mac: ['J'], other: ['J'] },
   },
 

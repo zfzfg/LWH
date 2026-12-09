@@ -5,12 +5,13 @@ import { keyLabels } from './format';
 import { buildMenuModel, menuCommandIds, resolveMenu, type MenuItemSpec } from './menu-model';
 import { COMMAND_IDS, type CommandId } from './registry';
 
-function resolve(platform: UiPlatform, enabled: CommandId[] = []) {
+function resolve(platform: UiPlatform, enabled: CommandId[] = [], checked: CommandId[] = []) {
   return resolveMenu(buildMenuModel(platform), {
     platform,
     label: (key) => translate(key, platform === 'macos' ? { context: 'mac' } : undefined),
     keyLabels: keyLabels(),
     isEnabled: (id) => enabled.includes(id),
+    isChecked: (id) => checked.includes(id),
     labelKeyFor: (id) => (id === 'view.toggleSidebar' ? 'commands.view.hideSidebar' : undefined),
   });
 }
@@ -101,5 +102,16 @@ describe('menu model', () => {
     const roles = resolve('macos').map((item) => (item.type === 'submenu' ? item.role : undefined));
     expect(roles).toContain('window');
     expect(roles).toContain('help');
+  });
+
+  it('tracks checkmark state on toggle commands without affecting non-toggle items', () => {
+    const items = resolve(
+      'windows',
+      ['playback.toggleLoop', 'view.followPlayhead'],
+      ['playback.toggleLoop'],
+    );
+    expect(findItem(items, 'playback.toggleLoop').checked).toBe(true);
+    expect(findItem(items, 'view.followPlayhead').checked).toBe(false);
+    expect(findItem(items, 'file.save').checked).toBeUndefined();
   });
 });

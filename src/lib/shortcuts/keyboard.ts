@@ -38,7 +38,7 @@ export function isTextEntry(target: EventTarget | null): boolean {
 
 const PLAIN_KEY_OWNERS =
   'button, a[href], select, summary, [role="button"], [role="checkbox"], [role="switch"], ' +
-  '[role="radio"], [role="slider"], [role="tab"], [role="menu"], [role="menuitem"], ' +
+  '[role="radio"], [role="tab"], [role="menu"], [role="menuitem"], ' +
   '[role="listbox"], [role="option"], [role="combobox"], [role="separator"]';
 
 /** Focused controls use Space/Enter/letters themselves (activation, typeahead). */

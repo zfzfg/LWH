@@ -10,6 +10,7 @@ import {
   SETTINGS_LIMITS,
   useBackend,
   type AppInfo,
+  type AudioDeviceInfo,
   type SettingsPane,
   type UiLanguageSetting,
 } from '@/lib/backend';
@@ -217,6 +218,122 @@ function ComingSoon({ text, icon }: { text: string; icon?: ReactNode }) {
   );
 }
 
+const DEFAULT_AUDIO_DEVICE_VALUE = '__default__';
+
+function AudioPane() {
+  const { t } = useTranslation();
+  const backend = useBackend();
+  const selectedDevice = useSetting('audioOutputDevice');
+  const storedVolume = useSetting('audioVolume');
+  const [dragVolume, setDragVolume] = useState<number | null>(null);
+  const liveVolume = dragVolume ?? storedVolume;
+  const [devices, setDevices] = useState<AudioDeviceInfo[]>([]);
+  const [deviceError, setDeviceError] = useState<string | null>(null);
+  const { save, error } = useSave();
+
+  useEffect(() => {
+    let active = true;
+    const refresh = () => {
+      void backend
+        .getAudioDevices()
+        .then((list) => {
+          if (active) setDevices(list);
+        })
+        .catch(() => {
+          if (active) setDevices([]);
+        });
+    };
+    refresh();
+    let unlisten: (() => void) | undefined;
+    void backend
+      .onAudioDeviceChanged(() => {
+        refresh();
+      })
+      .then((fn) => {
+        if (active) unlisten = fn;
+        else fn();
+      });
+    return () => {
+      active = false;
+      unlisten?.();
+    };
+  }, [backend]);
+
+  const defaultDev = devices.find((d) => d.isDefault);
+  const defaultLabel = defaultDev
+    ? t('settings.audio.deviceSystem', { device: defaultDev.name })
+    : t('settings.audio.deviceSystemUnknown');
+  const selectValue = selectedDevice ?? DEFAULT_AUDIO_DEVICE_VALUE;
+  const options = [
+    { value: DEFAULT_AUDIO_DEVICE_VALUE, label: defaultLabel },
+    ...devices.map((d) => ({ value: d.id, label: d.name })),
+  ];
+  if (selectedDevice && !devices.some((d) => d.id === selectedDevice)) {
+    options.push({
+      value: selectedDevice,
+      label: t('settings.audio.deviceUnavailable', { device: selectedDevice }),
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <Row label={t('settings.audio.outputDevice')} htmlFor="settings-audio-device">
+        <Select<string>
+          id="settings-audio-device"
+          value={selectValue}
+          onValueChange={(next) => {
+            setDeviceError(null);
+            const target = next === DEFAULT_AUDIO_DEVICE_VALUE ? null : next;
+            void backend
+              .setAudioDevice(target)
+              .then(() => backend.getAudioDevices())
+              .then((list) => {
+                setDevices(list);
+              })
+              .catch((err: unknown) => {
+                setDeviceError(describeError(err));
+              });
+          }}
+          options={options}
+          className="max-w-80 min-w-56"
+        />
+        <p className="max-w-80 text-footnote text-fg-2">
+          {devices.length === 0 ? t('settings.audio.noDevices') : t('settings.audio.deviceHint')}
+        </p>
+      </Row>
+
+      <Row label={t('settings.audio.volume')}>
+        <div className="flex w-full max-w-72 items-center gap-3">
+          <Slider
+            label={t('settings.audio.volume')}
+            valueText={t('units.percent', { value: liveVolume })}
+            min={SETTINGS_LIMITS.audioVolume[0]}
+            max={SETTINGS_LIMITS.audioVolume[1]}
+            step={1}
+            value={[liveVolume]}
+            onValueChange={([value]) => {
+              if (value !== undefined) {
+                setDragVolume(value);
+                void backend.playbackSetVolume(value / 100);
+              }
+            }}
+            onValueCommit={([value]) => {
+              setDragVolume(null);
+              if (value !== undefined) save({ audioVolume: value });
+            }}
+          />
+          <span className="tabular w-12 shrink-0 text-right font-mono text-footnote text-fg-2">
+            {t('units.percent', { value: liveVolume })}
+          </span>
+        </div>
+        <p className="max-w-80 text-footnote text-fg-2">{t('settings.audio.volumeHint')}</p>
+      </Row>
+
+      <SaveError message={deviceError ?? error} />
+    </div>
+  );
+}
+
 /**
  * Settings window (plan §3.2, D19): fixed tab bar with visible active pane,
  * window title = pane name, last pane restored, Esc / ⌘W closes.
@@ -283,7 +400,7 @@ export function SettingsApp() {
           <EditorPane />
         </TabsPrimitive.Content>
         <TabsPrimitive.Content value="audio" className="outline-none">
-          <ComingSoon icon={<AudioLines />} text={t('settings.audio.comingSoon')} />
+          <AudioPane />
         </TabsPrimitive.Content>
         <TabsPrimitive.Content value="ai" className="outline-none">
           <ComingSoon icon={<Sparkles />} text={t('settings.ai.comingSoon')} />

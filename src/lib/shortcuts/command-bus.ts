@@ -9,6 +9,8 @@ export interface CommandHandler {
   enabled?: boolean;
   /** Overrides the label key, e.g. "Hide Sidebar" ↔ "Show Sidebar". */
   labelKey?: string;
+  /** Current checkmark state for toggle commands. */
+  checked?: boolean;
 }
 
 /** Where an invocation came from; used to drop duplicates. */
@@ -87,15 +89,20 @@ export function executeCommand(
 export function useCommand(
   id: CommandId,
   run: () => void | Promise<void>,
-  options: { enabled?: boolean; labelKey?: string } = {},
+  options: { enabled?: boolean; labelKey?: string; checked?: boolean } = {},
 ): void {
   const runRef = useRef(run);
   useEffect(() => {
     runRef.current = run;
   });
-  const { enabled = true, labelKey } = options;
+  const { enabled = true, labelKey, checked } = options;
   useEffect(() => {
-    const handler: CommandHandler = { run: () => runRef.current(), enabled, labelKey };
+    const handler: CommandHandler = {
+      run: () => runRef.current(),
+      enabled,
+      ...(labelKey !== undefined ? { labelKey } : {}),
+      ...(checked !== undefined ? { checked } : {}),
+    };
     return useCommandBus.getState().register(id, handler);
-  }, [id, enabled, labelKey]);
+  }, [id, enabled, labelKey, checked]);
 }

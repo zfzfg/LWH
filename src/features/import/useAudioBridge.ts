@@ -5,7 +5,13 @@ import { pickDroppedAudioPath } from '@/lib/audio/formats';
 import type { Backend } from '@/lib/backend';
 import { describeError, errorForLog } from '@/lib/errors';
 import { useCommand } from '@/lib/shortcuts/command-bus';
-import { importBeatFromPath, pickAndImportBeat, useAudioStore } from '@/store/audioStore';
+import {
+  importBeatFromPath,
+  jumpToStart,
+  pickAndImportBeat,
+  toggleLoop,
+  useAudioStore,
+} from '@/store/audioStore';
 
 /**
  * Connects native audio playback updates, output device change events,
@@ -14,7 +20,10 @@ import { importBeatFromPath, pickAndImportBeat, useAudioStore } from '@/store/au
 export function useAudioBridge(backend: Backend): void {
   const { t } = useTranslation();
   const playbackState = useAudioStore((s) => s.playbackState);
+  const durationSec = useAudioStore((s) => s.durationSec);
+  const loopEnabled = useAudioStore((s) => s.loop.enabled);
   const canTogglePlayback = playbackState !== 'stopped';
+  const hasTimelineAudio = canTogglePlayback && durationSec > 0;
 
   useCommand('file.importBeat', () => void pickAndImportBeat(backend));
 
@@ -22,6 +31,9 @@ export function useAudioBridge(backend: Backend): void {
     'playback.playPause',
     () => {
       const playing = useAudioStore.getState().playbackState === 'playing';
+      if (!playing) {
+        useAudioStore.getState().resumeFollowPlayhead();
+      }
       const action = playing ? backend.playbackPause() : backend.playbackPlay();
       void action.catch((error: unknown) => {
         backend.log('error', `playback toggle failed: ${errorForLog(error)}`);
@@ -30,6 +42,13 @@ export function useAudioBridge(backend: Backend): void {
     },
     { enabled: canTogglePlayback },
   );
+
+  useCommand('playback.toStart', () => void jumpToStart(backend), { enabled: hasTimelineAudio });
+
+  useCommand('playback.toggleLoop', () => void toggleLoop(backend), {
+    enabled: hasTimelineAudio,
+    checked: loopEnabled,
+  });
 
   useEffect(() => {
     let active = true;

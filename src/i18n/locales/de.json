@@ -145,7 +145,15 @@
     "timeline": {
       "label": "Timeline",
       "preRoll": "Vorlauf",
-      "summary": "{{title}}, {{duration}}, {{sections}} Sektionen"
+      "valueText": "{{current}} von {{total}}",
+      "loopStart": "Loop-Anfang",
+      "loopEnd": "Loop-Ende",
+      "context": {
+        "seekHere": "Abspielposition hierher",
+        "setLoopStart": "Loop-Anfang hier setzen",
+        "setLoopEnd": "Loop-Ende hier setzen",
+        "clearLoop": "Loop zurücksetzen"
+      }
     },
     "transport": {
       "label": "Transport",
@@ -157,7 +165,9 @@
       "position": "Takt {{bar}} · {{beat}}",
       "loop": "Loop",
       "metronome": "Metronom",
-      "volume": "Lautstärke"
+      "volume": "Lautstärke",
+      "mute": "Stumm schalten",
+      "unmute": "Ton einschalten"
     },
     "sidebar": {
       "label": "Struktur",
@@ -247,7 +257,14 @@
       "comingSoon": "Rechtschreibprüfung und weitere Editor-Optionen folgen mit dem Lyrics-Editor."
     },
     "audio": {
-      "comingSoon": "Ausgabegerät und Lautstärke stellst du hier ein, sobald LWH Beats abspielt."
+      "outputDevice": "Ausgabegerät",
+      "deviceSystem": "Systemstandard ({{device}})",
+      "deviceSystemUnknown": "Systemstandard",
+      "deviceUnavailable": "Nicht verfügbar ({{device}})",
+      "deviceHint": "Wähle das Ausgabegerät für Beats. Wird das aktive Gerät getrennt, pausiert die Wiedergabe.",
+      "noDevices": "Kein Audio-Ausgabegerät gefunden. Schließ Kopfhörer oder Lautsprecher an.",
+      "volume": "Lautstärke",
+      "volumeHint": "Regelt die Lautstärke des Beats relativ zur Systemlautstärke."
     },
     "ai": {
       "comingSoon": "Hier verbindest du später einen KI-Anbieter mit deinem eigenen Schlüssel. Ohne KI funktioniert LWH vollständig."

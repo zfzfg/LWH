@@ -9,3 +9,8 @@ export function useBackend(): Backend {
   if (!backend) throw new Error('useBackend() must be used inside <BackendContext value={…}>');
   return backend;
 }
+
+/** Optional backend accessor for isolated leaf components rendered without a provider. */
+export function useOptionalBackend(): Backend | null {
+  return useContext(BackendContext);
+}

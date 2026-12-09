@@ -27,6 +27,8 @@ pub const SIDEBAR_WIDTH_RANGE: (u32, u32) = (180, 320);
 pub const INSPECTOR_WIDTH_RANGE: (u32, u32) = (280, 480);
 /// Allowed timeline heights in px (plan §3.3).
 pub const TIMELINE_HEIGHT_RANGE: (u32, u32) = (120, 360);
+/// Allowed relative audio playback volume in percent (plan S04).
+pub const AUDIO_VOLUME_RANGE: (u32, u32) = (0, 100);
 
 /// UI language preference.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
@@ -149,6 +151,8 @@ pub struct Settings {
     pub settings_pane: SettingsPane,
     /// Preferred audio output device ID (`None` = system default, S03).
     pub audio_output_device: Option<String>,
+    /// Relative playback volume in percent, 0–100 (S04).
+    pub audio_volume: u32,
     /// Main window bounds; managed by Rust only (not part of the IPC type).
     #[specta(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -166,6 +170,7 @@ impl Default for Settings {
             panel_layout: PanelLayout::default(),
             settings_pane: SettingsPane::default(),
             audio_output_device: None,
+            audio_volume: 100,
             window_state: None,
         }
     }
@@ -197,6 +202,9 @@ pub struct SettingsPatch {
     #[specta(optional, type = Option<String>)]
     #[serde(default, deserialize_with = "deserialize_double_option")]
     pub audio_output_device: Option<Option<String>>,
+    /// New relative playback volume in percent (clamped to 0–100).
+    #[specta(optional)]
+    pub audio_volume: Option<u32>,
 }
 
 fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
@@ -218,6 +226,7 @@ impl Settings {
             schema_version: SETTINGS_SCHEMA_VERSION,
             ui_scale: clamp_u32(self.ui_scale, UI_SCALE_RANGE),
             editor_font_size: clamp_u32(self.editor_font_size, EDITOR_FONT_SIZE_RANGE),
+            audio_volume: clamp_u32(self.audio_volume, AUDIO_VOLUME_RANGE),
             panel_layout: self.panel_layout.clamped(),
             window_state: self.window_state.filter(|w| {
                 [w.x, w.y, w.width, w.height].iter().all(|v| v.is_finite())
@@ -251,6 +260,9 @@ impl Settings {
         }
         if let Some(v) = patch.audio_output_device {
             next.audio_output_device = v.filter(|id| !id.trim().is_empty());
+        }
+        if let Some(v) = patch.audio_volume {
+            next.audio_volume = v;
         }
         next.normalized()
     }
@@ -469,6 +481,7 @@ mod tests {
         let patched = Settings::default().apply(SettingsPatch {
             ui_scale: Some(370),
             editor_font_size: Some(4),
+            audio_volume: Some(150),
             panel_layout: Some(PanelLayout {
                 sidebar_width: 9999,
                 inspector_width: 10,
@@ -479,6 +492,7 @@ mod tests {
         });
         assert_eq!(patched.ui_scale, 200);
         assert_eq!(patched.editor_font_size, 14);
+        assert_eq!(patched.audio_volume, 100);
         assert_eq!(patched.panel_layout.sidebar_width, 320);
         assert_eq!(patched.panel_layout.inspector_width, 280);
         assert_eq!(patched.panel_layout.timeline_height, 360);

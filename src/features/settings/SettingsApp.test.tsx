@@ -67,4 +67,29 @@ describe('settings window', () => {
     await user.keyboard('{Escape}');
     expect(backend.calls).toContain('closeWindow');
   });
+
+  it('configures audio output device and relative volume in the Audio pane', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({
+        window: 'settings',
+        settings: { settingsPane: 'audio', audioVolume: 80 },
+      }),
+    );
+
+    expect(await screen.findByText('80 %')).toBeInTheDocument();
+    const deviceSelect = await screen.findByRole('combobox', { name: 'Output Device' });
+    await user.click(deviceSelect);
+    await user.click(await screen.findByRole('option', { name: 'Headphones (Demo)' }));
+    await waitFor(async () => {
+      expect((await backend.getSettings()).audioOutputDevice).toBe('mock-headphones');
+    });
+
+    const volSlider = screen.getByRole('slider', { name: 'Volume' });
+    volSlider.focus();
+    await user.keyboard('{ArrowLeft}');
+    await waitFor(async () => {
+      expect((await backend.getSettings()).audioVolume).toBe(79);
+    });
+  });
 });
