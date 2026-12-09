@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Main window: core IPC only. Later steps add plugin permissions as they need them (least privilege, plan §2.6).",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

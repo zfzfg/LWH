@@ -1,0 +1,29 @@
+{
+  "app": {
+    "name": "LWH",
+    "fullName": "Lyrics Write Helper"
+  },
+  "placeholder": {
+    "status": "Das Fundament steht. Die Oberfläche folgt im nächsten Schritt.",
+    "loading": "Lade App-Infos …",
+    "error": "LWH konnte die App-Infos nicht laden. Starte die App neu; hilft das nicht, sieh im Protokoll nach.",
+    "diagnostics": "Diagnose",
+    "version": "Version",
+    "platform": "Plattform",
+    "arch": "Architektur",
+    "portable": "Portabler Modus",
+    "connection": "Verbindung",
+    "yes": "Ja",
+    "no": "Nein"
+  },
+  "backend": {
+    "tauri": "Desktop-App",
+    "mock": "Browser-Demo"
+  },
+  "platform": {
+    "windows": "Windows",
+    "macos": "macOS",
+    "linux": "Linux",
+    "other": "Andere"
+  }
+}

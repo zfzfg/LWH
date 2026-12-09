@@ -2,7 +2,7 @@
 
 > **Zweck:** Ausführbarer Bauplan für LWH auf Basis von [`lwh_konzept_architektur.md`](lwh_konzept_architektur.md).
 > **Ausführung:** Verschiedene KI-Agenten arbeiten die Schritte **nacheinander** ab – ein großer Schritt pro Sitzung, **genau ein Commit pro Schritt auf `main`**, danach wird der Schritt hier abgehakt und dokumentiert.
-> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben.
+> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S01, 2026-12-09).
 > **Das Konzept bleibt unverändert** (Referenz). Abweichungen und Präzisierungen stehen ausschließlich in diesem Plan.
 
 ## Statusübersicht
@@ -10,7 +10,7 @@
 | ID | Schritt | Status | Datum | Ausgeführt von |
 |---|---|---|---|---|
 | S00 | Repository & Umsetzungsplan | ✅ erledigt | 2026-12-09 | Claude Opus 5.5 (Claude Code) |
-| S01 | Projektfundament: Scaffold, Workspace, Tooling, CI | ⬜ offen | | |
+| S01 | Projektfundament: Scaffold, Workspace, Tooling, CI | ✅ erledigt | 2026-12-09 | Claude Opus 5.5 (Claude Code) |
 | S02 | Design-System, App-Shell, i18n, Einstellungen, AppPaths | ⬜ offen | | |
 | S03 | Audio-Engine: Import, Dekodierung, Wiedergabe, Peaks | ⬜ offen | | |
 | S04 | Timeline & Transport: Wellenform, Playhead, Zoom, Loop | ⬜ offen | | |
@@ -174,6 +174,8 @@ Diese Entscheidungen präzisieren oder korrigieren das Konzept. Neue Entscheidun
 | D24 | Keine Telemetrie; Netzwerk nur für ausdrückliche KI-Anfragen und die (abschaltbare) Update-Prüfung. | Privatsphäre, Vertrauen. | S00 |
 | D25 | UI-Texte nur über i18n (DE/EN); Code, Kommentare, Commits auf Englisch; Plan und Protokolle auf Deutsch. | Konsistenz zwischen wechselnden KIs; Nutzer liest Plan und Protokolle. | S00 |
 | D26 | Design-These „Ein Lyric-Sheet, das den Takt kennt“: Chrome nativ und ruhig, Farbe lebt in der Inhaltsebene, Signatur = Reime im Textmarker-Stil (§3). | Apple-HIG-Branding + Craft-Linse: eigener Standpunkt statt Template. | S00 |
+| D27 | Frontend-Toolchain: **TypeScript 6.0.x** (nicht 7.x) und **ESLint 9.x** (nicht 10.x); tauri-specta `=2.0.0-rc.30` / specta `=2.0.0-rc.29` / specta-typescript `=0.0.16` exakt gepinnt; Tauri auf der 2.x-Linie (nicht 3.0-alpha). | typescript-eslint 8.75 unterstützt nur TS < 6.1, eslint-plugin-jsx-a11y nur ESLint ≤ 9; RC-Crates brechen sonst bei Updates. Hochziehen, sobald die Plugins nachziehen. | S01 |
+| D28 | IPC-Bindings werden per `pnpm bindings` (Cargo-Example `export_bindings`) erzeugt; der Test `src-tauri/tests/bindings.rs` lässt `cargo test` scheitern, solange `bindings.ts` veraltet ist. Bindings sind von Prettier/ESLint ausgenommen. | Präzisiert D05: Drift fällt schon lokal in `pnpm check` auf, nicht erst in CI; kein GUI-Start nötig. | S01 |
 
 ---
 
@@ -684,36 +686,65 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 **Voraussetzungen:** S00.
 
 **Aufgaben**
-- [ ] Tauri-v2-App mit React + TypeScript + Vite erzeugen (create-tauri-app nicht-interaktiv in einem temporären Ordner, dann in den Root übernehmen; vorhandene Dateien nicht überschreiben, `.gitignore` zusammenführen).
-- [ ] Identität festlegen: `productName` „LWH“, Identifier `com.lwh.lyricswritehelper` (**danach nie mehr ändern** – bestimmt die Datenpfade; nicht auf `.app` enden lassen), Version `0.1.0`, npm-Paket `lwh`, Rust-Crate `lwh` (lib `lwh_lib`).
-- [ ] Cargo-Workspace im Root: Mitglieder `src-tauri`, `crates/lwh-core`; `[workspace.package]` (edition 2024, rust-version, version), `[workspace.dependencies]`, `[workspace.lints]`; Profile `release` (lto „thin“, codegen-units 1, strip) und `[profile.dev.package."*"] opt-level = 2` (Dekodierung/DSP sonst im Debug unbrauchbar langsam).
-- [ ] `crates/lwh-core` mit Modul-Skeletten (`audio`, `analysis`, `phonetics`, `project`, `timing`, `export`), Fehlertyp (`thiserror`), Beispieltest.
-- [ ] Typisierte IPC (D05): tauri-specta einrichten, Bindings nach `src/lib/backend/bindings.ts` generieren (ohne GUI exportierbar, z. B. per Test oder Skript `pnpm bindings`), eingecheckt. Beispiel-Command `app_info` → `{ version, platform, arch, portable }`.
-- [ ] `src/lib/backend/` (D04): Interface `Backend`, `TauriBackend` (nutzt Bindings), `MockBackend`, Auswahl per Laufzeit-Erkennung (`isTauri()`); Platzhalter-UI nutzt es.
-- [ ] TypeScript strikt, Alias `@/` (tsconfig + Vite).
-- [ ] ESLint (Flat Config: typescript-eslint, react-hooks, jsx-a11y, i18next/no-literal-string), Prettier, `.editorconfig`.
-- [ ] Vitest + Testing Library + jsdom; Beispieltest.
-- [ ] Rust: `rust-toolchain.toml` (stable, rustfmt, clippy), `rustfmt.toml`, clippy sauber.
-- [ ] `package.json`: `packageManager` (pnpm 12.x), `engines.node >= 24`; Scripts `dev`, `build`, `tauri`, `lint`, `format`, `format:check`, `typecheck`, `test`, `test:rust`, `bindings`, `check` (alle Gates aus §0.5).
-- [ ] Sicherheit: CSP in `tauri.conf.json` (Startpunkt: `default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ipc: http://ipc.localhost` – `'unsafe-inline'` nur, wenn nötig), Capabilities minimal, Asset-Protokoll aus.
-- [ ] Hauptfenster: Standard 1280 × 800, Minimum 960 × 640, zentriert.
-- [ ] CI `.github/workflows/ci.yml` (push/PR auf `main`): Job „frontend“ (ubuntu: install, format:check, lint, typecheck, test, build), Job „rust“ (ubuntu mit `libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev`: fmt, clippy, test), Job „bindings“ (generierte Bindings aktuell? `git diff --exit-code`), optionaler Matrix-Build (Windows/macOS/Linux) per `workflow_dispatch`.
-- [ ] `README.md` (DE): Zweck, Voraussetzungen, Setup, Scripts, Verweis auf Plan und Konzept.
+- [x] Tauri-v2-App mit React + TypeScript + Vite erzeugen (create-tauri-app nicht-interaktiv in einem temporären Ordner, dann in den Root übernehmen; vorhandene Dateien nicht überschreiben, `.gitignore` zusammenführen).
+- [x] Identität festlegen: `productName` „LWH“, Identifier `com.lwh.lyricswritehelper` (**danach nie mehr ändern** – bestimmt die Datenpfade; nicht auf `.app` enden lassen), Version `0.1.0`, npm-Paket `lwh`, Rust-Crate `lwh` (lib `lwh_lib`).
+- [x] Cargo-Workspace im Root: Mitglieder `src-tauri`, `crates/lwh-core`; `[workspace.package]` (edition 2024, rust-version, version), `[workspace.dependencies]`, `[workspace.lints]`; Profile `release` (lto „thin“, codegen-units 1, strip) und `[profile.dev.package."*"] opt-level = 2` (Dekodierung/DSP sonst im Debug unbrauchbar langsam).
+- [x] `crates/lwh-core` mit Modul-Skeletten (`audio`, `analysis`, `phonetics`, `project`, `timing`, `export`), Fehlertyp (`thiserror`), Beispieltest.
+- [x] Typisierte IPC (D05): tauri-specta einrichten, Bindings nach `src/lib/backend/bindings.ts` generieren (ohne GUI exportierbar, z. B. per Test oder Skript `pnpm bindings`), eingecheckt. Beispiel-Command `app_info` → `{ version, platform, arch, portable }`.
+- [x] `src/lib/backend/` (D04): Interface `Backend`, `TauriBackend` (nutzt Bindings), `MockBackend`, Auswahl per Laufzeit-Erkennung (`isTauri()`); Platzhalter-UI nutzt es.
+- [x] TypeScript strikt, Alias `@/` (tsconfig + Vite).
+- [x] ESLint (Flat Config: typescript-eslint, react-hooks, jsx-a11y, i18next/no-literal-string), Prettier, `.editorconfig`.
+- [x] Vitest + Testing Library + jsdom; Beispieltest.
+- [x] Rust: `rust-toolchain.toml` (stable, rustfmt, clippy), `rustfmt.toml`, clippy sauber.
+- [x] `package.json`: `packageManager` (pnpm 12.x), `engines.node >= 24`; Scripts `dev`, `build`, `tauri`, `lint`, `format`, `format:check`, `typecheck`, `test`, `test:rust`, `bindings`, `check` (alle Gates aus §0.5).
+- [x] Sicherheit: CSP in `tauri.conf.json` (Startpunkt: `default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ipc: http://ipc.localhost` – `'unsafe-inline'` nur, wenn nötig), Capabilities minimal, Asset-Protokoll aus.
+- [x] Hauptfenster: Standard 1280 × 800, Minimum 960 × 640, zentriert.
+- [x] CI `.github/workflows/ci.yml` (push/PR auf `main`): Job „frontend“ (ubuntu: install, format:check, lint, typecheck, test, build), Job „rust“ (ubuntu mit `libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev`: fmt, clippy, test), Job „bindings“ (generierte Bindings aktuell? `git diff --exit-code`), optionaler Matrix-Build (Windows/macOS/Linux) per `workflow_dispatch`.
+- [x] `README.md` (DE): Zweck, Voraussetzungen, Setup, Scripts, Verweis auf Plan und Konzept.
 
 **Hinweise**
 - create-tauri-app legt ggf. `src-tauri/.gitignore` (`/target`, `/gen/schemas`) an – beibehalten.
 - Die erste Tauri-Kompilierung dauert mehrere Minuten – Timeouts großzügig wählen.
 
 **Akzeptanzkriterien**
-- [ ] `pnpm install && pnpm check` grün (Windows).
-- [ ] `pnpm tauri dev` öffnet das Fenster; die Platzhalter-UI zeigt Version/Plattform über typisierte IPC.
-- [ ] `pnpm tauri build` erzeugt einen Windows-Installer (einmalig zur Toolchain-Validierung).
-- [ ] `pnpm dev` im Browser zeigt die Platzhalter-UI mit `MockBackend` ohne Fehler.
-- [ ] CI-Workflow syntaktisch valide (wenn verfügbar mit `actionlint` geprüft).
+- [x] `pnpm install && pnpm check` grün (Windows).
+- [x] `pnpm tauri dev` öffnet das Fenster; die Platzhalter-UI zeigt Version/Plattform über typisierte IPC.
+- [x] `pnpm tauri build` erzeugt einen Windows-Installer (einmalig zur Toolchain-Validierung).
+- [x] `pnpm dev` im Browser zeigt die Platzhalter-UI mit `MockBackend` ohne Fehler.
+- [x] CI-Workflow syntaktisch valide (wenn verfügbar mit `actionlint` geprüft).
 
 **Commit:** `feat(S01): project foundation with tauri v2, workspace, typed ipc and tooling`
 
-> **Status:** ⬜ offen
+> **Status:** ✅ erledigt · **Datum:** 2026-12-09 · **Ausgeführt von:** Claude Opus 5.5 (Claude Code) · **Commit:** `feat(S01): project foundation with tauri v2, workspace, typed ipc and tooling`
+>
+> **Zusammenfassung:** Tauri-v2-App (React 19 + TypeScript + Vite 8) im Repo-Root mit Cargo-Workspace (`src-tauri` + `crates/lwh-core`). Die typisierte IPC läuft über tauri-specta: `app_info` liefert Version, Plattform, Architektur und Portable-Modus; die Platzhalter-UI zeigt das in der Desktop-App (`TauriBackend`) und im normalen Browser (`MockBackend`), DE/EN über i18next. `pnpm check` bündelt alle Gates (Prettier, ESLint, tsc, Vitest, rustfmt, Clippy `-D warnings`, cargo test, Vite-Build). CI-Workflow mit Frontend-, Rust- und optionalem Matrix-Build-Job.
+>
+> **Abweichungen vom Plan:**
+> - 🔧 Korrektur: TypeScript 6.0.3 statt 7.0 und ESLint 9.39 statt 10 (D27) — Grund: typescript-eslint 8.75 verlangt TS < 6.1, eslint-plugin-jsx-a11y ESLint ≤ 9 — Auswirkung: beim Update der Plugins neu prüfen.
+> - 🔧 Korrektur: tauri-specta rc.30 braucht nur `#[tauri::command]` (kein `#[specta::specta]` mehr) und setzt Tauri ≥ 2.13 voraus; Versionen exakt gepinnt (D27) — Grund: aktuelle API — Auswirkung: neue Commands nur in `src-tauri/src/ipc.rs` in `collect_commands!` eintragen, Typen mit `#[derive(Serialize, specta::Type)]`.
+> - 🔧 Korrektur: `tsconfig.json` ist eine Solution-Datei mit Referenzen auf `tsconfig.app.json` (src) und `tsconfig.node.json` (vite/eslint-Konfiguration) — Grund: der typescript-eslint-Project-Service findet sonst `vite.config.ts` nicht — Auswirkung: `pnpm typecheck` prüft beide Projekte.
+> - ✨ Verbesserung: i18n-Grundgerüst vorgezogen (i18next + react-i18next, `src/i18n/locales/{de,en}.json`, typisierte Schlüssel, Erkennung der OS-Sprache mit Fallback `en`, Test auf Schlüsselparität und leere Werte, `<html lang>` synchron) — Grund: die Lint-Regel `i18next/no-literal-string` ist ab S01 aktiv und sollte ohne Ausnahmen gelten — Auswirkung: S02 ergänzt nur noch Einstellung, Laufzeitwechsel und Menü (✎ in S02).
+> - ✨ Verbesserung: Bindings-Aktualität wird schon von `cargo test` geprüft (D28); der CI-Bindings-Check ist ein Schritt im Rust-Job statt eines eigenen Jobs — Grund: spart in CI eine komplette Tauri-Kompilierung, Drift fällt lokal auf.
+> - ✨ Verbesserung: CSP strenger als geplant – `style-src 'self'` **ohne** `'unsafe-inline'`, zusätzlich `object-src 'none'`, `base-uri 'self'`, `form-action 'none'`, `frame-ancestors 'none'`; Asset-Protokoll explizit aus; Capabilities nur `core:default` (Opener-Plugin aus dem Template entfernt) — Grund: Least Privilege (§2.6); im Release-Build ohne CSP-Fehler geprüft — Auswirkung: S02 prüft, ob Radix/Sonner Inline-Styles brauchen (✎ in S02).
+> - ✨ Verbesserung: Fehlervertrag schon angelegt: `lwh_core::Error` mit stabilen `ErrorCode`s (`io`, `invalidArgument`) und `CommandError { code, message, details? }` in `src-tauri/src/error.rs` (als Typ in den Bindings) — Grund: alle späteren Commands bauen darauf auf.
+> - ✨ Verbesserung: minimale Portable-Erkennung (`src-tauri/src/storage/portable.rs`, `portable.flag` oder `data/` neben der Exe, mit Tests) für `app_info.portable` — Grund: Plan verlangt das Feld schon in S01 — Auswirkung: S02 baut `AppPaths` darauf auf.
+> - ✨ Verbesserung: `platform` ist ein Enum (`windows | macos | linux | other`) statt eines freien Strings — Grund: passt direkt auf `data-platform` in S02.
+> - ✨ Verbesserung: Release-Profil ohne das `panic = "abort"` des Templates — Grund: mit Unwinding reißt eine Panik in einem Hintergrund-Thread (Analyse, Audio) nicht die ganze App mit — Auswirkung: Threads in S03+ können Panics abfangen.
+> - ✨ Verbesserung: Workspace-Lints (u. a. Clippy `unwrap_used`/`expect_used`/`dbg_macro`/`print_*`, in Tests per `clippy.toml` erlaubt), `lwh-core` mit `#![forbid(unsafe_code)]` und `#![warn(missing_docs)]` — Grund: setzt §4.2 maschinell durch.
+> - ✨ Verbesserung: Mobile-HMR-Konfiguration (`TAURI_DEV_HOST`) aus `vite.config.ts` entfernt, `mainBinaryName` = `lwh`, Version in `tauri.conf.json` weggelassen (kommt aus dem Workspace-`Cargo.toml`), leeres Favicon (`data:,`) gegen einen 404 — Grund: Desktop-only, eine Versionsquelle weniger, saubere Konsole.
+> - ⏩ Verschoben: eigenes App-Icon → S15 (bis dahin Tauri-Standard-Icons).
+>
+> **Angepasste spätere Schritte:** S02 (i18n teilweise erledigt, CSP-Hinweis, Platzhalter-Dateien)
+> **Verifikation:** `pnpm check` ✅ · `pnpm tauri build` ✅ (`LWH_0.1.0_x64_en-US.msi` 2,96 MiB, `LWH_0.1.0_x64-setup.exe` 1,99 MiB) · Tests: 11 Rust / 14 TS · `actionlint` 1.7.12 ✅ (per `go install`, Shellcheck-Integration nicht geprüft) · manuell: `pnpm tauri dev` – Fenster öffnet, Platzhalter zeigt 0.1.0 / Windows / x86_64 / Desktop-App über die IPC, keine Fehler in Terminal und Webview-Konsole (per WebView2-DevTools-Protokoll ausgelesen); `pnpm dev` in headless Chrome (de-DE) – deutsche Texte, „Browser-Demo“, keine Konsolenfehler; Release-Exe mit `portable.flag` in leerem Ordner – „Portabler Modus: Ja“, keine CSP-Verstöße. Werkzeugversionen wie §4.1; installiert wurden Tauri 2.13.0, Vite 8.4.2, React 19.3.1, Vitest 5.1.2.
+> **Design-Checkliste §3.11:** – (kein UI-Schritt; Platzhalter-UI wird in S02 ersetzt)
+> **Bekannte Probleme / offene Punkte:** CI ist mangels Remote noch nie gelaufen – beim ersten Push prüfen. Die Tauri-CLI meldet bei jedem Lauf „dependency has workspace inheritance enabled“ (nur Info). Im portablen Lauf landen die WebView2-Daten noch unter `%LOCALAPPDATA%` (Lösung in S02 laut Plan). `lwh-core` selbst wird im Dev-Profil unoptimiert gebaut – falls DSP-Tests in S05 zu langsam sind, `[profile.dev.package.lwh-core] opt-level = 1` ergänzen.
+> **Hinweise für den nächsten Schritt:**
+> - Neuer Command: Funktion mit `#[tauri::command]` unter `src-tauri/src/commands/`, in `ipc.rs` in `collect_commands!` aufnehmen, `pnpm bindings`, dann im Interface `Backend` (`src/lib/backend/types.ts`) und in **beiden** Implementierungen ergänzen. Fehler als `Result<T, CommandError>` zurückgeben; für typisierte Fehler im Frontend ggf. `ErrorHandlingMode::Result` im Builder setzen.
+> - Backend-Zugriff in React über `useBackend()`; Bereitstellung per `<BackendContext value={…}>` (React-19-Syntax) in `src/main.tsx`, in Tests mit `new MockBackend({...})`.
+> - `i18next/no-literal-string` läuft im Standardmodus (nur JSX-Text wird geprüft); Strings in `.ts`-Dateien (z. B. Fehlermeldungen fürs Log) sind erlaubt, UI-Texte trotzdem nur über `t()`.
+> - Webview selbst prüfen: `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222 pnpm tauri dev`, dann per DevTools-Protokoll (`http://127.0.0.1:9222/json`) Konsole, DOM und Screenshots auslesen. Für den Browser-Demo-Modus ist Chrome installiert (headless nutzbar); Playwright-Browser liegen im Cache unter `%LOCALAPPDATA%\ms-playwright`.
+> - Platzhalter zum Ersetzen: `src/app/App.tsx`, `src/styles/global.css` (nur Systemfarben), Schlüssel `placeholder.*` in den Locales.
+> - Hauptfenster ist noch in `tauri.conf.json` definiert (S02 verlegt es wie geplant ins Rust-Setup).
 
 ---
 
@@ -741,7 +772,9 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 
 **Aufgaben – i18n**
 - [ ] i18next + react-i18next, `de.json`/`en.json`; Sprache: Einstellung → OS-Sprache → `en`; Laufzeitwechsel ohne Neustart (UI, Menü, Einstellungsfenster, `<html lang>`).
+  ✎ S01: Grundgerüst existiert (`src/i18n/index.ts` mit `initI18n()`/`detectUiLanguage()`, typisierte Schlüssel, `<html lang>`-Sync). Offen: Einstellung vorschalten, Laufzeitwechsel inkl. Menü und Einstellungsfenster.
 - [ ] Test für Schlüsselparität; ESLint-Regel gegen Literal-Strings aktiv.
+  ✎ S01: beides erledigt (`src/i18n/locales.test.ts`, `eslint.config.js`).
 
 **Aufgaben – Rust: Pfade, Einstellungen, Logging**
 - [ ] `storage::paths::AppPaths` (D20): Portable-Erkennung (Datei `portable.flag` **oder** Ordner `data/` neben der ausführbaren Datei; macOS zusätzlich neben dem `.app`-Bundle); liefert `config`, `data`, `cache`, `logs`, `recovery` – portabel alles unter `<exe-dir>/data/…`, sonst OS-Standard. Unit-Tests mit temporären Ordnern.
@@ -764,6 +797,8 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 - `Menu.setAsAppMenu()` setzt unter Windows/Linux das Menü auch für weitere Fenster – Einstellungs- und Bühnenfenster brauchen ein eigenes oder gar kein Menü.
 - Fenster aus JS zu erzeugen erfordert passende Capabilities (aktuelle Permission-Namen prüfen).
 - Oberflächengröße über den Webview-Zoom; die Lyrics-Schriftgröße bleibt eine separate Einstellung.
+- ✎ S01: Die CSP erlaubt bisher **keine** Inline-Styles (`style-src 'self'`). Radix (react-remove-scroll), Sonner u. a. fügen `<style>`-Elemente ein – im Release-Build (`pnpm tauri build`, Konsole per WebView2-DevTools prüfen) testen und `'unsafe-inline'` für `style-src` nur bei Bedarf ergänzen (als 🔧 dokumentieren). Plugins (os, log, opener …) brauchen jeweils ihre Permissions in `src-tauri/capabilities/default.json`.
+- ✎ S01: Platzhalter `src/app/App.tsx` und `src/styles/global.css` werden durch die Shell bzw. `tokens.css` ersetzt; die Schlüssel `placeholder.*` entfernen.
 
 **Akzeptanzkriterien**
 - [ ] Systemwechsel hell/dunkel wird zur Laufzeit übernommen; Kontrast-Test grün.

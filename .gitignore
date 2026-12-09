@@ -12,6 +12,9 @@ coverage/
 playwright-report/
 test-results/
 
+# Local overrides (Vite *.local env files etc.)
+*.local
+
 # Generated data (built from sources in tools/, see plan S10)
 *.sqlite
 *.sqlite-journal

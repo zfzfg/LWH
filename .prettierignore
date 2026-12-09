@@ -1,0 +1,11 @@
+# Generated / vendored
+pnpm-lock.yaml
+dist/
+target/
+coverage/
+src-tauri/gen/
+src/lib/backend/bindings.ts
+
+# Plan and concept are maintained by hand (German typography, wide tables)
+lwh_umsetzungsplan.md
+lwh_konzept_architektur.md
