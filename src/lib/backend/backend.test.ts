@@ -1,13 +1,57 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  fileNameFromPath,
+  isSupportedAudioPath,
+  pickDroppedAudioPath,
+  stripFileExtension,
+} from '@/lib/audio/formats';
 import { platformFromUserAgent } from '@/lib/platform';
+import { createProjectFromAudioImport } from '@/lib/project/types';
 import { DEFAULT_SETTINGS } from './defaults';
 import { MockBackend, applySettingsPatch } from './mock-backend';
 import { createBackend } from './select';
 import { TauriBackend } from './tauri-backend';
 
+const mockInvoke = vi.fn();
+const mockDialogOpen = vi.fn();
+const mockOnDragDropEvent = vi.fn();
+const mockListen = vi.fn();
+
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({ label: 'main' }),
 }));
+
+vi.mock('@tauri-apps/api/core', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    invoke: (...args: unknown[]) => mockInvoke(...args) as Promise<unknown>,
+    Channel: class MockChannel {
+      onmessage: (msg: unknown) => void = () => undefined;
+    },
+  };
+});
+
+vi.mock('@tauri-apps/api/event', () => ({
+  listen: (...args: unknown[]) => mockListen(...args) as Promise<unknown>,
+}));
+
+vi.mock('@tauri-apps/api/webview', () => ({
+  getCurrentWebview: () => ({
+    onDragDropEvent: (...args: unknown[]) => mockOnDragDropEvent(...args) as Promise<unknown>,
+  }),
+}));
+
+vi.mock('@tauri-apps/plugin-dialog', () => ({
+  open: (...args: unknown[]) => mockDialogOpen(...args) as Promise<unknown>,
+}));
+
+afterEach(() => {
+  mockInvoke.mockReset();
+  mockDialogOpen.mockReset();
+  mockOnDragDropEvent.mockReset();
+  mockListen.mockReset();
+});
 
 describe('createBackend', () => {
   it('uses the mock outside Tauri and the IPC backend inside', () => {
@@ -21,6 +65,63 @@ describe('createBackend', () => {
     globalThis.location.hash = '#/settings';
     expect(createBackend(false).window).toBe('settings');
     globalThis.location.hash = '';
+  });
+});
+
+describe('TauriBackend audio wrappers', () => {
+  it('normalizes generated specta floats and reads binary peak levels', async () => {
+    const tauri = new TauriBackend();
+    const rawPeaks = new Int16Array([-12000, 14000, 7500]);
+    mockInvoke.mockResolvedValueOnce({
+      audio: {
+        path: 'C:/Beats/Test.mp3',
+        fileName: 'Test.mp3',
+        hash: 'blake3:abc',
+        durationSec: null,
+        sampleRate: 44100,
+        channels: 2,
+      },
+      metadata: {
+        durationSec: null,
+        sampleRate: 44100,
+        channels: 2,
+        codec: 'mp3',
+        tags: { title: 'Test Tag' },
+      },
+      peaks: {
+        sampleRate: 44100,
+        totalFrames: 128,
+        levels: [{ level: 0, framesPerBucket: 128, bucketCount: 1 }],
+      },
+      longAudioWarning: false,
+    });
+    const imported = await tauri.importAudio('C:/Beats/Test.mp3');
+    expect(imported.audio.durationSec).toBe(0);
+    expect(imported.metadata.tags.title).toBe('Test Tag');
+
+    mockInvoke.mockResolvedValueOnce(rawPeaks.buffer);
+    const peaks = await tauri.getAudioPeaks(0);
+    expect(Array.from(peaks)).toEqual([-12000, 14000, 7500]);
+  });
+
+  it('passes audio extension filter to dialog plugin and translates drag-drop events', async () => {
+    const tauri = new TauriBackend();
+    mockDialogOpen.mockResolvedValueOnce('C:/Beats/track.flac');
+    expect(await tauri.pickAudioFile('Audio')).toBe('C:/Beats/track.flac');
+    expect(mockDialogOpen).toHaveBeenCalledWith(
+      expect.objectContaining({
+        multiple: false,
+        filters: [expect.objectContaining({ name: 'Audio' })],
+      }),
+    );
+
+    const dropCb = vi.fn();
+    mockOnDragDropEvent.mockImplementationOnce((cb: (ev: { payload: unknown }) => void) => {
+      cb({ payload: { type: 'drop', paths: ['C:/Beats/track.wav'], position: { x: 0, y: 0 } } });
+      return Promise.resolve(() => undefined);
+    });
+    await tauri.onFileDrop(dropCb);
+    expect(dropCb).toHaveBeenCalledWith({ type: 'drop', paths: ['C:/Beats/track.wav'] });
   });
 });
 
@@ -49,6 +150,53 @@ describe('MockBackend', () => {
     await backend.updateSettings({ uiLanguage: 'en' });
     expect(listener).toHaveBeenCalledTimes(1);
   });
+
+  it('simulates multi-stage audio import, peak pyramid fetch, and playback status updates', async () => {
+    const backend = new MockBackend();
+    const stages: string[] = [];
+    const subListener = vi.fn();
+    const sub = await backend.subscribePlayback(subListener);
+    expect(sub.initial.state).toBe('stopped');
+
+    const imported = await backend.importAudio('/music/Midnight_Beat.wav', (p) =>
+      stages.push(p.stage),
+    );
+    expect(stages).toEqual(['hashing', 'decoding', 'resampling', 'buildingPeaks']);
+    expect(imported.peaks.levels.length).toBeGreaterThan(1);
+
+    const topLevel = imported.peaks.levels[imported.peaks.levels.length - 1];
+    expect(topLevel).toBeDefined();
+    if (!topLevel) return;
+    const peaks = await backend.getAudioPeaks(topLevel.level);
+    expect(peaks.length).toBe(topLevel.bucketCount * 3);
+
+    await backend.playbackPlay();
+    expect(subListener).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'playing' }));
+    await backend.playbackPause();
+    expect(subListener).toHaveBeenLastCalledWith(expect.objectContaining({ state: 'paused' }));
+    sub.unlisten();
+  });
+
+  it('supports device selection and device-lost pause notifications', async () => {
+    const backend = new MockBackend();
+    await backend.importAudio('/music/beat.wav');
+    const devices = await backend.getAudioDevices();
+    expect(devices.length).toBe(2);
+
+    const deviceListener = vi.fn();
+    const unlisten = await backend.onAudioDeviceChanged(deviceListener);
+    await backend.playbackPlay();
+    backend.emitDeviceChanged({
+      deviceId: 'mock-default',
+      deviceName: 'Studio Output (Demo)',
+      reason: 'deviceLost',
+      paused: true,
+    });
+    expect(deviceListener).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: 'deviceLost', paused: true }),
+    );
+    unlisten();
+  });
 });
 
 describe('applySettingsPatch', () => {
@@ -56,12 +204,75 @@ describe('applySettingsPatch', () => {
     const next = applySettingsPatch(DEFAULT_SETTINGS, {
       uiScale: 500,
       editorFontSize: 3,
+      audioOutputDevice: 'dev-1',
       panelLayout: { ...DEFAULT_SETTINGS.panelLayout, sidebarWidth: 10 },
     });
     expect(next.uiScale).toBe(200);
     expect(next.editorFontSize).toBe(14);
+    expect(next.audioOutputDevice).toBe('dev-1');
     expect(next.panelLayout.sidebarWidth).toBe(180);
     expect(next.uiLanguage).toBe('system');
+  });
+});
+
+describe('audio format helpers and project builder', () => {
+  it('detects supported extensions and rejects non-audio files', () => {
+    expect(isSupportedAudioPath('C:\\Music\\beat.MP3')).toBe(true);
+    expect(isSupportedAudioPath('/tmp/beat.opus')).toBe(true);
+    expect(isSupportedAudioPath('/tmp/lyrics.txt')).toBe(false);
+    expect(pickDroppedAudioPath(['/tmp/notes.txt', '/tmp/cover.png'])).toEqual({
+      kind: 'unsupported',
+      fileName: 'notes.txt',
+    });
+    expect(pickDroppedAudioPath(['/tmp/notes.txt', '/tmp/beat.flac'])).toEqual({
+      kind: 'audio',
+      path: '/tmp/beat.flac',
+    });
+    expect(fileNameFromPath('C:\\Beats\\Summer.aiff')).toBe('Summer.aiff');
+    expect(stripFileExtension('Summer.Beat.wav')).toBe('Summer.Beat');
+  });
+
+  it('creates an untitled project with tag title or filename stem fallback', () => {
+    const baseAudio = {
+      path: 'C:/Beats/Dark_Trap_140.mp3',
+      fileName: 'Dark_Trap_140.mp3',
+      hash: 'blake3:123',
+      durationSec: 180,
+      sampleRate: 44100,
+      channels: 2,
+    };
+    const withoutTags = createProjectFromAudioImport(
+      {
+        audio: baseAudio,
+        metadata: { durationSec: 180, sampleRate: 44100, channels: 2, codec: 'mp3', tags: {} },
+        peaks: { sampleRate: 44100, totalFrames: 180 * 44100, levels: [] },
+        longAudioWarning: false,
+      },
+      'de',
+      new Date('2026-12-09T12:00:00Z'),
+    );
+    expect(withoutTags.meta.title).toBe('Dark_Trap_140');
+    expect(withoutTags.meta.songLanguage).toBe('de');
+    expect(withoutTags.grid).toBeNull();
+    expect(withoutTags.sections).toEqual([]);
+
+    const withTags = createProjectFromAudioImport(
+      {
+        audio: baseAudio,
+        metadata: {
+          durationSec: 180,
+          sampleRate: 44100,
+          channels: 2,
+          codec: 'mp3',
+          tags: { title: 'Midnight Haze', artist: 'Kira' },
+        },
+        peaks: { sampleRate: 44100, totalFrames: 180 * 44100, levels: [] },
+        longAudioWarning: false,
+      },
+      'en',
+    );
+    expect(withTags.meta.title).toBe('Midnight Haze');
+    expect(withTags.meta.artist).toBe('Kira');
   });
 });
 

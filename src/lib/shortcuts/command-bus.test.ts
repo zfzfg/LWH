@@ -26,9 +26,13 @@ describe('command bus', () => {
     expect(executeCommand('view.toggleSidebar', 'keyboard', 1000)).toBe(true);
     expect(executeCommand('view.toggleSidebar', 'menu', 1000 + DEDUPE_WINDOW_MS - 1)).toBe(false);
     expect(executeCommand('view.toggleSidebar', 'menu', 1000 + DEDUPE_WINDOW_MS + 1)).toBe(true);
-    // Repeated presses from the same source are never deduplicated.
+    // Repeated presses from the same source, or UI clicks + keyboard triggers, are not deduplicated.
     expect(executeCommand('view.toggleSidebar', 'menu', 1000 + DEDUPE_WINDOW_MS + 2)).toBe(true);
-    expect(run).toHaveBeenCalledTimes(3);
+    expect(executeCommand('view.toggleSidebar', 'ui', 1000 + DEDUPE_WINDOW_MS + 3)).toBe(true);
+    expect(executeCommand('view.toggleSidebar', 'keyboard', 1000 + DEDUPE_WINDOW_MS + 4)).toBe(
+      true,
+    );
+    expect(run).toHaveBeenCalledTimes(5);
   });
 
   it('unregistering an old handler keeps a newer one', () => {

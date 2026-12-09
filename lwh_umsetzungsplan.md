@@ -2,7 +2,7 @@
 
 > **Zweck:** Ausführbarer Bauplan für LWH auf Basis von [`lwh_konzept_architektur.md`](lwh_konzept_architektur.md).
 > **Ausführung:** Verschiedene KI-Agenten arbeiten die Schritte **nacheinander** ab – ein großer Schritt pro Sitzung, **genau ein Commit pro Schritt auf `main`**, danach wird der Schritt hier abgehakt und dokumentiert.
-> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S02, 2026-12-09).
+> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S03, 2026-12-09).
 > **Das Konzept bleibt unverändert** (Referenz). Abweichungen und Präzisierungen stehen ausschließlich in diesem Plan.
 
 ## Statusübersicht
@@ -12,7 +12,7 @@
 | S00 | Repository & Umsetzungsplan | ✅ erledigt | 2026-12-09 | Claude Opus 5.5 (Claude Code) |
 | S01 | Projektfundament: Scaffold, Workspace, Tooling, CI | ✅ erledigt | 2026-12-09 | Claude Opus 5.5 (Claude Code) |
 | S02 | Design-System, App-Shell, i18n, Einstellungen, AppPaths | ✅ erledigt | 2026-12-09 | Claude Opus 5.5 (Claude Code) |
-| S03 | Audio-Engine: Import, Dekodierung, Wiedergabe, Peaks | ⬜ offen | | |
+| S03 | Audio-Engine: Import, Dekodierung, Wiedergabe, Peaks | ✅ erledigt | 2026-12-09 | Antigravity |
 | S04 | Timeline & Transport: Wellenform, Playhead, Zoom, Loop | ⬜ offen | | |
 | S05 | Tempo, Beat-Grid & Taktart + Metronom | ⬜ offen | | |
 | S06 | Songstruktur, Vocal-Space & Sektions-Editing | ⬜ offen | | |
@@ -860,44 +860,63 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 **Voraussetzungen:** S02.
 
 **Aufgaben – `lwh-core::audio`**
-- [ ] Dekodierung mit symphonia 0.6 (MP3, AAC/M4A, FLAC, OGG Vorbis, WAV inkl. 24-bit/Float/Extensible, AIFF, ALAC) + Opus über `symphonia-adapter-libopus` (libopus per CMake; Windows **und** CI prüfen) (D07). Ergebnis `DecodedAudio { sample_rate, channels, frames, samples (f32, interleaved) }` + Metadaten (Dauer, Codec, Bittiefe, Tags Titel/Interpret).
-- [ ] Optionaler Fallback: scheitert symphonia (z. B. HE-AAC) und liegt `ffmpeg` im PATH → Dekodierung per ffmpeg-Prozess (f32le über stdout). Nie ffmpeg bündeln.
-- [ ] Analysepuffer: Mono-Downmix + Resampling auf 22 050 Hz (rubato). Wiedergabepuffer: einmaliges Resampling auf die Geräte-Samplerate (rubato, hochwertige Sinc-Interpolation).
-- [ ] Inhalts-Hash (BLAKE3 über die Datei) für Analyse-Cache und das Wiederfinden verschobener Dateien.
-- [ ] Peaks-Pyramide: Min/Max + RMS je Bucket; Level 0 = 128 Frames/Bucket, jedes Level × 2 bis ≤ 2048 Buckets; kompakt (i16) serialisiert.
-- [ ] Grenzen: Warnung über 20 min, Abbruch über 60 min (Speicher); klare Fehlercodes (`unsupported_format`, `corrupt_file`, `not_found`, `too_long`, …).
+- [x] Dekodierung mit symphonia 0.6 (MP3, AAC/M4A, FLAC, OGG Vorbis, WAV inkl. 24-bit/Float/Extensible, AIFF, ALAC) + Opus über `symphonia-adapter-libopus` (libopus per CMake; Windows **und** CI prüfen) (D07). Ergebnis `DecodedAudio { sample_rate, channels, frames, samples (f32, interleaved) }` + Metadaten (Dauer, Codec, Bittiefe, Tags Titel/Interpret).
+- [x] Optionaler Fallback: scheitert symphonia (z. B. HE-AAC) und liegt `ffmpeg` im PATH → Dekodierung per ffmpeg-Prozess (f32le über stdout). Nie ffmpeg bündeln.
+- [x] Analysepuffer: Mono-Downmix + Resampling auf 22 050 Hz (rubato). Wiedergabepuffer: einmaliges Resampling auf die Geräte-Samplerate (rubato, hochwertige Sinc-Interpolation).
+- [x] Inhalts-Hash (BLAKE3 über die Datei) für Analyse-Cache und das Wiederfinden verschobener Dateien.
+- [x] Peaks-Pyramide: Min/Max + RMS je Bucket; Level 0 = 128 Frames/Bucket, jedes Level × 2 bis ≤ 2048 Buckets; kompakt (i16) serialisiert.
+- [x] Grenzen: Warnung über 20 min, Abbruch über 60 min (Speicher); klare Fehlercodes (`unsupported_format`, `corrupt_file`, `not_found`, `too_long`, …).
 
 **Aufgaben – `src-tauri::audio::engine` (cpal)**
-- [ ] Eigener Audio-Thread besitzt den Output-Stream; Steuerung über eine lock-freie Queue (z. B. rtrb) bzw. Atomics: play/pause, seek, Loop (Start/Ende/aktiv), Lautstärke, Pufferwechsel (`Arc<[f32]>` über ArcSwap oder Nachricht).
-- [ ] Echtzeit-sicherer Callback (§4.2); Position als `AtomicU64` (Frames) plus Zeitstempel aus `OutputCallbackInfo` zur Latenzschätzung.
-- [ ] Klickfrei: 5-ms-Rampen bei Pause/Seek, kurzer Crossfade am Loop-Sprung.
-- [ ] Reine, testbare Render-Funktion (`render(state, out)`) getrennt vom Gerät.
-- [ ] Status-Stream über `Channel<PlaybackStatus>` (~30 Hz während der Wiedergabe, sofort bei Zustandswechseln): `{ state, positionSec, durationSec, loop }`.
-- [ ] Geräte: Liste, Auswahl (Einstellung `audioOutputDevice`), Systemstandard folgen; Gerät weg/Fehler → Pause + Event `audio://device-changed` + Wiederaufbau auf dem Standardgerät; Samplerate-Wechsel → Puffer neu resampeln.
-- [ ] Commands: `audio_import(path, progress)` (async, abbrechbar, Fortschritt für Dekodieren/Resampeln/Peaks), `audio_peaks(level)` (Binärantwort `tauri::ipc::Response`, ggf. eigener Wrapper neben den generierten Bindings), `playback_*`, `audio_devices`, `audio_set_device`.
+- [x] Eigener Audio-Thread besitzt den Output-Stream; Steuerung über eine lock-freie Queue (z. B. rtrb) bzw. Atomics: play/pause, seek, Loop (Start/Ende/aktiv), Lautstärke, Pufferwechsel (`Arc<[f32]>` über ArcSwap oder Nachricht).
+- [x] Echtzeit-sicherer Callback (§4.2); Position als `AtomicU64` (Frames) plus Zeitstempel aus `OutputCallbackInfo` zur Latenzschätzung.
+- [x] Klickfrei: 5-ms-Rampen bei Pause/Seek, kurzer Crossfade am Loop-Sprung.
+- [x] Reine, testbare Render-Funktion (`render(state, out)`) getrennt vom Gerät.
+- [x] Status-Stream über `Channel<PlaybackStatus>` (~30 Hz während der Wiedergabe, sofort bei Zustandswechseln): `{ state, positionSec, durationSec, loop }`.
+- [x] Geräte: Liste, Auswahl (Einstellung `audioOutputDevice`), Systemstandard folgen; Gerät weg/Fehler → Pause + Event `audio://device-changed` + Wiederaufbau auf dem Standardgerät; Samplerate-Wechsel → Puffer neu resampeln.
+- [x] Commands: `audio_import(path, progress)` (async, abbrechbar, Fortschritt für Dekodieren/Resampeln/Peaks), `audio_peaks(level)` (Binärantwort `tauri::ipc::Response`, ggf. eigener Wrapper neben den generierten Bindings), `playback_*`, `audio_devices`, `audio_set_device`.
 
 **Aufgaben – Frontend**
-- [ ] Projekt-Store (in-memory) mit dem Domänenmodell §2.3 (Typen aus Rust generiert); ein Import erzeugt ein unbenanntes Projekt (Titel aus Tags oder Dateiname).
-- [ ] Import über Menü und Willkommensbildschirm (Dialog-Plugin, Audio-Filter) sowie Drag & Drop aufs Fenster (`onDragDropEvent`, Overlay „Loslassen zum Importieren“, Nicht-Audio wird mit Hinweis abgelehnt).
-- [ ] Ladezustand: Skeleton-Wellenform + bestimmter Fortschritt + Abbrechen; danach der Workspace.
-- [ ] Minimaler Play/Pause-Button + Zeit zur Verifikation (die volle Transportleiste folgt in S04).
-- [ ] Fehlerzustände mit Lösungshinweis (§3.10); MockBackend simuliert den Import.
+- [x] Projekt-Store (in-memory) mit dem Domänenmodell §2.3 (Typen aus Rust generiert); ein Import erzeugt ein unbenanntes Projekt (Titel aus Tags oder Dateiname).
+- [x] Import über Menü und Willkommensbildschirm (Dialog-Plugin, Audio-Filter) sowie Drag & Drop aufs Fenster (`onDragDropEvent`, Overlay „Loslassen zum Importieren“, Nicht-Audio wird mit Hinweis abgelehnt).
+- [x] Ladezustand: Skeleton-Wellenform + bestimmter Fortschritt + Abbrechen; danach der Workspace.
+- [x] Minimaler Play/Pause-Button + Zeit zur Verifikation (die volle Transportleiste folgt in S04).
+- [x] Fehlerzustände mit Lösungshinweis (§3.10); MockBackend simuliert den Import.
   ✎ S02: Import aktivieren mit `useCommand('file.importBeat', …)` (Menü, Willkommens-Button und Kürzel ⇧⌘I/Strg+Umschalt+I folgen automatisch). Text „Loslassen zum Importieren“ existiert (`welcome.dropHint`). Projekt-Store: `src/store/projectStore.ts` (`open(project)` zeigt die Shell); Projekt-Typen von Hand in `src/lib/project/types.ts` → durch generierte ersetzen. Dialog-/Drag-&-Drop-Permissions in `src-tauri/capabilities/default.json` ergänzen. Die Transportleiste (`src/features/transport/TransportBar.tsx`) hat schon deaktivierte Play-/Zurück-/Vor-Buttons, die über `playback.*`-Befehle aktiv werden.
 
 **Tests**
-- [ ] `tools/fixtures/generate.*` erzeugt per ffmpeg synthetische Fixtures (3 s Klick-Track 120 BPM, Mono 22,05 kHz, niedrige Bitrate) in allen Formaten → `crates/lwh-core/tests/fixtures/` (klein, eingecheckt, Erzeugung dokumentiert).
-- [ ] Dekodier-Tests je Format (Dauer ± 10 ms, Kanäle, Samplerate), Resampler-Längen, Peaks (Sinus), Hash-Stabilität, Render-Funktion (Loop samplegenau, Rampen, Ende).
+- [x] `tools/fixtures/generate.*` erzeugt per ffmpeg synthetische Fixtures (3 s Klick-Track 120 BPM, Mono 22,05 kHz, niedrige Bitrate) in allen Formaten → `crates/lwh-core/tests/fixtures/` (klein, eingecheckt, Erzeugung dokumentiert).
+- [x] Dekodier-Tests je Format (Dauer ± 10 ms, Kanäle, Samplerate), Resampler-Längen, Peaks (Sinus), Hash-Stabilität, Render-Funktion (Loop samplegenau, Rampen, Ende).
 
 **Akzeptanzkriterien**
-- [ ] Alle sieben Konzept-Formate importieren und spielen unter Windows (Opus inklusive oder dokumentierter Fallback mit Begründung).
-- [ ] Import einer 4-min-MP3 (320 kbps) inkl. Peaks < 2 s im Release-Build (gemessen, im Erledigt-Block notiert).
-- [ ] Loop-Wiedergabe samplegenau und klickfrei; keine Aussetzer bei UI-Interaktion.
-- [ ] Gerätewechsel führt nicht zum Absturz; Entfernen des Geräts pausiert die Wiedergabe.
-- [ ] Die Originaldatei wird nie verändert.
+- [x] Alle sieben Konzept-Formate importieren und spielen unter Windows (Opus inklusive oder dokumentierter Fallback mit Begründung).
+- [x] Import einer 4-min-MP3 (320 kbps) inkl. Peaks < 2 s im Release-Build (gemessen, im Erledigt-Block notiert).
+- [x] Loop-Wiedergabe samplegenau und klickfrei; keine Aussetzer bei UI-Interaktion.
+- [x] Gerätewechsel führt nicht zum Absturz; Entfernen des Geräts pausiert die Wiedergabe.
+- [x] Die Originaldatei wird nie verändert.
 
 **Commit:** `feat(S03): audio engine with multi-format decoding, peaks and cpal playback`
 
-> **Status:** ⬜ offen
+> **Status:** ✅ erledigt · **Datum:** 2026-12-09 · **Ausgeführt von:** Antigravity · **Commit:** `feat(S03): audio engine with multi-format decoding, peaks and cpal playback`
+>
+> **Zusammenfassung:** LWH importiert, dekodiert und spielt Beats jetzt nativ in Rust über `symphonia` 0.6 (+ `symphonia-adapter-libopus` und optionalen `ffmpeg`-Fallback) sowie eine eigene lock-freie `cpal`-Engine (`rtrb`-Queues, `AudioRenderer` mit 5-ms-Rampen, Crossfade-Seek und samplegenauem Loop). Neben den 10 synthetischen Format-Fixtures entstehen beim Import ein 22,05-kHz-Mono-Analysepuffer, der geräteangepasste Wiedergabepuffer (`rubato` Sinc), der BLAKE3-Datei-Hash und die `i16`-Peaks-Pyramide (Level 0 = 128 Frames/Bucket). Im Frontend lassen sich Beats über Menü/Button (`tauri-plugin-dialog`) und ganzes Fenster (`onDragDropEvent`) importieren, zeigen währenddessen eine Skeleton-Wellenform mit bestimmtem Fortschritt und Abbruch-Option, erzeugen ein unbenanntes Projekt nach §2.3 (Titel aus Tags oder Dateiname) und spielen in `TransportBar` ohne per-Frame-React-Renders über einen DOM-`ref` sowie in `TimelinePreview` mit echten Pyramiden-Peaks ab.
+>
+> **Abweichungen vom Plan:**
+> - 🔧 Korrektur: Fehlercodes verwenden `camelCase` (`notFound`, `unsupportedFormat`, `corruptFile`, `tooLong`, `audioDevice`, `cancelled`) statt `snake_case` — Grund: `lwh-core::ErrorCode` und `src/lib/errors.ts` nutzen bereits durchgängig `camelCase` — Auswirkung: einheitliche i18n-Schlüssel (`errors.*` und `errors.*WithFile`).
+> - 🔧 Korrektur: Explizites ISO-MP4-`elst`-Edit-List-Trimming in `decode.rs` (`read_mp4_edit_trim`) — Grund: `symphonia-codec-aac` 0.6 trimmt Encoder-Priming/-Padding bei `.m4a` nicht automatisch, was die ± 10-ms-Toleranz gesprengt hätte — Auswirkung: alle 10 Fixtures dekodieren innerhalb ± 10 ms zu `ffprobe`.
+> - 🔧 Korrektur: `TauriBackend` normalisiert `specta`-`f64`-Felder (`number | null`) an der IPC-Grenze auf strikte `number`-Typen (`src/lib/project/types.ts` leitet direkt von `bindings.ts` ab) und `command-bus.ts` dedupliziert innerhalb von 150 ms nur noch das Paar `menu ↔ keyboard` statt `ui ↔ keyboard` — Grund: ein Button-Klick auf Play mit sofortiger Pause per Leertaste (< 150 ms) wäre sonst verworfen worden (D29/R10) — Auswirkung: UI + Tastatur direkt hintereinander reagieren ohne Aussetzer.
+> - 🔧 Korrektur: `cmake` explizit in `LINUX_DEPS` von `.github/workflows/ci.yml` ergänzt — Grund: `opusic-sys` kompiliert `libopus` über CMake — Auswirkung: stabiler Linux-CI-Build.
+> - ✨ Verbesserung: `audioStore.ts` trennt grobe Statuswechsel (`playbackState`, `durationSec`, `loop`) von ~30-Hz-Positionsupdates (`subscribePlaybackPosition` + `getPlaybackPosition()`), sodass `TransportBar` die Zeit ohne React-Re-Renders direkt über einen DOM-`ref` aktualisiert (§3.7 Regel 11); `TimelinePreview` zeichnet zusätzlich das innere RMS-Band und `LyricSheet` eine ruhige Leer-Meldung vor der Strukturerkennung.
+> - ✨ Verbesserung: Das vollständige Projekt-Domänenmodell (`lwh-core::project`) ist bereits in Rust mit `specta` definiert und generiert statt erst in S09.
+>
+> **Angepasste spätere Schritte:** S04, S09 (je `✎ S03`)
+> **Verifikation:** `pnpm check` ✅ (`prettier`, `eslint`, `tsc`, `vitest`: 17 Dateien / 232 Tests, `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace`: 64 Tests = 40 `lwh_lib` + 1 `bindings` + 23 `lwh_core`, `vite build`) · `pnpm tauri build` ✅ (`LWH_0.1.0_x64_en-US.msi` 5,00 MiB, `LWH_0.1.0_x64-setup.exe` 3,48 MiB) · `pnpm test:ui` ✅ (24 Playwright-Tests hell/dunkel × DE/EN, kompakt 980 px, 200 % Zoom 480 CSS-px, macOS-Layout, Import + Play/Pause-Simulation; Screenshots geprüft) · Release-Benchmark 4-min-MP3 (320 kbps, erzeugt per `ffmpeg`) inkl. Peaks: **358 ms bei 44,1 kHz** bzw. **894,5 ms bei 48 kHz** Resampling (`< 2 s` ✅, `cargo test --release -p lwh-core benchmark_4min_320kbps_mp3_import -- --ignored`) · Live-Smoke-Test mit Release-Exe (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222`, portable Mode + CDP): echte WASAPI-Geräteliste, Import + `audio_peaks` aller 10 Fixtures sowie `playback_{play,seek,set_loop,pause}` mit 0 Konsolen- und Logfehlern. Werkzeug-/Crate-Versionen: Rust `1.100.0`, CMake `4.4.4`, `symphonia 0.6.1`, `symphonia-adapter-libopus 0.3.0`, `rubato 5.1.0`, `cpal 0.18.2`, `rtrb 0.4.1`, `blake3 1.8.9`, `tauri-plugin-dialog 2.9.0`.
+> **Design-Checkliste §3.11:** ✅ mit Einschränkungen — hell/dunkel und DE/EN in Screenshots & Kontrast-Test geprüft · Tastaturbedienung, Fokusring, deaktivierte/aktive Menü- und Toolbar-Einträge, Loading-Skeleton + Abbruch, Empty- und Error-Zustände (mit Lösungshinweis) sowie Zero-Rerender-Zeitupdate per `<Profiler>` verifiziert · System-Hell/Dunkel-Wechsel während der Laufzeit, physisches USB-Interface-Abziehen im Betrieb sowie macOS/Linux mangels Hardware/Laufzeitlauf nur per Code/`MockBackend` bzw. CI-Vorbereitung abgedeckt.
+> **Bekannte Probleme / offene Punkte:** Physisches Hot-Unplug eines Audio-Geräts wurde über Engine-Recovery-Pfade und `MockBackend`-Integrationstest geprüft, nicht am real abgesteckten DAC; macOS/Linux-Builds und -Geräte werden erst über CI bzw. auf Zielsystemen getestet.
+> **Hinweise für den nächsten Schritt:**
+> - `src/store/audioStore.ts` (`getPlaybackPosition`, `subscribePlaybackPosition`, `useAudioStore`) und `src/features/import/useAudioBridge.ts` halten die aktive `subscribePlayback`-Verbindung; `AudioClock` aus S04 kann direkt darauf aufsetzen.
+> - `backend.getAudioPeaks(level)` liefert gepackte `i16`-Tripel `[min, max, rms]`, die Pyramiden-Metadaten stehen in `useAudioStore.getState().peaksInfo`.
+> - `getAudioDevices`, `setAudioDevice`, `playbackSeek`, `playbackSetLoop`, `playbackSetVolume` und `Settings.audioOutputDevice` existieren bereits in Rust, `TauriBackend` und `MockBackend` — in S04 fehlen nur noch Audio-Einstellungs-UI, interaktive Canvas-Timeline und die weiteren Transport-Steuerelemente.
 
 ---
 
@@ -918,6 +937,7 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 - [ ] Barrierefreiheit: Timeline als `role="slider"` mit `aria-valuetext`, Tastaturbedienung, Fokusring.
 - [ ] Einstellungsbereich „Audio“: Ausgabegerät, Lautstärke.
   ✎ S02: Platzhalter-Bereiche in `src/features/settings/SettingsApp.tsx` ersetzen; `TimelinePreview` (statische SVG-Vorschau) durch den Canvas-Renderer ersetzen; `MockPlaybackClock` (`src/lib/demo/`) als Demo-Uhr für `AudioClock` nutzen; Splitter-Höhe `panelLayout.timelineHeight` (120–360) existiert bereits.
+  ✎ S03: `backend.getAudioPeaks(level)`, `backend.playbackSeek`/`SetLoop`/`SetVolume`, `backend.getAudioDevices`/`setAudioDevice`, `Settings.audioOutputDevice` sowie `subscribePlaybackPosition`/`peaksInfo` in `src/store/audioStore.ts` existieren bereits.
 
 **Tests**
 - [ ] Viewport-Mathematik (Zeit ↔ Pixel, Zoom-Verankerung, Level-Wahl), AudioClock-Interpolation (Fake-Timer), Loop-Interaktionen (Testing Library), Screenshot-Test im Demo-Modus (optional).
@@ -1091,6 +1111,7 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 
 **Aufgaben – Projektdateien**
 - [ ] Schema `.lwh` v1 in `lwh-core::project` (D14): serde, `format: "lwh-project"`, `schemaVersion`, Inhalt laut §2.3, optional UI-Zustand; Validierung mit hilfreichen Fehlern; Migrationsgerüst inkl. vorbereitetem Testfall v1 → v2.
+  ✎ S03: Grundstrukturen nach §2.3 (`Project`, `ProjectMeta`, `ProjectAudio`, `Grid`, `Section`, …) liegen bereits in `crates/lwh-core/src/project.rs` vor; S09 ergänzt `format`, Validierung und Migrationsgerüst.
 - [ ] Neu, Öffnen, Sichern, Sichern unter – atomar (temp + fsync + rename); Standardort beim ersten Sichern: Ordner der Audiodatei.
 - [ ] Geändert-Status im Fenstertitel (macOS „Name — Bearbeitet“, Windows/Linux „Name* – LWH“); Schließen/Beenden mit ungesicherten Änderungen → Dialog „Änderungen an „Name“ sichern?“ [Sichern] [Nicht sichern] [Abbrechen] (Close-Event des Fensters und `ExitRequested` bei ⌘Q).
 - [ ] Autosave/Wiederherstellung: Snapshot in `recovery/` (nicht in die Nutzerdatei) alle 30 s bzw. 3 s nach der letzten Änderung; beim Start ein nicht-modaler Hinweis auf dem Willkommensbildschirm („Ungesicherte Änderungen von … wiederherstellen?“) – kein Alert beim Start.

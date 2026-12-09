@@ -30,6 +30,11 @@ pub async fn settings_update(
         if next.ui_scale != before.ui_scale {
             windows::apply_zoom_all(&app, next.ui_scale);
         }
+        if next.audio_output_device != before.audio_output_device
+            && let Err(err) = state.engine.set_device(next.audio_output_device.clone())
+        {
+            log::warn!("could not apply audio device from settings update: {err}");
+        }
         if let Err(err) = app.emit(SETTINGS_CHANGED_EVENT, &next) {
             log::warn!("could not broadcast settings change: {err}");
         }

@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use specta::Type;
 
 /// Current schema version of `settings.json`.
@@ -147,6 +147,8 @@ pub struct Settings {
     pub panel_layout: PanelLayout,
     /// Last used settings pane.
     pub settings_pane: SettingsPane,
+    /// Preferred audio output device ID (`None` = system default, S03).
+    pub audio_output_device: Option<String>,
     /// Main window bounds; managed by Rust only (not part of the IPC type).
     #[specta(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -163,6 +165,7 @@ impl Default for Settings {
             editor_font_size: 17,
             panel_layout: PanelLayout::default(),
             settings_pane: SettingsPane::default(),
+            audio_output_device: None,
             window_state: None,
         }
     }
@@ -190,6 +193,18 @@ pub struct SettingsPatch {
     /// New last used settings pane.
     #[specta(optional)]
     pub settings_pane: Option<SettingsPane>,
+    /// New preferred audio output device (`null` = system default).
+    #[specta(optional, type = Option<String>)]
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub audio_output_device: Option<Option<String>>,
+}
+
+fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    Option::<T>::deserialize(deserializer).map(Some)
 }
 
 fn clamp_u32(value: u32, (min, max): (u32, u32)) -> u32 {
@@ -233,6 +248,9 @@ impl Settings {
         }
         if let Some(v) = patch.settings_pane {
             next.settings_pane = v;
+        }
+        if let Some(v) = patch.audio_output_device {
+            next.audio_output_device = v.filter(|id| !id.trim().is_empty());
         }
         next.normalized()
     }
@@ -335,6 +353,19 @@ impl SettingsStore {
         self.modify(|s| {
             Settings {
                 window_state: Some(state),
+                ..s.clone()
+            }
+            .normalized()
+        })
+        .1
+    }
+
+    /// Records the preferred audio output device and persists it.
+    pub fn set_audio_output_device(&self, device_id: Option<String>) -> lwh_core::Result<()> {
+        let clean = device_id.filter(|id| !id.trim().is_empty());
+        self.modify(|s| {
+            Settings {
+                audio_output_device: clean.clone(),
                 ..s.clone()
             }
             .normalized()
@@ -472,6 +503,24 @@ mod tests {
         let patch: SettingsPatch = serde_json::from_str(r#"{ "uiScale": 125 }"#).unwrap();
         assert_eq!(patch.ui_scale, Some(125));
         assert_eq!(patch.ui_language, None);
+        assert_eq!(patch.audio_output_device, None);
+
+        let clear_dev: SettingsPatch =
+            serde_json::from_str(r#"{ "audioOutputDevice": null }"#).unwrap();
+        assert_eq!(clear_dev.audio_output_device, Some(None));
+
+        let set_dev: SettingsPatch =
+            serde_json::from_str(r#"{ "audioOutputDevice": "wasapi:1" }"#).unwrap();
+        assert_eq!(set_dev.audio_output_device, Some(Some("wasapi:1".into())));
+
+        let mut base = Settings {
+            audio_output_device: Some("wasapi:1".into()),
+            ..Settings::default()
+        };
+        base = base.apply(patch);
+        assert_eq!(base.audio_output_device.as_deref(), Some("wasapi:1"));
+        base = base.apply(clear_dev);
+        assert_eq!(base.audio_output_device, None);
     }
 
     #[test]

@@ -12,5 +12,6 @@
     "inspectorTab": "preview",
     "timelineHeight": 168
   },
-  "settingsPane": "general"
+  "settingsPane": "general",
+  "audioOutputDevice": null
 }

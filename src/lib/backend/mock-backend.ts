@@ -1,3 +1,6 @@
+import { fileNameFromPath } from '@/lib/audio/formats';
+import { MockPlaybackClock } from '@/lib/demo/mock-playback-clock';
+import type { CommandErrorLike } from '@/lib/errors';
 import { platformFromUserAgent } from '@/lib/platform';
 import type { MenuItemSpec } from '@/lib/shortcuts/menu-model';
 import type { CommandId } from '@/lib/shortcuts/registry';
@@ -5,9 +8,18 @@ import { DEFAULT_SETTINGS, SETTINGS_LIMITS, clamp } from './defaults';
 import type {
   AppFolder,
   AppInfo,
+  AudioDeviceInfo,
+  AudioImportResult,
   Backend,
+  DeviceChangedPayload,
+  FileDropEvent,
+  ImportProgress,
   LogLevel,
+  LoopRange,
+  PeakLevelInfo,
   Platform,
+  PlaybackStatus,
+  PlaybackSubscription,
   Settings,
   SettingsPatch,
   SystemAppearance,
@@ -17,6 +29,9 @@ import type {
 
 const STORAGE_KEY = 'lwh.demo.settings';
 const CHANNEL_NAME = 'lwh.demo.settings';
+const MOCK_SAMPLE_RATE = 44100;
+const BASE_FRAMES_PER_BUCKET = 128;
+const MAX_TOP_LEVEL_BUCKETS = 2048;
 
 export interface MockBackendOptions {
   info?: Partial<AppInfo>;
@@ -24,6 +39,16 @@ export interface MockBackendOptions {
   window?: WindowKind;
   /** Keep settings in `localStorage` and sync them across tabs (browser demo). */
   persist?: boolean;
+  /** Path returned when `pickAudioFile` is invoked in tests (`null` cancels). */
+  pickedAudioFile?: string | null;
+  /** Custom import simulator (for testing progress, errors, tags, cancellation). */
+  onImportAudio?: (
+    path: string,
+    onProgress?: (progress: ImportProgress) => void,
+    signal?: { cancelled: boolean },
+  ) => Promise<AudioImportResult>;
+  /** Initial simulated output devices. */
+  audioDevices?: AudioDeviceInfo[];
 }
 
 /** Applies a patch with the same clamping as Rust (`Settings::apply`). */
@@ -39,6 +64,8 @@ export function applySettingsPatch(settings: Settings, patch: SettingsPatch): Se
       SETTINGS_LIMITS.editorFontSize,
     ),
     settingsPane: patch.settingsPane ?? settings.settingsPane,
+    audioOutputDevice:
+      patch.audioOutputDevice !== undefined ? patch.audioOutputDevice : settings.audioOutputDevice,
     panelLayout: {
       ...layout,
       sidebarWidth: clamp(layout.sidebarWidth, SETTINGS_LIMITS.sidebarWidth),
@@ -57,6 +84,83 @@ function loadStored(): Partial<Settings> {
   }
 }
 
+class MockCommandError extends Error implements CommandErrorLike {
+  readonly code: string;
+  readonly details?: string;
+
+  constructor(code: string, message: string, details?: string) {
+    super(message);
+    this.name = 'MockCommandError';
+    this.code = code;
+    if (details !== undefined) {
+      this.details = details;
+    }
+  }
+}
+
+function commandError(code: string, message: string, details?: string): MockCommandError {
+  return new MockCommandError(code, message, details);
+}
+
+function buildMockPeakPyramid(
+  durationSec: number,
+  seedOffset = 0,
+): { levelsMeta: PeakLevelInfo[]; levelData: Int16Array[]; totalFrames: number } {
+  const totalFrames = Math.max(128, Math.round(durationSec * MOCK_SAMPLE_RATE));
+  const finestBuckets = Math.max(1, Math.ceil(totalFrames / BASE_FRAMES_PER_BUCKET));
+  const baseData = new Int16Array(finestBuckets * 3);
+  for (let i = 0; i < finestBuckets; i++) {
+    const t = i / Math.max(1, finestBuckets - 1);
+    const introOutro = Math.min(1, t * 14, (1 - t) * 14);
+    const sectionWave = 0.55 + 0.35 * Math.sin(t * Math.PI * 10 + seedOffset);
+    const beatHit = ((Math.sin(i * 1.37) + 1) * 0.5) ** 1.5;
+    const amp = Math.min(0.98, 0.08 + introOutro * sectionWave * (0.35 + 0.65 * beatHit));
+    const rms = amp * (0.52 + 0.14 * Math.sin(i * 0.43));
+    const maxI16 = Math.round(amp * 32767);
+    const minI16 = -Math.round(amp * (0.9 + 0.1 * Math.cos(i * 2.1)) * 32767);
+    const rmsI16 = Math.round(rms * 32767);
+    baseData[i * 3] = minI16;
+    baseData[i * 3 + 1] = maxI16;
+    baseData[i * 3 + 2] = rmsI16;
+  }
+
+  const levelsMeta: PeakLevelInfo[] = [];
+  const levelData: Int16Array[] = [];
+  let currentData = baseData;
+  let framesPerBucket = BASE_FRAMES_PER_BUCKET;
+  let level = 0;
+
+  let hasMoreLevels = true;
+  while (hasMoreLevels) {
+    const bucketCount = Math.floor(currentData.length / 3);
+    levelsMeta.push({ level, framesPerBucket, bucketCount });
+    levelData.push(currentData);
+    if (bucketCount <= MAX_TOP_LEVEL_BUCKETS) {
+      hasMoreLevels = false;
+      continue;
+    }
+    const nextCount = Math.ceil(bucketCount / 2);
+    const next = new Int16Array(nextCount * 3);
+    for (let i = 0; i < nextCount; i++) {
+      const a = i * 2;
+      const b = Math.min(bucketCount - 1, a + 1);
+      const minVal = Math.min(currentData[a * 3] ?? 0, currentData[b * 3] ?? 0);
+      const maxVal = Math.max(currentData[a * 3 + 1] ?? 0, currentData[b * 3 + 1] ?? 0);
+      const rmsA = currentData[a * 3 + 2] ?? 0;
+      const rmsB = currentData[b * 3 + 2] ?? 0;
+      const rmsVal = Math.round(Math.hypot(rmsA, rmsB) / Math.SQRT2);
+      next[i * 3] = minVal;
+      next[i * 3 + 1] = maxVal;
+      next[i * 3 + 2] = Math.min(32767, rmsVal);
+    }
+    currentData = next;
+    framesPerBucket *= 2;
+    level++;
+  }
+
+  return { levelsMeta, levelData, totalFrames };
+}
+
 /**
  * In-browser stand-in for the native side: deterministic demo data, no I/O.
  * Used by `pnpm dev` in a normal browser and by component tests. The settings
@@ -69,8 +173,19 @@ export class MockBackend implements Backend {
   private readonly info: AppInfo;
   private settings: Settings;
   private readonly listeners = new Set<(settings: Settings) => void>();
+  private readonly deviceListeners = new Set<(payload: DeviceChangedPayload) => void>();
+  private readonly playbackListeners = new Set<(status: PlaybackStatus) => void>();
   private readonly channel: BroadcastChannel | null;
   private readonly persist: boolean;
+  private pickedAudioFile: string | null;
+  private readonly customImport?: MockBackendOptions['onImportAudio'];
+  private activeImportSignal: { cancelled: boolean } | null = null;
+  private devices: AudioDeviceInfo[];
+  private peakLevels: Int16Array[] = [];
+  private clock: MockPlaybackClock | null = null;
+  private loopRange: LoopRange = { startSec: 0, endSec: 0, enabled: false };
+  private statusTimer: ReturnType<typeof setInterval> | null = null;
+
   /** Last menu passed to {@link setMenu} (tests and debugging). */
   menu: MenuItemSpec[] = [];
   /** Action callback of the last menu (lets tests "click" menu items). */
@@ -96,6 +211,15 @@ export class MockBackend implements Backend {
     };
     this.window = options.window ?? 'main';
     this.persist = options.persist ?? false;
+    this.pickedAudioFile =
+      options.pickedAudioFile !== undefined
+        ? options.pickedAudioFile
+        : '/demo/Sunset Boulevard.mp3';
+    this.customImport = options.onImportAudio;
+    this.devices = options.audioDevices ?? [
+      { id: 'mock-default', name: 'Studio Output (Demo)', isDefault: true },
+      { id: 'mock-headphones', name: 'Headphones (Demo)', isDefault: false },
+    ];
     this.settings = {
       ...DEFAULT_SETTINGS,
       ...(this.persist ? loadStored() : {}),
@@ -113,6 +237,74 @@ export class MockBackend implements Backend {
 
   private emit() {
     for (const listener of this.listeners) listener({ ...this.settings });
+  }
+
+  private syncStatusTimer() {
+    const playing = this.clock?.isPlaying ?? false;
+    if (playing && this.playbackListeners.size > 0 && this.statusTimer === null) {
+      this.statusTimer = setInterval(() => {
+        this.emitPlaybackStatus();
+        if (!(this.clock?.isPlaying ?? false)) {
+          this.stopStatusTimer();
+        }
+      }, 33);
+    } else if ((!playing || this.playbackListeners.size === 0) && this.statusTimer !== null) {
+      this.stopStatusTimer();
+    }
+  }
+
+  private stopStatusTimer() {
+    if (this.statusTimer !== null) {
+      clearInterval(this.statusTimer);
+      this.statusTimer = null;
+    }
+  }
+
+  private currentStatus(): PlaybackStatus {
+    const positionSec = this.clock ? this.clock.position() : 0;
+    const durationSec = this.clock ? this.clock.durationSec : 0;
+    const state = !this.clock ? 'stopped' : this.clock.isPlaying ? 'playing' : 'paused';
+    return {
+      state,
+      positionSec,
+      durationSec,
+      loop: { ...this.loopRange },
+    };
+  }
+
+  private emitPlaybackStatus() {
+    const snap = this.currentStatus();
+    for (const listener of this.playbackListeners) {
+      listener(snap);
+    }
+  }
+
+  /** Test helper: configures what `pickAudioFile` will return next. */
+  setMockPickedFile(path: string | null): void {
+    this.pickedAudioFile = path;
+  }
+
+  /** Test helper: seeds loaded demo audio without running `importAudio`. */
+  seedLoadedAudio(durationSec: number): PeakLevelInfo[] {
+    const { levelsMeta, levelData } = buildMockPeakPyramid(durationSec);
+    this.peakLevels = levelData;
+    this.clock = new MockPlaybackClock(durationSec);
+    this.loopRange = { startSec: 0, endSec: durationSec, enabled: false };
+    this.stopStatusTimer();
+    this.emitPlaybackStatus();
+    return levelsMeta;
+  }
+
+  /** Test helper: simulates an OS audio device disconnect / reroute event. */
+  emitDeviceChanged(payload: DeviceChangedPayload): void {
+    if (payload.paused && this.clock?.isPlaying) {
+      this.clock.pause();
+      this.syncStatusTimer();
+      this.emitPlaybackStatus();
+    }
+    for (const listener of this.deviceListeners) {
+      listener(payload);
+    }
   }
 
   appInfo(): Promise<AppInfo> {
@@ -165,6 +357,252 @@ export class MockBackend implements Backend {
       globalThis.open(url, 'lwh-settings', 'width=640,height=480');
     }
     return Promise.resolve();
+  }
+
+  pickAudioFile(filterName: string): Promise<string | null> {
+    this.calls.push(`pickAudioFile:${filterName}`);
+    return Promise.resolve(this.pickedAudioFile);
+  }
+
+  async importAudio(
+    path: string,
+    onProgress?: (progress: ImportProgress) => void,
+  ): Promise<AudioImportResult> {
+    this.calls.push(`importAudio:${path}`);
+    if (this.activeImportSignal) {
+      this.activeImportSignal.cancelled = true;
+    }
+    const signal = { cancelled: false };
+    this.activeImportSignal = signal;
+
+    try {
+      if (this.customImport) {
+        const result = await this.customImport(path, onProgress, signal);
+        if (signal.cancelled) {
+          throw commandError('cancelled', 'Audio import cancelled');
+        }
+        const { levelData } = buildMockPeakPyramid(result.audio.durationSec);
+        this.peakLevels = levelData;
+        this.clock = new MockPlaybackClock(result.audio.durationSec);
+        this.loopRange = { startSec: 0, endSec: result.audio.durationSec, enabled: false };
+        this.emitPlaybackStatus();
+        return result;
+      }
+
+      const lower = path.toLowerCase();
+      if (lower.includes('corrupt')) throw commandError('corruptFile', 'Simulated corrupt audio');
+      if (lower.includes('missing')) throw commandError('notFound', 'Simulated missing audio file');
+      if (lower.includes('toolong')) throw commandError('tooLong', 'Simulated 60+ min limit');
+
+      const stages: ImportProgress[] = [
+        { stage: 'hashing', percent: 5 },
+        { stage: 'decoding', percent: 45 },
+        { stage: 'resampling', percent: 75 },
+        { stage: 'buildingPeaks', percent: 100 },
+      ];
+      for (const step of stages) {
+        if (signal.cancelled) {
+          throw commandError('cancelled', 'Audio import cancelled');
+        }
+        onProgress?.(step);
+        await Promise.resolve();
+      }
+
+      const longAudioWarning = lower.includes('long');
+      const durationSec = longAudioWarning ? 1500 : 192;
+      const fileName = fileNameFromPath(path);
+      const { levelsMeta, levelData, totalFrames } = buildMockPeakPyramid(durationSec);
+      this.peakLevels = levelData;
+      this.clock = new MockPlaybackClock(durationSec);
+      this.loopRange = { startSec: 0, endSec: durationSec, enabled: false };
+      this.stopStatusTimer();
+      this.emitPlaybackStatus();
+
+      return {
+        audio: {
+          path,
+          fileName,
+          hash: 'blake3:mock0000000000000000',
+          durationSec,
+          sampleRate: MOCK_SAMPLE_RATE,
+          channels: 2,
+        },
+        metadata: {
+          durationSec,
+          sampleRate: MOCK_SAMPLE_RATE,
+          channels: 2,
+          codec: 'mp3',
+          tags: lower.includes('tagged')
+            ? { title: 'Tagged Demo Track', artist: 'Demo Producer' }
+            : {},
+        },
+        peaks: {
+          sampleRate: MOCK_SAMPLE_RATE,
+          totalFrames,
+          levels: levelsMeta,
+        },
+        longAudioWarning,
+      };
+    } finally {
+      if (this.activeImportSignal === signal) {
+        this.activeImportSignal = null;
+      }
+    }
+  }
+
+  cancelAudioImport(): Promise<void> {
+    this.calls.push('cancelAudioImport');
+    if (this.activeImportSignal) {
+      this.activeImportSignal.cancelled = true;
+    }
+    return Promise.resolve();
+  }
+
+  getAudioPeaks(level: number): Promise<Int16Array> {
+    const data = this.peakLevels[level];
+    if (!data) {
+      return Promise.reject(
+        commandError('invalidArgument', `Peak level ${String(level)} not available`),
+      );
+    }
+    return Promise.resolve(new Int16Array(data));
+  }
+
+  getAudioDevices(): Promise<AudioDeviceInfo[]> {
+    return Promise.resolve(this.devices.map((d) => ({ ...d })));
+  }
+
+  async setAudioDevice(deviceId: string | null): Promise<void> {
+    const matched = deviceId
+      ? this.devices.find((d) => d.id === deviceId)
+      : this.devices.find((d) => d.isDefault);
+    if (deviceId && !matched) {
+      throw commandError('audioDevice', `Unknown device ${deviceId}`);
+    }
+    await this.updateSettings({ audioOutputDevice: deviceId });
+    this.emitDeviceChanged({
+      deviceId: matched?.id ?? null,
+      deviceName: matched?.name ?? null,
+      reason: 'userSelected',
+      paused: false,
+    });
+  }
+
+  onAudioDeviceChanged(listener: (payload: DeviceChangedPayload) => void): Promise<Unlisten> {
+    this.deviceListeners.add(listener);
+    return Promise.resolve(() => {
+      this.deviceListeners.delete(listener);
+    });
+  }
+
+  playbackPlay(): Promise<void> {
+    this.calls.push('playbackPlay');
+    if (!this.clock) {
+      return Promise.reject(commandError('invalidArgument', 'No audio loaded'));
+    }
+    this.clock.play();
+    this.syncStatusTimer();
+    this.emitPlaybackStatus();
+    return Promise.resolve();
+  }
+
+  playbackPause(): Promise<void> {
+    this.calls.push('playbackPause');
+    this.clock?.pause();
+    this.syncStatusTimer();
+    this.emitPlaybackStatus();
+    return Promise.resolve();
+  }
+
+  playbackSeek(positionSec: number): Promise<void> {
+    this.calls.push(`playbackSeek:${String(positionSec)}`);
+    this.clock?.seek(positionSec);
+    this.emitPlaybackStatus();
+    return Promise.resolve();
+  }
+
+  playbackSetLoop(loopRange: LoopRange): Promise<void> {
+    this.loopRange = { ...loopRange };
+    this.clock?.setLoop(
+      loopRange.enabled ? { startSec: loopRange.startSec, endSec: loopRange.endSec } : null,
+    );
+    this.emitPlaybackStatus();
+    return Promise.resolve();
+  }
+
+  playbackSetVolume(volume: number): Promise<void> {
+    this.calls.push(`playbackSetVolume:${String(volume)}`);
+    return Promise.resolve();
+  }
+
+  subscribePlayback(listener: (status: PlaybackStatus) => void): Promise<PlaybackSubscription> {
+    this.playbackListeners.add(listener);
+    const initial = this.currentStatus();
+    this.syncStatusTimer();
+    return Promise.resolve({
+      initial,
+      unlisten: () => {
+        this.playbackListeners.delete(listener);
+        this.syncStatusTimer();
+      },
+    });
+  }
+
+  onFileDrop(listener: (event: FileDropEvent) => void): Promise<Unlisten> {
+    let dragDepth = 0;
+
+    const hasFiles = (event: DragEvent): boolean => {
+      const types = event.dataTransfer?.types;
+      if (!types) return false;
+      return Array.from(types).includes('Files');
+    };
+
+    const onDragEnter = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      dragDepth++;
+      if (dragDepth === 1) {
+        listener({ type: 'enter', paths: [] });
+      }
+    };
+
+    const onDragOver = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      if (event.dataTransfer) {
+        event.dataTransfer.dropEffect = 'copy';
+      }
+      listener({ type: 'over' });
+    };
+
+    const onDragLeave = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) {
+        listener({ type: 'leave' });
+      }
+    };
+
+    const onDrop = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      dragDepth = 0;
+      const files = Array.from(event.dataTransfer?.files ?? []);
+      listener({ type: 'drop', paths: files.map((file) => file.name) });
+    };
+
+    window.addEventListener('dragenter', onDragEnter);
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('dragleave', onDragLeave);
+    window.addEventListener('drop', onDrop);
+
+    return Promise.resolve(() => {
+      window.removeEventListener('dragenter', onDragEnter);
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('dragleave', onDragLeave);
+      window.removeEventListener('drop', onDrop);
+    });
   }
 
   showWindow(): Promise<void> {

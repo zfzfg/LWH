@@ -54,6 +54,23 @@ test('macOS layout', async ({ page }) => {
   await page.screenshot(shot('macos'));
 });
 
+test('beat import and playback simulation', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('/?platform=windows');
+  const importBtn = page.getByRole('button', { name: /Import Beat|Beat importieren/ });
+  await expect(importBtn).toBeEnabled();
+  await importBtn.click();
+
+  await expect(page.getByRole('heading', { name: 'Sunset Boulevard', level: 1 })).toBeVisible();
+  const playBtn = page.getByRole('button', { name: /^(Play|Abspielen)$/ });
+  await expect(playBtn).toBeEnabled();
+  await page.screenshot(shot('imported-workspace'));
+
+  await playBtn.click();
+  await expect(page.getByRole('button', { name: /^Pause$/ })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('settings window', async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto('/?platform=windows#/settings');

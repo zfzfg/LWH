@@ -1,6 +1,89 @@
 //! Shared application state, managed by Tauri.
 
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+use lwh_core::audio::ImportedAudio;
+
+use crate::audio::AudioEngine;
 use crate::storage::{paths::AppPaths, settings::SettingsStore};
+
+/// In-memory imported audio and cancellation state for the active import.
+#[derive(Debug, Default)]
+pub struct AudioStore {
+    imported: Mutex<Option<Arc<ImportedAudio>>>,
+    active_cancel: Mutex<Option<Arc<AtomicBool>>>,
+}
+
+impl AudioStore {
+    /// Cancels any previous in-flight import and issues a fresh cancellation token.
+    pub fn begin_import(&self) -> Arc<AtomicBool> {
+        let mut guard = self
+            .active_cancel
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(prev) = guard.take() {
+            prev.store(true, Ordering::Relaxed);
+        }
+        let next = Arc::new(AtomicBool::new(false));
+        *guard = Some(Arc::clone(&next));
+        next
+    }
+
+    /// Requests cancellation of the currently running import, if any.
+    pub fn cancel_import(&self) {
+        let guard = self
+            .active_cancel
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(token) = guard.as_ref() {
+            token.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Commits `imported` if `token` is still the active uncancelled import.
+    pub fn finish_import(&self, token: &Arc<AtomicBool>, imported: Arc<ImportedAudio>) -> bool {
+        let mut cancel_guard = self
+            .active_cancel
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let is_current = cancel_guard
+            .as_ref()
+            .is_some_and(|cur| Arc::ptr_eq(cur, token));
+        if !is_current || token.load(Ordering::Relaxed) {
+            return false;
+        }
+        *cancel_guard = None;
+        let mut audio_guard = self
+            .imported
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        *audio_guard = Some(imported);
+        true
+    }
+
+    /// Clears `token` on failure or cancellation if it is still the active import.
+    pub fn abort_import(&self, token: &Arc<AtomicBool>) {
+        let mut cancel_guard = self
+            .active_cancel
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if cancel_guard
+            .as_ref()
+            .is_some_and(|cur| Arc::ptr_eq(cur, token))
+        {
+            *cancel_guard = None;
+        }
+    }
+
+    /// Returns the currently loaded audio, if any.
+    pub fn imported(&self) -> Option<Arc<ImportedAudio>> {
+        self.imported
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+}
 
 /// State available to every command via `tauri::State<AppState>`.
 #[derive(Debug)]
@@ -9,4 +92,8 @@ pub struct AppState {
     pub paths: AppPaths,
     /// Persisted settings.
     pub settings: SettingsStore,
+    /// Currently imported audio & cancellation token.
+    pub audio: AudioStore,
+    /// Dedicated cpal playback engine.
+    pub engine: AudioEngine,
 }

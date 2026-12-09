@@ -150,6 +150,7 @@
     "transport": {
       "label": "Transport",
       "play": "Abspielen",
+      "pause": "Pause",
       "toStart": "Zum Anfang",
       "previousBar": "Takt zurück",
       "nextBar": "Takt vor",
@@ -181,6 +182,7 @@
       "label": "Lyrics",
       "sectionMeta": "{{bars}} · {{start}}–{{end}}",
       "emptySection": "Noch kein Text in dieser Sektion.",
+      "emptyProject": "Beat importiert. Drück auf Abspielen – Tempo-Erkennung und Lyrics-Editor folgen als Nächstes.",
       "barNumber": "Takt {{bar}}",
       "restBar": "Pausentakt"
     },
@@ -255,11 +257,42 @@
     },
     "saveFailed": "Die Einstellung konnte nicht gespeichert werden. Prüfe, ob der Datenordner beschreibbar ist."
   },
+  "import": {
+    "dialogFilterName": "Audiodateien",
+    "title": "„{{file}}“ wird importiert…",
+    "cancel": "Abbrechen",
+    "retry": "Andere Datei wählen…",
+    "back": "Zurück",
+    "errorTitle": "„{{file}}“ konnte nicht importiert werden",
+    "stages": {
+      "hashing": "Datei wird geprüft…",
+      "decoding": "Audio wird dekodiert…",
+      "resampling": "Wiedergabe wird vorbereitet…",
+      "buildingPeaks": "Wellenform wird erstellt…"
+    },
+    "longAudioWarning": "Dieser Beat ist länger als 20 Minuten. Längere Tracks brauchen mehr Arbeitsspeicher.",
+    "devicePaused": "Audio-Ausgabe geändert ({{device}}) – Wiedergabe pausiert.",
+    "devicePausedUnknown": "Audio-Ausgabegerät getrennt – Wiedergabe pausiert.",
+    "deviceRerouted": "Audio-Ausgabe gewechselt auf „{{device}}“.",
+    "startedLive": "Import von {{file}} gestartet",
+    "completedLive": "{{file}} importiert",
+    "cancelledLive": "Import abgebrochen"
+  },
   "errors": {
     "unknown": "Etwas ist schiefgelaufen. Versuch es noch einmal; hilft das nicht, sieh im Protokoll nach.",
     "internal": "LWH ist auf ein internes Problem gestoßen. Versuch es noch einmal; hilft das nicht, sieh im Protokoll nach.",
     "io": "LWH konnte eine Datei nicht lesen oder schreiben. Prüfe Speicherort und Berechtigungen.",
     "invalidArgument": "Ein Wert lag außerhalb des erlaubten Bereichs.",
+    "notFound": "LWH konnte die Datei nicht finden. Prüfe, ob sie verschoben oder umbenannt wurde.",
+    "notFoundWithFile": "LWH kann „{{file}}“ nicht finden. Prüfe, ob die Datei verschoben oder umbenannt wurde.",
+    "unsupportedFormat": "LWH kann dieses Format nicht öffnen. Unterstützt werden MP3, WAV, FLAC, OGG, AAC/M4A, Opus und AIFF.",
+    "unsupportedFormatWithFile": "LWH kann „{{file}}“ nicht öffnen. Unterstützt werden MP3, WAV, FLAC, OGG, AAC/M4A, Opus und AIFF.",
+    "corruptFile": "LWH konnte diese Audiodatei nicht öffnen – sie ist vielleicht beschädigt. Exportiere sie probehalber neu als WAV, FLAC oder MP3.",
+    "corruptFileWithFile": "LWH konnte „{{file}}“ nicht öffnen – die Datei ist vielleicht beschädigt. Exportiere sie probehalber neu als WAV, FLAC oder MP3.",
+    "tooLong": "Diese Audiodatei ist länger als 60 Minuten. Kürze oder teile den Track vor dem Import.",
+    "tooLongWithFile": "„{{file}}“ ist länger als 60 Minuten. Kürze oder teile den Track vor dem Import.",
+    "cancelled": "Der Audio-Import wurde abgebrochen.",
+    "audioDevice": "LWH konnte kein Audio-Ausgabegerät öffnen. Prüfe, ob Kopfhörer oder Lautsprecher angeschlossen sind.",
     "boundaryTitle": "Dieser Bereich wurde unerwartet beendet",
     "boundaryText": "Lade die Oberfläche neu. Tritt der Fehler wieder auf, hilft das Protokoll bei der Suche.",
     "reload": "Oberfläche neu laden",

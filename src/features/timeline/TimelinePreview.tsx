@@ -4,30 +4,86 @@ import { createDemoPeaks } from '@/lib/demo/demo-project';
 import { formatTime } from '@/lib/format/time';
 import { barStartSec, type Project } from '@/lib/project/types';
 import { sectionColor, sectionFill } from '@/features/shell/section-colors';
+import { useAudioStore } from '@/store/audioStore';
 
 interface TimelinePreviewProps {
   project: Project;
   height: number;
 }
 
-/** Mirrored area path through the peaks (viewBox 0…n × 0…100). */
-function waveformPath(peaks: number[]): string {
+const MAX_SVG_BUCKETS = 512;
+
+/** Downsamples packed `i16` `[min, max, rms]` triples into outer peak + inner RMS paths. */
+function buildPyramidPaths(triples: Int16Array): {
+  width: number;
+  peakPath: string;
+  rmsPath: string;
+} {
+  const totalBuckets = Math.floor(triples.length / 3);
+  if (totalBuckets <= 0) {
+    return { width: 1, peakPath: 'M0,50 L1,50 Z', rmsPath: 'M0,50 L1,50 Z' };
+  }
+
+  const width = Math.min(totalBuckets, MAX_SVG_BUCKETS);
+  const top: string[] = [];
+  const bottom: string[] = [];
+  const rmsTop: string[] = [];
+  const rmsBottom: string[] = [];
+
+  for (let x = 0; x < width; x++) {
+    const start = Math.floor((x * totalBuckets) / width);
+    const end = Math.max(start + 1, Math.floor(((x + 1) * totalBuckets) / width));
+    let minVal = 0;
+    let maxVal = 0;
+    let rmsVal = 0;
+    for (let i = start; i < end; i++) {
+      const bMin = (triples[i * 3] ?? 0) / 32767;
+      const bMax = (triples[i * 3 + 1] ?? 0) / 32767;
+      const bRms = (triples[i * 3 + 2] ?? 0) / 32767;
+      if (bMin < minVal) minVal = bMin;
+      if (bMax > maxVal) maxVal = bMax;
+      if (bRms > rmsVal) rmsVal = bRms;
+    }
+    top.push(`${String(x)},${(50 - maxVal * 48).toFixed(1)}`);
+    bottom.unshift(`${String(x)},${(50 - minVal * 48).toFixed(1)}`);
+    rmsTop.push(`${String(x)},${(50 - rmsVal * 48).toFixed(1)}`);
+    rmsBottom.unshift(`${String(x)},${(50 + rmsVal * 48).toFixed(1)}`);
+  }
+
+  return {
+    width,
+    peakPath: `M0,50 L${top.join(' L')} L${bottom.join(' L')} Z`,
+    rmsPath: `M0,50 L${rmsTop.join(' L')} L${rmsBottom.join(' L')} Z`,
+  };
+}
+
+/** Mirrored area path through normalized demo peaks (viewBox 0…n × 0…100). */
+function demoWaveformPath(peaks: number[]): string {
   const top = peaks.map((p, i) => `${String(i)},${(50 - p * 48).toFixed(1)}`);
   const bottom = peaks.map((p, i) => `${String(i)},${(50 + p * 48).toFixed(1)}`).reverse();
   return `M0,50 L${top.join(' L')} L${bottom.join(' L')} Z`;
 }
 
 /**
- * Static timeline preview (placeholder until S04 builds the interactive canvas
- * timeline): bar ruler, section track and an overview waveform.
+ * Overview timeline preview (interactive canvas arrives in S04): bar ruler,
+ * section track and overview waveform from either imported `PeakPyramid` data
+ * or deterministic demo peaks.
  */
 export function TimelinePreview({ project, height }: TimelinePreviewProps) {
   const { t, i18n } = useTranslation();
-  const peaks = useMemo(() => createDemoPeaks(project), [project]);
-  const path = useMemo(() => waveformPath(peaks), [peaks]);
+  const overviewPeaks = useAudioStore((s) => s.overviewPeaks);
+
+  const waveform = useMemo(() => {
+    if (overviewPeaks && overviewPeaks.length >= 3 && project.id !== 'demo-project') {
+      return buildPyramidPaths(overviewPeaks);
+    }
+    const demo = createDemoPeaks(project);
+    return { width: demo.length, peakPath: demoWaveformPath(demo), rmsPath: null };
+  }, [overviewPeaks, project]);
+
   const duration = project.audio.durationSec;
   const grid = project.grid;
-  const pct = (sec: number) => `${String((sec / duration) * 100)}%`;
+  const pct = (sec: number) => (duration > 0 ? `${String((sec / duration) * 100)}%` : '0%');
   const totalBars = project.sections.reduce((sum, s) => sum + s.barCount, 0);
 
   return (
@@ -81,11 +137,12 @@ export function TimelinePreview({ project, height }: TimelinePreviewProps) {
       {/* Overview waveform */}
       <svg
         aria-hidden
-        className="min-h-0 w-full flex-1 text-fg-3"
-        viewBox={`0 0 ${String(peaks.length)} 100`}
+        className="min-h-0 w-full flex-1"
+        viewBox={`0 0 ${String(waveform.width)} 100`}
         preserveAspectRatio="none"
       >
-        <path d={path} fill="currentColor" />
+        <path d={waveform.peakPath} className="fill-fg-3" />
+        {waveform.rmsPath && <path d={waveform.rmsPath} className="fill-fg-2" />}
       </svg>
     </section>
   );

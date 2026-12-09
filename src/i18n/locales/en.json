@@ -150,6 +150,7 @@
     "transport": {
       "label": "Transport",
       "play": "Play",
+      "pause": "Pause",
       "toStart": "Go to Start",
       "previousBar": "Previous Bar",
       "nextBar": "Next Bar",
@@ -181,6 +182,7 @@
       "label": "Lyrics",
       "sectionMeta": "{{bars}} · {{start}}–{{end}}",
       "emptySection": "No lyrics in this section yet.",
+      "emptyProject": "Beat imported. Press Play to listen — tempo detection and editing follow next.",
       "barNumber": "Bar {{bar}}",
       "restBar": "Rest bar"
     },
@@ -255,11 +257,42 @@
     },
     "saveFailed": "The setting couldn’t be saved. Check that the data folder is writable."
   },
+  "import": {
+    "dialogFilterName": "Audio Files",
+    "title": "Importing “{{file}}”…",
+    "cancel": "Cancel",
+    "retry": "Choose Another File…",
+    "back": "Back",
+    "errorTitle": "Couldn’t import “{{file}}”",
+    "stages": {
+      "hashing": "Checking file…",
+      "decoding": "Decoding audio…",
+      "resampling": "Preparing playback…",
+      "buildingPeaks": "Building waveform…"
+    },
+    "longAudioWarning": "This beat is longer than 20 minutes. Longer tracks need more memory.",
+    "devicePaused": "Audio output changed ({{device}}) — playback paused.",
+    "devicePausedUnknown": "Audio output disconnected — playback paused.",
+    "deviceRerouted": "Audio output switched to “{{device}}”.",
+    "startedLive": "Importing {{file}}",
+    "completedLive": "Imported {{file}}",
+    "cancelledLive": "Audio import cancelled"
+  },
   "errors": {
     "unknown": "Something went wrong. Try again; if that doesn’t help, check the log.",
     "internal": "LWH ran into an internal problem. Try again; if that doesn’t help, check the log.",
     "io": "LWH couldn’t read or write a file. Check the location and its permissions.",
     "invalidArgument": "A value was outside the allowed range.",
+    "notFound": "LWH couldn’t find that file. Check whether it was moved or renamed.",
+    "notFoundWithFile": "LWH couldn’t find “{{file}}”. Check whether the file was moved or renamed.",
+    "unsupportedFormat": "LWH can’t open this format. Supported formats are MP3, WAV, FLAC, OGG, AAC/M4A, Opus and AIFF.",
+    "unsupportedFormatWithFile": "LWH can’t open “{{file}}”. Supported formats are MP3, WAV, FLAC, OGG, AAC/M4A, Opus and AIFF.",
+    "corruptFile": "LWH couldn’t decode this audio file — it may be damaged. Try re-exporting it as WAV, FLAC or MP3.",
+    "corruptFileWithFile": "LWH couldn’t decode “{{file}}” — the file may be damaged. Try re-exporting it as WAV, FLAC or MP3.",
+    "tooLong": "This audio file is longer than 60 minutes. Trim or split the track before importing.",
+    "tooLongWithFile": "“{{file}}” is longer than 60 minutes. Trim or split the track before importing.",
+    "cancelled": "The audio import was cancelled.",
+    "audioDevice": "LWH couldn’t open an audio output device. Check whether headphones or speakers are connected.",
     "boundaryTitle": "This area stopped unexpectedly",
     "boundaryText": "Reload the interface. If the problem comes back, the log helps to find it.",
     "reload": "Reload Interface",

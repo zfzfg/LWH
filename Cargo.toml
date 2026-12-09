@@ -16,6 +16,7 @@ tauri = { version = "2.13", features = [] }
 tauri-build = { version = "2.8", features = [] }
 tauri-plugin-log = "2.10"
 tauri-plugin-opener = "2.7"
+tauri-plugin-dialog = "2.9"
 
 # Typed IPC (D05). tauri-specta/specta are release candidates: pin exactly.
 tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
@@ -26,6 +27,16 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 log = "0.4"
+
+# Audio decoding, resampling, hashing, playback (S03)
+symphonia = { version = "0.6", features = ["all"] }
+symphonia-adapter-libopus = "0.3"
+rubato = "5.1"
+audioadapter = "5.0"
+audioadapter-buffers = "5.2"
+blake3 = "1.8"
+cpal = "0.18"
+rtrb = "0.4"
 
 # Dev
 tempfile = "3"

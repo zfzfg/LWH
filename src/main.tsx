@@ -6,11 +6,10 @@ import { followUiLanguageSetting } from '@/app/language';
 import { initI18n, resolveUiLanguage } from '@/i18n';
 import { applyReduceTransparency, trackInputModality } from '@/lib/appearance';
 import { BackendContext, DEFAULT_SETTINGS, createBackend } from '@/lib/backend';
-import { createDemoProject } from '@/lib/demo/demo-project';
 import { errorForLog } from '@/lib/errors';
 import { toUiPlatform, usePlatformStore } from '@/lib/platform';
+import { openDemoProject } from '@/store/audioStore';
 import { bindSettings } from '@/store/settingsStore';
-import { useProjectStore } from '@/store/projectStore';
 import '@/styles/index.css';
 
 async function boot() {
@@ -42,7 +41,7 @@ async function boot() {
 
   // Browser demo: `?demo=1` opens the demo project directly (screenshots, tests).
   if (backend.kind === 'mock' && new URLSearchParams(globalThis.location.search).has('demo')) {
-    useProjectStore.getState().open(createDemoProject());
+    await openDemoProject(backend);
   }
 
   const root = document.getElementById('root');

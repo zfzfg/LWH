@@ -16,16 +16,19 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { workspace = true }
 
 [dependencies]
-lwh-core = { workspace = true }
+lwh-core = { workspace = true, features = ["specta"] }
 tauri = { workspace = true }
 tauri-specta = { workspace = true }
 specta = { workspace = true }
 specta-typescript = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+tauri-plugin-dialog = { workspace = true }
 tauri-plugin-log = { workspace = true }
 tauri-plugin-opener = { workspace = true }
 log = { workspace = true }
+cpal = { workspace = true }
+rtrb = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

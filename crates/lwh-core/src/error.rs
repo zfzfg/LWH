@@ -10,8 +10,6 @@ use std::path::PathBuf;
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 /// Errors produced by `lwh-core`.
-///
-/// Later steps add variants for their domains (decoding, analysis, project files…).
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum Error {
@@ -27,6 +25,29 @@ pub enum Error {
     /// An argument was outside its valid range.
     #[error("invalid argument: {0}")]
     InvalidArgument(String),
+    /// A requested file does not exist.
+    #[error("file not found: {0}")]
+    NotFound(PathBuf),
+    /// The file format or codec is not supported.
+    #[error("unsupported audio format: {0}")]
+    UnsupportedFormat(String),
+    /// The file is damaged or contains no playable audio.
+    #[error("corrupt audio file: {0}")]
+    CorruptFile(String),
+    /// The audio track exceeds the maximum supported duration.
+    #[error("audio exceeds maximum duration ({duration_sec}s > {max_sec}s)")]
+    TooLong {
+        /// Detected or decoded duration in seconds.
+        duration_sec: u64,
+        /// Maximum supported duration in seconds.
+        max_sec: u64,
+    },
+    /// An ongoing operation was cancelled by the user.
+    #[error("operation cancelled")]
+    Cancelled,
+    /// An audio output device error occurred.
+    #[error("audio device error: {0}")]
+    AudioDevice(String),
 }
 
 impl Error {
@@ -35,15 +56,23 @@ impl Error {
         match self {
             Self::Io { .. } => ErrorCode::Io,
             Self::InvalidArgument(_) => ErrorCode::InvalidArgument,
+            Self::NotFound(_) => ErrorCode::NotFound,
+            Self::UnsupportedFormat(_) => ErrorCode::UnsupportedFormat,
+            Self::CorruptFile(_) => ErrorCode::CorruptFile,
+            Self::TooLong { .. } => ErrorCode::TooLong,
+            Self::Cancelled => ErrorCode::Cancelled,
+            Self::AudioDevice(_) => ErrorCode::AudioDevice,
         }
     }
 
-    /// Wraps an [`std::io::Error`] together with the path it concerns.
+    /// Wraps an [`std::io::Error`] together with the path it concerns, mapping
+    /// `NotFound` to [`Error::NotFound`].
     pub fn io(path: impl Into<PathBuf>, source: std::io::Error) -> Self {
-        Self::Io {
-            path: path.into(),
-            source,
+        let path = path.into();
+        if source.kind() == std::io::ErrorKind::NotFound {
+            return Self::NotFound(path);
         }
+        Self::Io { path, source }
     }
 }
 
@@ -55,6 +84,18 @@ pub enum ErrorCode {
     Io,
     /// See [`Error::InvalidArgument`].
     InvalidArgument,
+    /// See [`Error::NotFound`].
+    NotFound,
+    /// See [`Error::UnsupportedFormat`].
+    UnsupportedFormat,
+    /// See [`Error::CorruptFile`].
+    CorruptFile,
+    /// See [`Error::TooLong`].
+    TooLong,
+    /// See [`Error::Cancelled`].
+    Cancelled,
+    /// See [`Error::AudioDevice`].
+    AudioDevice,
 }
 
 impl ErrorCode {
@@ -63,6 +104,12 @@ impl ErrorCode {
         match self {
             Self::Io => "io",
             Self::InvalidArgument => "invalidArgument",
+            Self::NotFound => "notFound",
+            Self::UnsupportedFormat => "unsupportedFormat",
+            Self::CorruptFile => "corruptFile",
+            Self::TooLong => "tooLong",
+            Self::Cancelled => "cancelled",
+            Self::AudioDevice => "audioDevice",
         }
     }
 }
@@ -81,13 +128,23 @@ mod tests {
     fn io_error_has_code_and_mentions_path() {
         let err = Error::io(
             "beats/demo.wav",
-            std::io::Error::new(std::io::ErrorKind::NotFound, "missing"),
+            std::io::Error::new(std::io::ErrorKind::PermissionDenied, "denied"),
         );
         assert_eq!(err.code(), ErrorCode::Io);
         assert_eq!(err.code().as_str(), "io");
         let message = err.to_string();
         assert!(message.contains("demo.wav"), "{message}");
         assert!(std::error::Error::source(&err).is_some());
+    }
+
+    #[test]
+    fn io_not_found_maps_to_not_found_code() {
+        let err = Error::io(
+            "beats/missing.wav",
+            std::io::Error::new(std::io::ErrorKind::NotFound, "missing"),
+        );
+        assert_eq!(err.code(), ErrorCode::NotFound);
+        assert_eq!(err.code().as_str(), "notFound");
     }
 
     #[test]

@@ -1,70 +1,124 @@
-/**
- * Domain model of a project (plan §2.3). Hand-written for the shell and the
- * browser demo; S03/S09 replace these with types generated from the Rust schema
- * (D14) – keep the field names identical.
- */
-export type SongLanguage = 'de' | 'en';
-export type SectionKind = 'intro' | 'verse' | 'preChorus' | 'hook' | 'bridge' | 'drop' | 'outro';
+import { stripFileExtension } from '@/lib/audio/formats';
+import type {
+  AudioImportResult_Serialize as GeneratedAudioImportResult,
+  Grid as GeneratedGrid,
+  GridSource,
+  LineTiming as GeneratedLineTiming,
+  OrphanedLyric,
+  Project_Serialize as GeneratedProject,
+  ProjectAudio_Serialize as GeneratedProjectAudio,
+  ProjectMeta_Serialize as GeneratedProjectMeta,
+  Section as GeneratedSection,
+  SectionKind,
+  SongLanguage,
+} from '@/lib/backend/bindings';
 
-export interface ProjectMeta {
-  title: string;
-  artist?: string;
-  songLanguage: SongLanguage;
-  mood?: string;
-  theme?: string;
-  keywords: string[];
-  createdAt: string;
-  modifiedAt: string;
-}
+export type { GridSource, OrphanedLyric, SectionKind, SongLanguage };
+export type ProjectMeta = GeneratedProjectMeta;
 
-export interface ProjectAudio {
-  path: string;
-  relativePath?: string;
-  fileName: string;
-  hash: string;
+/** Reference to imported backing audio (non-null duration after boundary normalization). */
+export type ProjectAudio = Omit<GeneratedProjectAudio, 'durationSec'> & {
   durationSec: number;
-  sampleRate: number;
-  channels: number;
-}
+};
 
-export interface Grid {
+/** Musical beat grid (plan D09, populated from S05 onwards). */
+export type Grid = Omit<GeneratedGrid, 'bpm' | 'beatUnit' | 'firstDownbeatSec'> & {
   bpm: number;
-  beatsPerBar: number;
   beatUnit: 2 | 4 | 8;
   firstDownbeatSec: number;
-  source: 'analysis' | 'manual';
-  locked: boolean;
-}
+};
 
-export interface Section {
-  id: string;
-  kind: SectionKind;
-  name: string;
-  /** 0-based; the UI shows "Bar 1". */
-  startBar: number;
-  barCount: number;
+/** Manual per-line timing override (S08). */
+export type LineTiming = Omit<GeneratedLineTiming, 'startSec'> & {
+  startSec: number;
+};
+
+/** Structural section of the song, coupled to bars and lyrics. */
+export type Section = Omit<GeneratedSection, 'barsPerLine' | 'timing'> & {
   barsPerLine: 0.5 | 1 | 2;
-  lyrics: string;
-  timing: { line: number; startSec: number }[];
-}
+  timing: LineTiming[];
+};
 
-export interface Project {
+/**
+ * Complete LWH project domain model (plan §2.3), derived from the Rust
+ * definitions in `bindings.ts` with stricter TypeScript invariants.
+ */
+export type Project = Omit<
+  GeneratedProject,
+  'schemaVersion' | 'meta' | 'audio' | 'grid' | 'sections'
+> & {
   schemaVersion: 1;
-  id: string;
   meta: ProjectMeta;
   audio: ProjectAudio;
   grid: Grid | null;
   sections: Section[];
-  notes: string;
-  orphanedLyrics: { fromSectionName: string; text: string; removedAt: string }[];
+};
+
+export interface NormalizedAudioImport {
+  audio: ProjectAudio;
+  metadata: {
+    durationSec: number;
+    sampleRate: number;
+    channels: number;
+    codec: string;
+    bitDepth?: number;
+    tags: {
+      title?: string;
+      artist?: string;
+    };
+  };
+  peaks: GeneratedAudioImportResult['peaks'];
+  longAudioWarning: boolean;
 }
 
-/** Seconds per bar of a grid (plan §2.3). */
-export function barSeconds(grid: Grid): number {
-  return (grid.beatsPerBar * 60) / grid.bpm;
+/** Creates an unsaved project from freshly imported audio (plan §2.3, S03). */
+export function createProjectFromAudioImport(
+  imported: NormalizedAudioImport,
+  songLanguage: SongLanguage,
+  now: Date = new Date(),
+): Project {
+  const iso = now.toISOString();
+  const titleFromTag = imported.metadata.tags.title?.trim() ?? '';
+  const titleFromFile = stripFileExtension(imported.audio.fileName).trim();
+  const title =
+    titleFromTag.length > 0
+      ? titleFromTag
+      : titleFromFile.length > 0
+        ? titleFromFile
+        : imported.audio.fileName;
+  const artistTrimmed = imported.metadata.tags.artist?.trim() ?? '';
+  const artist = artistTrimmed.length > 0 ? artistTrimmed : undefined;
+  const id =
+    typeof globalThis.crypto !== 'undefined' && typeof globalThis.crypto.randomUUID === 'function'
+      ? globalThis.crypto.randomUUID()
+      : `proj-${String(now.getTime())}`;
+
+  return {
+    schemaVersion: 1,
+    id,
+    meta: {
+      title,
+      ...(artist ? { artist } : {}),
+      songLanguage,
+      keywords: [],
+      createdAt: iso,
+      modifiedAt: iso,
+    },
+    audio: imported.audio,
+    grid: null,
+    sections: [],
+    notes: '',
+    orphanedLyrics: [],
+  };
 }
 
-/** Start time of a bar (0-based) in seconds. */
-export function barStartSec(grid: Grid, bar: number): number {
-  return grid.firstDownbeatSec + bar * barSeconds(grid);
+/** Length of one bar in seconds for a grid. */
+export function barSeconds(grid: Pick<Grid, 'bpm' | 'beatsPerBar' | 'beatUnit'>): number {
+  const quarter = 60 / grid.bpm;
+  return grid.beatsPerBar * quarter * (4 / grid.beatUnit);
+}
+
+/** Start time of bar `barIndex` (0-based) in seconds. */
+export function barStartSec(grid: Grid, barIndex: number): number {
+  return grid.firstDownbeatSec + barIndex * barSeconds(grid);
 }

@@ -66,7 +66,11 @@ export function executeCommand(
   const handler = useCommandBus.getState().handlers[id];
   if (!handler || handler.enabled === false) return false;
   const previous = lastRun.get(id);
-  if (previous && previous.source !== source && now - previous.at < DEDUPE_WINDOW_MS) {
+  const isAcceleratorPair =
+    previous !== undefined &&
+    ((previous.source === 'menu' && source === 'keyboard') ||
+      (previous.source === 'keyboard' && source === 'menu'));
+  if (isAcceleratorPair && now - previous.at < DEDUPE_WINDOW_MS) {
     return false;
   }
   lastRun.set(id, { at: now, source });

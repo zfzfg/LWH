@@ -3,6 +3,7 @@
 //! Domain logic lives in `lwh-core` (plan D03); this crate wires it to IPC
 //! commands, windows and plugins.
 
+pub mod audio;
 pub mod commands;
 pub mod error;
 pub mod ipc;
@@ -13,7 +14,8 @@ pub mod windows;
 
 use tauri::{AppHandle, Manager, Runtime};
 
-use crate::state::AppState;
+use crate::audio::AudioEngine;
+use crate::state::{AppState, AudioStore};
 use crate::storage::paths::{AppPaths, OsDirs};
 use crate::storage::settings::{self, LoadOutcome, SettingsStore};
 
@@ -69,9 +71,12 @@ fn setup<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error
         ),
     }
     let settings = outcome.settings().clone();
+    let engine = AudioEngine::start(app.clone(), settings.audio_output_device.clone());
     app.manage(AppState {
         paths,
         settings: SettingsStore::new(settings_path, settings),
+        audio: AudioStore::default(),
+        engine,
     });
     app.manage(windows::MainWindowBounds::default());
 
@@ -79,14 +84,33 @@ fn setup<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error
     Ok(())
 }
 
+fn dispatch_invoke(
+    handler: impl FnOnce(tauri::ipc::Invoke<tauri::Wry>) -> bool,
+    invoke: tauri::ipc::Invoke<tauri::Wry>,
+) -> bool {
+    handler(invoke)
+}
+
 /// Starts the desktop application. Blocks until the app exits.
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = ipc::specta_builder();
+    let specta_handler = builder.invoke_handler();
+    let invoke_handler = move |invoke: tauri::ipc::Invoke<tauri::Wry>| -> bool {
+        if invoke.message.command() == "audio_peaks" {
+            dispatch_invoke(
+                tauri::generate_handler![commands::audio::audio_peaks],
+                invoke,
+            )
+        } else {
+            specta_handler(invoke)
+        }
+    };
 
     let result = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(builder.invoke_handler())
+        .invoke_handler(invoke_handler)
         .setup(|app| setup(app.handle()))
         .on_window_event(windows::on_window_event)
         .run(tauri::generate_context!());

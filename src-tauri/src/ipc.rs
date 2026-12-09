@@ -6,7 +6,10 @@ use std::path::{Path, PathBuf};
 use specta_typescript::Typescript;
 use tauri_specta::{Builder, collect_commands};
 
-use crate::{commands, error::CommandError, storage::settings::Settings};
+use crate::{
+    audio::DeviceChangedPayload, commands, error::CommandError, storage::settings::Settings,
+};
+use lwh_core::project::Project;
 
 /// Header written above the generated TypeScript bindings.
 const BINDINGS_HEADER: &str = "// Source: src-tauri/src/ipc.rs. Regenerate with `pnpm bindings`; `cargo test` fails while this file is stale.";
@@ -22,10 +25,24 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::settings::settings_get,
             commands::settings::settings_update,
             commands::settings::settings_window_open,
+            commands::audio::audio_import,
+            commands::audio::audio_import_cancel,
+            commands::audio::audio_devices,
+            commands::audio::audio_set_device,
+            commands::audio::playback_play,
+            commands::audio::playback_pause,
+            commands::audio::playback_seek,
+            commands::audio::playback_set_loop,
+            commands::audio::playback_set_volume,
+            commands::audio::playback_subscribe,
         ])
         .typ::<CommandError>()
         // Payload of the `settings://changed` event.
         .typ::<Settings>()
+        // Payload of the `audio://device-changed` event.
+        .typ::<DeviceChangedPayload>()
+        // Domain project model (plan D14).
+        .typ::<Project>()
 }
 
 /// Location of the checked-in bindings, relative to this crate.

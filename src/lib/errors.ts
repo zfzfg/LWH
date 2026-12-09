@@ -16,9 +16,13 @@ export function isCommandError(value: unknown): value is CommandErrorLike {
   );
 }
 
-/** User-facing text for any error: translated by code, generic otherwise. */
-export function describeError(error: unknown): string {
+/** User-facing text for any error: translated by code, with optional file context. */
+export function describeError(error: unknown, fileName?: string): string {
   if (isCommandError(error)) {
+    if (fileName) {
+      const fileKey = `errors.${error.code}WithFile`;
+      if (i18n.exists(fileKey)) return translate(fileKey, { file: fileName });
+    }
     const key = `errors.${error.code}`;
     if (i18n.exists(key)) return translate(key);
   }

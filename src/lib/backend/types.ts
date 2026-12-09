@@ -1,9 +1,13 @@
+import type { NormalizedAudioImport, ProjectAudio } from '@/lib/project/types';
 import type { MenuItemSpec } from '@/lib/shortcuts/menu-model';
 import type { CommandId } from '@/lib/shortcuts/registry';
 import type {
-  AppInfo,
   AppFolder,
+  AppInfo,
+  AudioDeviceInfo,
+  ImportProgress,
   PanelLayout_Serialize,
+  PlaybackState,
   Settings_Serialize,
   SettingsPatch_Deserialize,
   SystemAppearance_Serialize,
@@ -13,9 +17,15 @@ export type {
   AppFolder,
   AppInfo,
   AppPathsInfo,
+  AudioDeviceInfo,
   CommandError,
+  ImportProgress,
+  ImportStage,
   InspectorTab,
+  PeakLevelInfo,
+  PeakPyramidInfo,
   Platform,
+  PlaybackState,
   SettingsPane,
   UiLanguageSetting,
 } from './bindings';
@@ -26,6 +36,46 @@ export type Settings = Settings_Serialize;
 export type SettingsPatch = SettingsPatch_Deserialize;
 export type PanelLayout = PanelLayout_Serialize;
 export type SystemAppearance = SystemAppearance_Serialize;
+
+export type AudioImportResult = NormalizedAudioImport;
+export type ImportedProjectAudio = ProjectAudio;
+
+/** Loop region in seconds (non-null floats after boundary normalization). */
+export interface LoopRange {
+  startSec: number;
+  endSec: number;
+  enabled: boolean;
+}
+
+/** Playback status snapshot streamed by the audio engine (~30 Hz while playing). */
+export interface PlaybackStatus {
+  state: PlaybackState;
+  positionSec: number;
+  durationSec: number;
+  loop: LoopRange;
+}
+
+/** Payload emitted when the active output device changes or is lost. */
+export interface DeviceChangedPayload {
+  deviceId: string | null;
+  deviceName: string | null;
+  /** `"userSelected" | "deviceLost" | "deviceRerouted" | "deviceRestored" | "streamError"`. */
+  reason: string;
+  paused: boolean;
+}
+
+/** Platform-agnostic file drag-and-drop events delivered to the main window. */
+export type FileDropEvent =
+  | { type: 'enter'; paths: string[] }
+  | { type: 'over' }
+  | { type: 'drop'; paths: string[] }
+  | { type: 'leave' };
+
+/** Handle returned when subscribing to live playback status. */
+export interface PlaybackSubscription {
+  initial: PlaybackStatus;
+  unlisten: Unlisten;
+}
 
 /** Which implementation serves the backend calls. */
 export type BackendKind = 'tauri' | 'mock';
@@ -63,6 +113,40 @@ export interface Backend {
   onSettingsChanged(listener: (settings: Settings) => void): Promise<Unlisten>;
   /** Opens (or focuses) the settings window. */
   openSettingsWindow(): Promise<void>;
+
+  /** Opens a native file dialog filtered to supported audio formats (`null` if cancelled). */
+  pickAudioFile(filterName: string): Promise<string | null>;
+  /** Imports and decodes an audio file, streaming stage progress until resolved or cancelled. */
+  importAudio(
+    path: string,
+    onProgress?: (progress: ImportProgress) => void,
+  ): Promise<AudioImportResult>;
+  /** Cancels any currently running audio import. */
+  cancelAudioImport(): Promise<void>;
+  /** Fetches packed `i16` `[min, max, rms]` triples for a level of the active peak pyramid. */
+  getAudioPeaks(level: number): Promise<Int16Array>;
+  /** Lists available audio output devices. */
+  getAudioDevices(): Promise<AudioDeviceInfo[]>;
+  /** Selects the active output device (`null` = system default) and persists it in settings. */
+  setAudioDevice(deviceId: string | null): Promise<void>;
+  /** Listens to audio output device changes or disconnects. */
+  onAudioDeviceChanged(listener: (payload: DeviceChangedPayload) => void): Promise<Unlisten>;
+
+  /** Starts or resumes playback of the currently loaded audio. */
+  playbackPlay(): Promise<void>;
+  /** Pauses playback with a click-free fade-out. */
+  playbackPause(): Promise<void>;
+  /** Seeks to `positionSec` seconds. */
+  playbackSeek(positionSec: number): Promise<void>;
+  /** Updates the loop range and active flag. */
+  playbackSetLoop(loopRange: LoopRange): Promise<void>;
+  /** Sets relative playback volume (`0.0..=1.0`). */
+  playbackSetVolume(volume: number): Promise<void>;
+  /** Subscribes to live playback status snapshots (~30 Hz while playing). */
+  subscribePlayback(listener: (status: PlaybackStatus) => void): Promise<PlaybackSubscription>;
+
+  /** Subscribes to file drag-and-drop lifecycle events over the window. */
+  onFileDrop(listener: (event: FileDropEvent) => void): Promise<Unlisten>;
 
   /** Shows the current window (windows start hidden until the first paint). */
   showWindow(): Promise<void>;

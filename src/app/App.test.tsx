@@ -5,6 +5,7 @@ import { BackendContext, MockBackend } from '@/lib/backend';
 import { createDemoProject } from '@/lib/demo/demo-project';
 import { usePlatformStore } from '@/lib/platform';
 import type { MenuItemSpec } from '@/lib/shortcuts/menu-model';
+import { resetAudioState } from '@/store/audioStore';
 import { useProjectStore } from '@/store/projectStore';
 import { bindSettings } from '@/store/settingsStore';
 import { App } from './App';
@@ -36,14 +37,16 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  resetAudioState();
   useProjectStore.getState().close();
 });
 
 describe('main window', () => {
-  it('shows the welcome screen with disabled actions of later steps', async () => {
+  it('shows the welcome screen with enabled import and disabled actions of later steps', async () => {
     await renderWith(new MockBackend());
     expect(screen.getByRole('heading', { name: 'Start with a Beat' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Import Beat…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Import Beat…' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Open Project…' })).toBeDisabled();
     expect(screen.getByText(/No projects yet/)).toBeInTheDocument();
   });
 

@@ -1,16 +1,32 @@
+import { Channel, invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { debug, error, info, warn } from '@tauri-apps/plugin-log';
+import { AUDIO_PICKER_EXTENSIONS } from '@/lib/audio/formats';
 import { platformFromUserAgent } from '@/lib/platform';
 import type { MenuItemSpec } from '@/lib/shortcuts/menu-model';
 import type { CommandId } from '@/lib/shortcuts/registry';
-import { commands } from './bindings';
+import {
+  commands,
+  type AudioImportResult_Serialize,
+  type ImportProgress,
+  type PlaybackStatus as BindingsPlaybackStatus,
+} from './bindings';
 import { TauriMenu } from './tauri-menu';
 import type {
   AppFolder,
   AppInfo,
+  AudioDeviceInfo,
+  AudioImportResult,
   Backend,
+  DeviceChangedPayload,
+  FileDropEvent,
   LogLevel,
+  LoopRange,
+  PlaybackStatus,
+  PlaybackSubscription,
   Settings,
   SettingsPatch,
   SystemAppearance,
@@ -20,8 +36,45 @@ import type {
 
 /** Event emitted by Rust after every settings change (`SETTINGS_CHANGED_EVENT`). */
 const SETTINGS_CHANGED = 'settings://changed';
+/** Event emitted by the audio engine on output device switches or loss. */
+const AUDIO_DEVICE_CHANGED = 'audio://device-changed';
 
 const LOGGERS: Record<LogLevel, (message: string) => Promise<void>> = { debug, info, warn, error };
+
+function normalizeImportResult(raw: AudioImportResult_Serialize): AudioImportResult {
+  return {
+    audio: {
+      ...raw.audio,
+      durationSec: raw.audio.durationSec ?? 0,
+    },
+    metadata: {
+      durationSec: raw.metadata.durationSec ?? 0,
+      sampleRate: raw.metadata.sampleRate,
+      channels: raw.metadata.channels,
+      codec: raw.metadata.codec,
+      ...(raw.metadata.bitDepth !== undefined ? { bitDepth: raw.metadata.bitDepth } : {}),
+      tags: {
+        ...(raw.metadata.tags.title ? { title: raw.metadata.tags.title } : {}),
+        ...(raw.metadata.tags.artist ? { artist: raw.metadata.tags.artist } : {}),
+      },
+    },
+    peaks: raw.peaks,
+    longAudioWarning: raw.longAudioWarning,
+  };
+}
+
+function normalizePlaybackStatus(raw: BindingsPlaybackStatus): PlaybackStatus {
+  return {
+    state: raw.state,
+    positionSec: raw.positionSec ?? 0,
+    durationSec: raw.durationSec ?? 0,
+    loop: {
+      startSec: raw.loop.startSec ?? 0,
+      endSec: raw.loop.endSec ?? 0,
+      enabled: raw.loop.enabled,
+    },
+  };
+}
 
 /** Backend talking to the Rust side through the generated, typed IPC bindings. */
 export class TauriBackend implements Backend {
@@ -65,6 +118,98 @@ export class TauriBackend implements Backend {
 
   async openSettingsWindow(): Promise<void> {
     await commands.settingsWindowOpen();
+  }
+
+  async pickAudioFile(filterName: string): Promise<string | null> {
+    const selected = await openDialog({
+      multiple: false,
+      directory: false,
+      filters: [{ name: filterName, extensions: [...AUDIO_PICKER_EXTENSIONS] }],
+    });
+    return typeof selected === 'string' ? selected : null;
+  }
+
+  async importAudio(
+    path: string,
+    onProgress?: (progress: ImportProgress) => void,
+  ): Promise<AudioImportResult> {
+    const channel = new Channel<ImportProgress>();
+    if (onProgress) {
+      channel.onmessage = onProgress;
+    }
+    const raw = await commands.audioImport(path, channel);
+    return normalizeImportResult(raw);
+  }
+
+  cancelAudioImport(): Promise<void> {
+    return commands.audioImportCancel();
+  }
+
+  async getAudioPeaks(level: number): Promise<Int16Array> {
+    const buffer = await invoke<ArrayBuffer>('audio_peaks', { level });
+    return new Int16Array(buffer);
+  }
+
+  getAudioDevices(): Promise<AudioDeviceInfo[]> {
+    return commands.audioDevices();
+  }
+
+  async setAudioDevice(deviceId: string | null): Promise<void> {
+    await commands.audioSetDevice(deviceId);
+  }
+
+  onAudioDeviceChanged(listener: (payload: DeviceChangedPayload) => void): Promise<Unlisten> {
+    return listen<DeviceChangedPayload>(AUDIO_DEVICE_CHANGED, (event) => {
+      listener(event.payload);
+    });
+  }
+
+  async playbackPlay(): Promise<void> {
+    await commands.playbackPlay();
+  }
+
+  async playbackPause(): Promise<void> {
+    await commands.playbackPause();
+  }
+
+  async playbackSeek(positionSec: number): Promise<void> {
+    await commands.playbackSeek(positionSec);
+  }
+
+  async playbackSetLoop(loopRange: LoopRange): Promise<void> {
+    await commands.playbackSetLoop(loopRange);
+  }
+
+  async playbackSetVolume(volume: number): Promise<void> {
+    await commands.playbackSetVolume(volume);
+  }
+
+  async subscribePlayback(
+    listener: (status: PlaybackStatus) => void,
+  ): Promise<PlaybackSubscription> {
+    let active = true;
+    const channel = new Channel<BindingsPlaybackStatus>();
+    channel.onmessage = (raw) => {
+      if (active) listener(normalizePlaybackStatus(raw));
+    };
+    const initial = normalizePlaybackStatus(await commands.playbackSubscribe(channel));
+    return {
+      initial,
+      unlisten: () => {
+        active = false;
+        channel.onmessage = () => undefined;
+      },
+    };
+  }
+
+  onFileDrop(listener: (event: FileDropEvent) => void): Promise<Unlisten> {
+    return getCurrentWebview().onDragDropEvent((event) => {
+      const payload = event.payload;
+      if (payload.type === 'enter') listener({ type: 'enter', paths: payload.paths });
+      else if (payload.type === 'over') listener({ type: 'over' });
+      else if (payload.type === 'drop') listener({ type: 'drop', paths: payload.paths });
+      else listener({ type: 'leave' });
+    });
   }
 
   showWindow(): Promise<void> {
