@@ -1,0 +1,34 @@
+# Normalize all text files to LF (Windows' core.autocrlf=true is overridden here)
+* text=auto eol=lf
+
+# Windows scripts need CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.icns binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.mp3 binary
+*.wav binary
+*.flac binary
+*.ogg binary
+*.opus binary
+*.m4a binary
+*.aac binary
+*.aif binary
+*.aiff binary
+*.sqlite binary
+*.db binary
+*.zip binary
+*.lwhz binary
+*.onnx binary
+*.pdf binary

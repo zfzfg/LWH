@@ -1,0 +1,1309 @@
+# LWH (Lyrics Write Helper) – Umsetzungsplan
+
+> **Zweck:** Ausführbarer Bauplan für LWH auf Basis von [`lwh_konzept_architektur.md`](lwh_konzept_architektur.md).
+> **Ausführung:** Verschiedene KI-Agenten arbeiten die Schritte **nacheinander** ab – ein großer Schritt pro Sitzung, **genau ein Commit pro Schritt auf `main`**, danach wird der Schritt hier abgehakt und dokumentiert.
+> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben.
+> **Das Konzept bleibt unverändert** (Referenz). Abweichungen und Präzisierungen stehen ausschließlich in diesem Plan.
+
+## Statusübersicht
+
+| ID | Schritt | Status | Datum | Ausgeführt von |
+|---|---|---|---|---|
+| S00 | Repository & Umsetzungsplan | ✅ erledigt | 2026-12-09 | Claude Opus 5.5 (Claude Code) |
+| S01 | Projektfundament: Scaffold, Workspace, Tooling, CI | ⬜ offen | | |
+| S02 | Design-System, App-Shell, i18n, Einstellungen, AppPaths | ⬜ offen | | |
+| S03 | Audio-Engine: Import, Dekodierung, Wiedergabe, Peaks | ⬜ offen | | |
+| S04 | Timeline & Transport: Wellenform, Playhead, Zoom, Loop | ⬜ offen | | |
+| S05 | Tempo, Beat-Grid & Taktart + Metronom | ⬜ offen | | |
+| S06 | Songstruktur, Vocal-Space & Sektions-Editing | ⬜ offen | | |
+| S07 | Lyrics-Editor | ⬜ offen | | |
+| S08 | Karaoke-Vorschau, Bühnenfenster & Timing | ⬜ offen | | |
+| S09 | Projektdateien, Autosave & Export | ⬜ offen | | |
+| S10 | Phonetik-Engine & Lexika (DE/EN) | ⬜ offen | | |
+| S11 | Reim-Highlighting, Flow-Meter & Offline-Vorschläge | ⬜ offen | | |
+| S12 | KI-Assistent (BYOK) | ⬜ offen | | |
+| S13 | Scratch-Track-Aufnahme *(optional)* | ⬜ offen | | |
+| S14 | ML-Analyse via ONNX *(optional)* | ⬜ offen | | |
+| S15 | Distribution: Icons, Portable, Updater, Release-Pipeline | ⬜ offen | | |
+| S16 | Abschluss: Design-/A11y-Review, Performance, Doku, v1.0.0 | ⬜ offen | | |
+
+Legende: ⬜ offen · ✅ erledigt · ⚠️ teilweise erledigt (Rest eingeplant) · ⏭️ übersprungen (mit Begründung) · 🔀 in Teilschritte aufgeteilt
+
+**Start-Prompt für jede KI-Sitzung** (vom Nutzer einzufügen):
+
+> Lies `AGENTS.md` und danach `lwh_umsetzungsplan.md` (Abschnitt 0 genau befolgen). Führe den nächsten offenen Schritt vollständig aus: implementieren, testen, im Plan abhaken, den Erledigt-Block mit allen Abweichungen ausfüllen, dann genau ein Commit auf `main`. Abweichungen vom Plan sind erlaubt, wenn sie das Ergebnis verbessern – dokumentiere sie.
+
+**Inhalt:** 0 Ausführungsprotokoll · 1 Leitentscheidungen · 2 Zielarchitektur · 3 Design-System · 4 Konventionen & Umgebung · 5 Schritte S00–S16 · 6 Backlog · 7 Risiken · 8 Konzept-Abdeckung · 9 Plan-Änderungsprotokoll
+
+---
+
+## 0. Ausführungsprotokoll (verbindlich für jede KI)
+
+### 0.1 Grundsätze
+
+- Du bist eine von mehreren KIs, die nacheinander an LWH bauen. Was du nicht in Code, Tests, Commit oder in diesem Plan hinterlässt, ist für die nächste KI verloren.
+- Jeder Commit hinterlässt einen **bauenden, getesteten** Stand.
+- Qualität vor Tempo: lieber einen Schritt sauber in Teilschritte aufteilen als einen halbfertigen Stand committen.
+- Du darfst und sollst den Plan verbessern (→ 0.4) – nachvollziehbar dokumentiert.
+
+### 0.2 Ablauf pro Sitzung
+
+1. **Orientieren**
+   - `git status` (sollte sauber sein) und `git log --oneline -20`.
+   - Uncommittete Änderungen (abgebrochene Sitzung)? Erst ansehen (`git diff`), dann übernehmen und im Erledigt-Block erwähnen oder per `git stash` sichern. **Nie ungesehen verwerfen.**
+   - Diesen Plan lesen: Abschnitte 0–4 vollständig, die Erledigt-Blöcke aller abgeschlossenen Schritte (besonders „Hinweise für den nächsten Schritt“ und „Angepasste spätere Schritte“), dann den aktuellen Schritt.
+   - Nächster Schritt = erste Zeile mit ⬜ oder ⚠️ in der Statusübersicht, deren Voraussetzungen erfüllt sind.
+2. **Umgebung prüfen:** Werkzeugversionen (§4.1), `pnpm install`, `pnpm check` muss vor Beginn grün sein (ab S01). Ist es rot, reparierst du das zuerst und dokumentierst es als 🔧.
+3. **Umsetzen:** alle Aufgaben des Schritts, Tests parallel schreiben. Bibliotheksversionen und APIs gegen die aktuelle Doku prüfen – der Plan nennt bewusst kaum Versionsnummern.
+4. **Verifizieren:** Quality-Gates (§0.5), Akzeptanzkriterien, bei UI-Schritten die Design-Checkliste (§3.11) und – wenn möglich – Screenshot-Prüfung im Browser-Demo-Modus (ab S02).
+5. **Plan fortschreiben:** Checkboxen abhaken, Statusübersicht aktualisieren, Erledigt-Block ausfüllen (§0.6), neue Entscheidungen in §1 anhängen (D-Nummern fortlaufend), spätere Schritte anpassen falls nötig (markiert mit `✎ S0x:`), Ideen ins Backlog (§6).
+6. **Committen** (§0.7): genau ein Commit auf `main` mit Code **und** Plan-Update.
+7. **Berichten:** kurze Zusammenfassung an den Nutzer – was gebaut wurde, was abweicht, was als Nächstes kommt und was der Nutzer ggf. selbst tun muss (z. B. API-Schlüssel, GitHub-Secrets, Signaturschlüssel sichern).
+
+### 0.3 Git-Regeln
+
+- Arbeiten ausschließlich auf `main`. Keine Branches, kein `rebase`, kein `push --force`, kein `--amend` auf Commits früherer Schritte, kein `reset --hard` ohne vorherige Prüfung.
+- Push nur, wenn der Nutzer es ausdrücklich verlangt (Remote `origin` = GitHub-Repo „LWH“, siehe S15).
+- Vor dem Commit `git status` und `git diff --stat` prüfen: keine Secrets, keine Build-Artefakte, keine großen Binärdateien außer erlaubten Fixtures/Fonts/Icons, **keine urheberrechtlich geschützten Audios oder Songtexte**.
+- Zeilenenden regelt `.gitattributes` (LF) – nicht umstellen.
+
+### 0.4 Abweichungsrecht
+
+Der Plan ist eine sorgfältige Ausgangslage, kein Dogma. Du darfst abweichen, wenn es das Ergebnis verbessert oder etwas sonst nicht funktioniert. Regeln:
+
+1. **Jede Abweichung dokumentieren** – im Erledigt-Block mit Typ:
+   - 🔧 **Korrektur** – der Plan war so nicht umsetzbar oder falsch (API geändert, Crate unbrauchbar, Denkfehler).
+   - ✨ **Verbesserung** – bessere Lösung als geplant (Architektur, UX, Performance, Einfachheit).
+   - ⏩ **Verschoben** – Aufgabe in einen späteren Schritt oder ins Backlog verschoben (mit Ziel-ID).
+2. **Begründung und Auswirkung** angeben. Betrifft die Abweichung spätere Schritte, passe deren Text direkt an und markiere die Stelle mit `✎ S0x: …`.
+3. **Konzept-Features nicht still streichen.** Wegfall nur mit Begründung und Backlog-Eintrag.
+4. **Entscheidungen früherer Schritte** (Tabelle §1) nur mit starker Begründung revidieren; die alte Entscheidung als „ersetzt durch Dxx“ markieren, nicht löschen.
+5. Kein Scope-Creep in spätere Schritte, außer es ist für den aktuellen Schritt nötig.
+6. Größere Umbauten am Plan (Schritte zusammenlegen, neu ordnen) zusätzlich im Plan-Änderungsprotokoll (§9) vermerken.
+
+### 0.5 Definition of Done & Quality-Gates
+
+Ein Schritt ist erledigt, wenn:
+
+- alle Aufgaben erledigt oder begründet verschoben und alle Akzeptanzkriterien erfüllt sind (oder eine begründete Ausnahme dokumentiert ist);
+- `pnpm check` grün ist – ab S01 führt es aus: `format:check`, `lint`, `typecheck`, `test` (Vitest), `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` – und zusätzlich `pnpm build`;
+- bei Änderungen an Bundling, Konfiguration, Plugins oder Ressourcen `pnpm tauri build` erfolgreich ist (Windows);
+- der Smoke-Test `pnpm tauri dev` ohne Panics und ohne Fehler in Terminal und Webview-Konsole läuft;
+- bei UI-Schritten alle Texte in DE und EN vorliegen, alles per Tastatur bedienbar ist, Reduced Motion respektiert wird und die Design-Checkliste §3.11 abgehakt ist;
+- der Plan fortgeschrieben ist und genau ein Commit existiert.
+
+Neue Logik bekommt Unit-Tests; jeder Bugfix bekommt einen Regressionstest.
+
+### 0.6 Vorlage Erledigt-Block
+
+Ersetze im Schritt die Zeile `> **Status:** ⬜ offen` durch:
+
+```markdown
+> **Status:** ✅ erledigt · **Datum:** JJJJ-MM-TT · **Ausgeführt von:** <Modell> (<Werkzeug>) · **Commit:** `<Commit-Betreff>`
+>
+> **Zusammenfassung:** 2–5 Sätze, was jetzt funktioniert.
+>
+> **Abweichungen vom Plan:**
+> - 🔧 Korrektur: … — Grund: … — Auswirkung: …
+> - ✨ Verbesserung: … — Grund: … — Auswirkung: …
+> - ⏩ Verschoben: … → S1x / B0x — Grund: …
+> *(oder „keine“)*
+>
+> **Angepasste spätere Schritte:** S0x (…) *(oder „keine“)*
+> **Verifikation:** `pnpm check` ✅ · `pnpm tauri build` ✅/– · Tests: N Rust / M TS · manuell: …
+> **Design-Checkliste §3.11:** ✅ / – (nur UI-Schritte)
+> **Bekannte Probleme / offene Punkte:** … *(oder „keine“)*
+> **Hinweise für den nächsten Schritt:** …
+```
+
+Nicht umgesetzte Aufgaben bleiben `- [ ]` und werden im Erledigt-Block begründet bzw. mit Ziel-ID verschoben. Den Commit-Hash kannst du nicht eintragen (er entsteht erst mit dem Commit) – der Commit ist über den Scope (`(S0x)`) im Log auffindbar: `git log --grep "(S03)"`.
+
+### 0.7 Commit-Konvention
+
+Conventional Commits, Scope = Schritt-ID, Betreff auf Englisch, höchstens 72 Zeichen:
+
+```text
+feat(S03): audio engine with multi-format decoding and cpal playback
+
+- decode MP3/WAV/FLAC/OGG/AAC/OPUS/AIFF via symphonia (+libopus adapter)
+- lock-free playback engine with sample-accurate, click-free loop
+- plan: S03 checked off, deviations documented
+
+Plan-Step: S03
+```
+
+Typen: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`. Eigene Attributionszeilen (z. B. `Co-Authored-By`) nach den Regeln des jeweiligen KI-Werkzeugs.
+
+### 0.8 Teilschritte, Zusammenlegen, optionale Schritte
+
+- Ist ein Schritt für eine Sitzung zu groß: in `S0xa`, `S0xb` … aufteilen (Statusübersicht + Abschnitt), den erledigten Teil sauber abschließen und committen. Status des Hauptschritts: 🔀.
+- Mehrere Schritte in einer Sitzung sind erlaubt – aber ein Commit pro Schritt.
+- Optionale Schritte (S13, S14): ausführen, wenn sinnvoll und machbar; sonst mit Begründung ⏭️. Ist der Nutzer erreichbar, kurz nachfragen.
+
+---
+
+## 1. Leitentscheidungen
+
+Diese Entscheidungen präzisieren oder korrigieren das Konzept. Neue Entscheidungen fortlaufend anhängen (D27 …), ersetzte nicht löschen, sondern markieren.
+
+| ID | Entscheidung | Begründung | Seit |
+|---|---|---|---|
+| D01 | Repo-Root = Workspace-Ordner. Der Name „LWH“ gilt als Produktname, als Name des späteren GitHub-Repos und steht in `.git/description`. | Ein Repo im Workspace-Root vermeidet `cd`-Fehler der Agenten; lokal hat ein Git-Repo keinen eigenen Namen, relevant wird er beim Remote (Updater-URL in S15). | S00 |
+| D02 | pnpm (lokal 12.x), Node ≥ 24 (lokal 26), Rust stable (lokal 1.100), Edition 2024. | Auf dem Entwicklungsrechner vorhanden; schnell, reproduzierbar. | S00 |
+| D03 | Cargo-Workspace: `crates/lwh-core` (reine Logik ohne Tauri) + `src-tauri` (App-Shell). | Schnelle Tests ohne Webview-Build, Analyse-CLI ohne GUI, klare Grenzen. | S00 |
+| D04 | Das Frontend greift nur über `src/lib/backend` (Interface) auf Tauri zu; `MockBackend` für einen Browser-Demo-Modus. | UI läuft im normalen Browser mit Demo-Daten → Komponenten-/E2E-Tests und Screenshots, die KIs selbst prüfen können. | S00 |
+| D05 | Typisierte IPC über tauri-specta (v2), generierte Bindings eingecheckt; Fallback ts-rs + handgeschriebene Wrapper. | Rust ↔ TS-Verträge ohne Drift; tauri-specta v2 ist (Stand der Recherche) noch RC – daher Fallback. | S00 |
+| D06 | Wiedergabe in Rust über cpal mit eigenem Callback; Audio vollständig dekodiert im RAM, einmal per rubato auf die Geräterate resampelt. Kein Webview-Audio. | Formatunabhängig von Webview-Codecs, samplegenaue Loops, Metronom und Einzähler, später Aufnahme im selben Takt. | S00 |
+| D07 | Dekodierung mit symphonia 0.6.x; **Opus über `symphonia-adapter-libopus`**; optionaler Fallback über ein im PATH vorhandenes ffmpeg (nie gebündelt). | 🔧 Korrektur am Konzept: symphonia hat kein natives Opus (auch 0.6 verweist auf den libopus-Adapter). HE-AAC wird von symphonia ebenfalls nicht unterstützt. | S00 |
+| D08 | Tempo, Beats, Downbeats und Struktur per **eigener DSP-Implementierung** in Rust; ONNX nur optional (S14, Feature `ml`). | 🔧 Korrektur: `aubio-rs` ist eine C-Bindung, nicht mehr gepflegt und auf Windows schwer zu bauen; DSP-Basis funktioniert offline ohne Modelle. | S00 |
+| D09 | Raster-Modell mit **konstantem Tempo** (`bpm`, `beatsPerBar`, `beatUnit`, `firstDownbeatSec`). Sektionen und Zeilen referenzieren **Takte**, nicht Sekunden. | Manuelle Raster-Korrekturen verschieben alles konsistent; Beats aus DAWs haben fast immer konstantes Tempo. Tempo-Maps → Backlog B01. | S00 |
+| D10 | Sektionen bilden eine **lückenlose Partition** des Songs ab dem ersten Downbeat; Audio davor ist „Vorlauf“. | Einfache Invarianten, keine Lücken/Überlappungen, property-testbar. | S00 |
+| D11 | Eigener Canvas-Wellenform-Renderer statt wavesurfer.js. | Wiedergabe liegt in Rust; volle Designkontrolle; Performance (Peaks-Pyramide, keine DOM-Last). | S00 |
+| D12 | Editor: CodeMirror 6, eine Instanz pro Sektion, visuell ein durchgehendes Lyric-Sheet. | Starke Decorations (Reime), Gutter (Takte/Silben), robuste History; Sektionen bleiben strukturell sauber getrennt. | S00 |
+| D13 | Zeile ↔ Takt: Standard 1 Zeile = 1 Takt, pro Sektion umstellbar (½ · 1 · 2 Takte); eine Leerzeile ist ein Pausentakt. | Entspricht der Rap-Praxis („16 Bars = 16 Zeilen“) und macht die Zuordnung sichtbar. | S00 |
+| D14 | Projektschema in Rust (serde) als Single Source of Truth inkl. Migrationen; `.lwh` = JSON, `.lwhz` = ZIP-Paket mit Audio. | Ein Schema für Speichern, Export und TS-Typen; Konzept 2.6 erfüllt. | S00 |
+| D15 | Phonetik in Rust: EN = CMUdict + Regeln, DE = regelbasierte G2P (+ optional Wiktionary-Lexikon); SQLite als generierte Ressource. **Keine GPL-Daten oder -Crates** (eSpeak NG ausgeschlossen). | Offline, schnell, testbar; die Lizenzwahl für LWH bleibt offen. | S00 |
+| D16 | KI-Aufrufe ausschließlich aus Rust (reqwest); API-Schlüssel im OS-Schlüsselbund (keyring); der Webview sieht nie Schlüssel. | Sicherheit, keine CORS-Probleme, strikte CSP möglich. | S00 |
+| D17 | Erscheinungsbild folgt dem System (hell/dunkel), **keine App-eigene Umschaltung**; das Bühnenfenster ist immer dunkel. Design dunkel-zuerst. | HIG `dark-mode.md`: keine App-spezifische Appearance-Einstellung; dunkle Ausnahme für immersive Medienansicht. ✨ Präzisiert das Konzept („Dark-Mode-Design“). | S00 |
+| D18 | Natives Menü über die Tauri-Menü-API, jeder Befehl dort erreichbar; zentrale Shortcut-Registry speist Menü, Tastatur-Handler und Übersicht. | HIG `the-menu-bar.md`, `keyboards.md`; verhindert inkonsistente Shortcuts zwischen Schritten. | S00 |
+| D19 | Einstellungen als eigenes Fenster; Speicherung in Rust (`settings.json`), Änderungen per Event an alle Fenster. | HIG `settings.md`; eine Quelle der Wahrheit für Haupt-, Einstellungs- und Bühnenfenster. | S00 |
+| D20 | `AppPaths`-Abstraktion mit Portable-Erkennung bereits in S02 (nicht erst in Phase 5). | ✨ Jede Speicherlogik hängt davon ab; Nachrüsten wäre teurer. | S00 |
+| D21 | Globale Undo/Redo-Historie (Befehlsmuster) für Raster, Struktur, Timing; Text-Undo über CodeMirror je Sektion; ein zentraler Router entscheidet nach Fokus. | HIG `undo-and-redo.md`; Konzept fordert freie Nachjustierung. | S00 |
+| D22 | TXT/MD/LRC-Export in Rust (lwh-core), PDF im Frontend mit pdf-lib + eingebetteter Schrift. | Golden-File-Tests in Rust; PDF-Layout mit eingebetteter TTF (Umlaute) im Frontend am einfachsten. | S00 |
+| D23 | Karaoke-Vollbild als eigenes **Bühnenfenster**. | ✨ Lässt sich auf einen zweiten Bildschirm in der Booth schieben, während das Hauptfenster am Schreibtisch bleibt. | S00 |
+| D24 | Keine Telemetrie; Netzwerk nur für ausdrückliche KI-Anfragen und die (abschaltbare) Update-Prüfung. | Privatsphäre, Vertrauen. | S00 |
+| D25 | UI-Texte nur über i18n (DE/EN); Code, Kommentare, Commits auf Englisch; Plan und Protokolle auf Deutsch. | Konsistenz zwischen wechselnden KIs; Nutzer liest Plan und Protokolle. | S00 |
+| D26 | Design-These „Ein Lyric-Sheet, das den Takt kennt“: Chrome nativ und ruhig, Farbe lebt in der Inhaltsebene, Signatur = Reime im Textmarker-Stil (§3). | Apple-HIG-Branding + Craft-Linse: eigener Standpunkt statt Template. | S00 |
+
+---
+
+## 2. Zielarchitektur
+
+### 2.1 Überblick
+
+```text
+┌──────────────────────────── Frontend (React 19 · TypeScript · Vite) ────────────────────────────┐
+│ features/  welcome · timeline · transport · editor · karaoke · inspector · settings · updater   │
+│ store/     project · playback (AudioClock) · ui · history (Undo)                                 │
+│ lib/backend  Interface ──► TauriBackend (typisierte IPC)  |  MockBackend (Browser-Demo, Tests)   │
+└──────────────────────────────────────────────┬──────────────────────────────────────────────────┘
+                                               │ Commands (invoke) · Channels (Streams) · Events
+┌──────────────────────────────────────────────▼──────────────────────────────────────────────────┐
+│ src-tauri (App-Shell, Rust)                                                                      │
+│ commands/ · audio/engine (cpal: Wiedergabe, Metronom, Einzähler, Aufnahme) · ai/ (reqwest,       │
+│ keyring) · storage/ (AppPaths, Settings, Recents, Recovery) · Fenster/Menü-Hooks · Updater        │
+└──────────────────────────────────────────────┬──────────────────────────────────────────────────┘
+                                               │ Rust-API
+┌──────────────────────────────────────────────▼──────────────────────────────────────────────────┐
+│ crates/lwh-core (reine Logik, ohne Tauri, voll testbar, CLI-Beispiele)                           │
+│ audio/ decode · resample · peaks · hash      analysis/ stft · onset · tempo · beats · meter ·    │
+│ structure · vocal_space · key                phonetics/ tokenize · g2p · lexicon · syllables ·    │
+│ rhyme                                        project/ Schema · Migration   timing/   export/      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+### 2.2 Repository-Struktur (Ziel)
+
+```text
+/                                 Repo-Root (= LWH)
+├── .github/workflows/            ci.yml (S01) · release.yml (S15)
+├── crates/lwh-core/              src/{audio,analysis,phonetics,project,timing,export}/ · examples/analyze.rs · tests/fixtures/
+├── src-tauri/                    src/{commands,audio,ai,storage}/ · capabilities/ · icons/ · resources/ · tauri.conf.json
+├── src/                          app/ · components/ui/ · features/<feature>/ · lib/{backend,shortcuts,timing,format}/
+│                                 store/ · i18n/locales/{de,en}.json · styles/{tokens.css,…} · assets/fonts/
+├── tools/                        fixtures/ (ffmpeg-Generator) · lexicon/ (Lexikon-Build, Quellen als TSV)
+├── design/                       icon/ (Master-Icon, S15)
+├── docs/                         ARCHITECTURE.md · RELEASING.md · USER_GUIDE.de.md · USER_GUIDE.en.md · THIRD_PARTY_NOTICES.md
+├── e2e/                          Playwright gegen den Browser-Demo-Modus (optional)
+├── AGENTS.md · CLAUDE.md · README.md · CHANGELOG.md
+├── lwh_konzept_architektur.md · lwh_umsetzungsplan.md
+└── Cargo.toml (Workspace) · package.json · pnpm-lock.yaml · rust-toolchain.toml
+```
+
+### 2.3 Domänenmodell & Begriffe
+
+```ts
+type SongLanguage = 'de' | 'en';
+type SectionKind = 'intro' | 'verse' | 'preChorus' | 'hook' | 'bridge' | 'drop' | 'outro';
+
+interface Project {
+  schemaVersion: 1;
+  id: string;                                   // UUID
+  meta: { title: string; artist?: string; songLanguage: SongLanguage;
+          mood?: string; theme?: string; keywords: string[];
+          createdAt: string; modifiedAt: string };
+  audio: { path: string; relativePath?: string; fileName: string; hash: string;   // "blake3:…"
+           durationSec: number; sampleRate: number; channels: number };
+  grid: { bpm: number; beatsPerBar: number; beatUnit: 2 | 4 | 8;
+          firstDownbeatSec: number; source: 'analysis' | 'manual'; locked: boolean } | null;
+  sections: Section[];                          // lückenlose Partition (D10)
+  notes: string;                                // Ideen-Notizen, nicht zeitgebunden
+  orphanedLyrics: { fromSectionName: string; text: string; removedAt: string }[];
+}
+
+interface Section {
+  id: string; kind: SectionKind; name: string;  // Name frei editierbar; kind steuert Farbe & Heuristik
+  startBar: number;                             // 0-basiert (UI zeigt „Takt 1“)
+  barCount: number;                             // ≥ 1
+  barsPerLine: 0.5 | 1 | 2;                     // Standard 1 (D13)
+  lyrics: string;                               // Zeilen mit \n; Leerzeile = Pausentakt
+  timing: { line: number; startSec: number }[]; // manuelle Overrides (Tap-to-Sync, S08)
+}
+```
+
+**Zeitrechnung** (Beat = Zählzeit der Taktart, `bpm` zählt Beats):
+`beatSec = 60 / bpm` · `barSec = beatsPerBar × beatSec` · `sectionStartSec = firstDownbeatSec + startBar × barSec` · `lineStartSec(i) = override ?? sectionStartSec + i × barsPerLine × barSec`.
+
+**Invarianten** (per Property-Tests abgesichert): `sections[0].startBar = 0`; `sections[i].startBar + sections[i].barCount = sections[i+1].startBar`; letzte Sektion endet am letzten (ggf. angebrochenen) Takt; Zeilenzeiten monoton; Overrides liegen innerhalb ihrer Sektion.
+
+| UI (DE) | UI (EN) | Code | Bedeutung |
+|---|---|---|---|
+| Takt | Bar | `bar` | Taktlänge laut Raster |
+| Schlag | Beat | `beat` | Zählzeit |
+| Raster | Grid | `grid` | BPM + Taktart + erster Downbeat |
+| Vorlauf | Pre-roll | `preRoll` | Audio vor dem ersten Downbeat |
+| Sektion | Section | `section` | Intro, Strophe, Pre-Chorus, Hook, Bridge, Drop, Outro |
+| Strophe | Verse | `verse` | Sektionstyp |
+| Pausentakt | Rest bar | `restBar` | Leerzeile im Editor |
+| Zeilen pro Takt | Lines per bar | `barsPerLine` | ½ · 1 · 2 Takte je Zeile |
+| Flow-Dichte | Flow density | `syllableDensity` | Silben pro Schlag |
+| Vocal-Space | Vocal space | `vocalSpace` | Platz für Gesang (0…1) |
+| Einzähler | Count-in | `countIn` | Klicks vor dem Start |
+| Bühnenfenster | Stage window | `stage` | Karaoke-Vollbild, eigenes Fenster |
+| Timing-Override | Timing override | `timingOverride` | manuell gesetzter Zeilenstart |
+| Reimgruppe | Rhyme group | `rhymeGroup` | zusammengehörige Reime (Farbe + Buchstabe) |
+| Take | Take | `take` | Scratch-Aufnahme (S13) |
+
+### 2.4 IPC-Schnittstelle (Skizze – Namen sind Vorschläge, Bindings generiert)
+
+| Bereich | Commands | Streams / Events | Schritt |
+|---|---|---|---|
+| App | `app_info` | – | S01/S02 |
+| Einstellungen | `settings_get`, `settings_update` | `settings://changed` | S02 |
+| Audio | `audio_import(path, progress)`, `audio_peaks(level)` (Binärantwort), `audio_devices`, `audio_set_device` | Import-Fortschritt (Channel), `audio://device-changed` | S03 |
+| Wiedergabe | `playback_play`, `_pause`, `_seek`, `_set_loop`, `_set_volume`, `_subscribe(channel)` | `PlaybackStatus` (~30 Hz) | S03 |
+| Analyse | `analysis_grid`, `analysis_structure`, `analysis_cancel` | Fortschritt (Channel) | S05/S06 |
+| Engine | `engine_set_grid`, `engine_set_metronome`, `engine_set_count_in` | – | S05/S08 |
+| Projekt | `project_save`, `project_open`, `recovery_list`, `recent_list` | – | S09 |
+| Export | `export_text(format, options)` | – | S09 |
+| Phonetik | `phonetics_analyze_lines`, `phonetics_word`, `rhymes_find`, `synonyms_find`, `user_lexicon_*` | – | S07/S10/S11 |
+| KI | `ai_providers_*`, `ai_set_key`, `ai_list_models`, `ai_run(task, channel)`, `ai_cancel` | `AiEvent`-Stream | S12 |
+| Updates | Updater-Plugin + `releases_changelog` | – | S15 |
+
+Fehler gehen als `{ code, message, details? }` mit stabilen Codes ans Frontend und werden dort übersetzt (`errors.<code>`).
+
+### 2.5 Leistungsbudgets (Release-Build, aktueller Mittelklasse-Rechner)
+
+| Messgröße | Budget |
+|---|---|
+| Kaltstart bis bedienbar | < 1,5 s |
+| Import 4-min-MP3 inkl. Peaks | < 2 s |
+| Raster-Analyse (4 min) | < 3 s |
+| Struktur-Analyse (4 min) | < 5 s |
+| Playhead, Karaoke, Metronom-Anzeige | 60 fps, keine React-Renders pro Frame |
+| Tastendruck → Paint im Editor | < 16 ms (Analysen asynchron) |
+| Phonetik für 100 Zeilen (Cache warm) | < 20 ms |
+| Arbeitsspeicher mit 5-min-Track | < 400 MB |
+| CPU im Leerlauf | ≈ 0 % (keine Dauerschleifen) |
+| Installer (ohne ML) | < 40 MB |
+
+### 2.6 Sicherheit & Datenschutz
+
+- Tauri-Capabilities nach Least Privilege; Dateizugriff nur über eigene Rust-Commands mit Pfaden aus Dialog, Drag & Drop oder „Zuletzt geöffnet“ – kein breites `fs`-Scope, Asset-Protokoll aus.
+- Strikte CSP; keine Remote-Skripte oder -Fonts; KI- und Update-Anfragen laufen in Rust, nicht im Webview.
+- Secrets im OS-Schlüsselbund; nie in Logs, Projektdateien, Fehlermeldungen oder Frontend-State.
+- Updater-Signaturprüfung aktiv; der private Signaturschlüssel liegt nie im Repo.
+- Externe Links nur `https` über das Opener-Plugin.
+- Projektdateien sind Nutzerdaten: atomar schreiben, nie ungefragt überschreiben; die Original-Audiodatei wird nie verändert (Konzept 2.1).
+
+### 2.7 Teststrategie
+
+- **Rust (lwh-core):** Unit-Tests mit synthetischen Signalen (DSP), kleinen generierten Fixtures (Dekodierung), Wortlisten (Phonetik), Golden Files (Export), Round-Trip/Migration (Schema), `proptest` für Invarianten. Analyse-CLI für Messungen an echten Dateien.
+- **Frontend:** Vitest für reine Logik (Timing, Viewport, Stores, Undo), Testing Library für Interaktionen, fast-check für Invarianten, i18n-Schlüsselparität, Token-Kontraste.
+- **UI Ende-zu-Ende (empfohlen ab S04):** Playwright gegen den Browser-Demo-Modus mit `MockBackend`, inklusive Screenshots (hell/dunkel × DE/EN). Kann das Werkzeug Bilder lesen, Screenshots ansehen und bewerten.
+- **Manuelle Smoke-Tests** je Schritt, im Erledigt-Block notiert.
+- **Echte Beats** nur lokal vom Nutzer (nie committen); Ergebnisse im Erledigt-Block dokumentieren.
+
+---
+
+## 3. Design-System
+
+Grundlage: Apple Human Interface Guidelines (lokal als Skill `/apple-design`, Dateien unter `~/.claude/skills/apple-design/references/hig/`) und Emil Kowalskis Design-Engineering-Prinzipien (Skill `/emil-design-eng`, `~/.claude/skills/emil-design-eng/SKILL.md`). Zitierte Dateinamen beziehen sich auf diese Quellen. Der Plan fasst die verbindlichen Regeln hier zusammen, damit auch KIs ohne diese Skills danach arbeiten können.
+
+### 3.1 Design-These & Signatur
+
+- **These:** *„Ein Lyric-Sheet, das den Takt kennt.“* LWH fühlt sich an wie ein ruhiger Schreibtisch im Studio: Takte strukturieren das Blatt, **Königsblau-Tinte** markiert, wo du gerade bist, **Textmarker** zeigen die Reime.
+- **Signatur-Element:** Reim-Highlighting im Textmarker-Stil auf einem Lyric-Sheet mit Taktnummern-Gutter und Reimschema-Buchstaben (A/B/C). Abgeleitet aus der Praxis von Rappern, Reime im Notizbuch mit Textmarkern zu markieren. Die visuelle Kühnheit wird **nur hier** ausgegeben, alles andere bleibt ruhig.
+- **Chrome bleibt nativ und leise:** Systemschrift, native Fenster und Menüs, neutrale Flächen. Farbe lebt in der Inhaltsebene (Sektionen, Reime) – `branding.md`: Akzentfarbe sparsam, Marke in die Inhaltsebene verlagern, Branding tritt hinter den Inhalt zurück.
+- **Bewusst vermieden:** die drei typischen KI-Templates (Creme + kontrastreiche Serifenschrift + Terrakotta; Fast-Schwarz mit *einem* Neon-Akzent; Hairline-Broadsheet ohne Radien), Logo-Wiederholungen, Splash-Branding.
+
+### 3.2 Plattform-Grundsätze (HIG, übersetzt für Tauri)
+
+- **Menüleiste:** jeder Befehl im nativen Menü; Standardmenüs in Standardreihenfolge (macOS: App · Ablage · Bearbeiten · Ansicht · Wiedergabe · Struktur · Fenster · Hilfe); nicht verfügbare Einträge **deaktivieren statt ausblenden**; Fenster-Menü mit Minimieren/Zoomen auch bei nur einem Fenster; Standard-Shortcuts nie umdeuten (`the-menu-bar.md`, `keyboards.md`).
+- **Fenster:** native Rahmen und Fensterknöpfe (macOS: Overlay-Titelleiste mit Ampel; Windows/Linux: native Dekoration), frei skalierbar, Vollbild über die Systemfunktion (`windows.md`, `going-full-screen.md`). Fenstertitel = Projektname, nicht der App-Name (`toolbars.md › Titles`); unter Windows/Linux üblich „Projekt – LWH“.
+- **Keine kritischen Bedienelemente am unteren Fensterrand** – der Transport sitzt oben unter der Timeline (`layout.md › Desktop`).
+- **Sidebars:** ausblendbar, höchstens zwei Ebenen, keine kritischen Aktionen unten, bei schmalem Fenster automatisch einklappen (`sidebars.md`).
+- **Toolbar:** höchstens drei Gruppen, genau eine hervorgehobene Primäraktion, jede Toolbar-Aktion auch im Menü, keine Einstellungen in der Toolbar (`toolbars.md`, `settings.md`).
+- **Einstellungen:** eigenes Fenster, ⌘/Strg + , ; macOS im App-Menü, Windows/Linux unter Datei; feste Tab-Leiste mit sichtbar aktivem Bereich; Fenstertitel = aktiver Bereich; zuletzt genutzter Bereich wird wiederhergestellt; Minimieren/Maximieren deaktiviert; wenige Optionen (`settings.md`).
+- **Erscheinungsbild:** folgt dem System, keine App-eigene Umschaltung; Bühnenfenster dauerhaft dunkel (`dark-mode.md`).
+- **Undo/Redo:** im Bearbeiten-Menü mit benannter Aktion („Rückgängig: Sektion teilen“), unbegrenzt seit Öffnen/Speichern, Ergebnis sichtbar machen (hinscrollen, kurz hervorheben) (`undo-and-redo.md`).
+- **Feedback im Interface statt Alerts;** Alerts nur bei Datenverlust-Risiko, nie beim Start, nie Standard-OK bei destruktiven Aktionen (`feedback.md`, `alerts.md`).
+- **Laden:** sofort etwas zeigen (Skeleton-Wellenform), weiterarbeiten lassen, Fortschritt bestimmt, wenn möglich (`loading.md`).
+- **Audio:** Systemlautstärke regiert, der App-Regler ist relativ; Ausgabegerät wählbar; Gerät entfernt → Wiedergabe pausiert; nie Autoplay (`playing-audio.md`, `accessibility.md`).
+- **Materialien:** Transparenz/Blur nur in der funktionalen Ebene (Sidebar, Toolbar), nie im Inhalt; echte Systemmaterialien bevorzugen (`window-vibrancy`: macOS-Sidebar-Material, Windows-11-Mica) statt CSS-Imitation; wenige, kleine Glasflächen; Reduce Transparency respektieren – WebKit (macOS/Linux) kennt `prefers-reduced-transparency` nicht, daher nativ auslesen (`liquid-glass.md › Tauri and Electron`, `materials.md`).
+- **Generative KI:** KI-Nutzung kennzeichnen, der Nutzer behält die Kontrolle (nichts automatisch einfügen), Datenflüsse offenlegen, ohne KI voll nutzbar, konkrete Fortschrittstexte, mehrere Alternativen, leicht verwerfen/neu generieren, keine urheberrechtlich geschützten Texte reproduzieren (`generative-ai.md`).
+- **Onboarding:** keine modale Tour; durch Nutzung lehren, kontextuelle Hinweise (`onboarding.md`).
+
+### 3.3 Layout
+
+Hauptfenster, reguläre Breite (≥ 1280 px):
+
+```text
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│ ● ● ●  Midnight Drive ▾        92 BPM · 4/4 · DE · a-Moll           ⟳ Analyse   ⬆ Export │ Toolbar 44 px (Drag-Region)
+├────────────────────────────────────────────────────────────────────────────────────────┤
+│ Vorlauf│1       5       9       13      17      21      25      29      33          ⊖ ⊕ │ Lineal (Takte)
+│        │ Intro  │ Strophe 1 · 16                 │ Hook · 8       │ Strophe 2 · 16      │ Sektionsspur
+│ ▁▂▃▁▂▃▅▇▆▅▃▂▁▂▃▅▇██▇▅▃▂▁▂▃▅▇█▇▆▅▃▂│▁▂▃▅▆▇█▇▆▅▃▂▁▂▃▅▇▆▅▃▂▁▂▃▅▇█▇▅▃▂▁▂▃▅▆▇█▇▆▅▃▂▁▂▃▅▇▆▅ │ Wellenform + Raster + Playhead
+│ ░░░░▒▒▒▒▓▓▓▓▒▒░░░░▒▒▓▓▓▓▓▓▒▒░░░░░▒▒▒▓▓▓▒▒░░                                             │ Vocal-Space-Streifen
+├────────────────────────────────────────────────────────────────────────────────────────┤
+│ ⏮  ▶  ⏭    0:42,31 / 3:12    Takt 13 · 2   ● ○ ○ ○    ⟲ Loop   ♩ Klick   Einzähler   🔈━━ │ Transport 44 px
+├───────────────┬────────────────────────────────────────────────────────┬───────────────┤
+│ STRUKTUR      │ ● Strophe 1                      16 Takte · 0:21–1:03  │Vorschau Reime KI│
+│ ● Intro     8 │   1  Nachts in der Stadt, das Licht ist kalt      11  A │               │
+│ ● Strophe 1 16│   2  ich lauf allein, kein Plan, kein Halt        10  A │  Strophe 1    │
+│ ● Hook      8 │   3  …                                             9  B │  Takt 5 / 16  │
+│ ● Strophe 2 16│                                                         │  ● ○ ○ ○      │
+│ ● Hook      8 │ ● Hook                            8 Takte · 1:03–1:24  │  kein Plan…   │
+│ ● Outro     8 │   1  …                                                  │  NACHTS IN    │
+│ ───────────── │                                                         │  DER STADT…   │
+│ NOTIZEN       │                                                         │               │
+└───────────────┴─────────────────────────────────────────────────────────┴───────────────┘
+  Sidebar 220 px (180–320)   Editor (flexibel, ≥ 480 px)                     Inspector 320 px (280–480)
+```
+
+- Kompakt (< 1180 px): Inspector wird ein ein-/ausblendbares Panel über dem Editor; < 1000 px: Sidebar klappt automatisch ein. Funktionen bleiben gleich, nur die Sichtbarkeit ändert sich (`layout.md › Size classes`).
+- Mindestfenstergröße 960 × 640. Timeline-Höhe per Splitter (120–360 px). Panelgrößen und Sichtbarkeit werden gespeichert.
+- Willkommensbildschirm (kein Projekt offen): zentrierter, ruhiger Bereich mit Primäraktion „Beat importieren…“, „Projekt öffnen…“, Liste „Zuletzt geöffnet“, Formathinweis; das ganze Fenster ist Drop-Ziel.
+
+### 3.4 Farben
+
+Tokens als CSS-Variablen `--lwh-*` (in Tailwind-Theme und shadcn-Variablen gemappt). Der Markenakzent heißt im Code **`ink`** (Königsblau-Tinte), damit er nicht mit shadcns `--accent` (= Hover-Fläche) kollidiert.
+
+| Token | Rolle | Dunkel | Hell |
+|---|---|---|---|
+| `--lwh-bg-window` | Fensterhintergrund, Toolbar | `#141316` | `#F2F2EF` |
+| `--lwh-bg-sidebar` | Sidebar, Inspector | `#18171B` | `#EAEAE6` |
+| `--lwh-bg-surface` | Editor-Blatt, Timeline | `#1C1B1F` | `#FFFFFF` |
+| `--lwh-bg-raised` | Eingabefelder, Karten | `#25242A` | `#FFFFFF` |
+| `--lwh-bg-overlay` | Popover, Menüs, Dialoge | `#2D2C33` | `#FFFFFF` (+ Schatten) |
+| `--lwh-border` | dekorative Trennlinien | `#3A3840` | `#D6D5D0` |
+| `--lwh-border-strong` | Rahmen von Eingabefeldern/Controls | `#7A7782` | `#8C8A91` |
+| `--lwh-text-1` | Primärtext | `#EDEBE7` | `#1C1B1F` |
+| `--lwh-text-2` | Sekundärtext, Taktnummern | `#B4B1AB` | `#57555C` |
+| `--lwh-text-3` | Tertiär, Platzhalter | `#9A978F` | `#646269` |
+| `--lwh-ink` | Akzent: Fokus, Auswahl, Playhead, Links | `#8A9DFF` | `#3047C9` |
+| `--lwh-ink-strong` | Fläche des Primärbuttons | `#4F63E0` | `#3047C9` |
+| `--lwh-on-ink` | Text auf Primärbutton | `#FFFFFF` | `#FFFFFF` |
+| `--lwh-danger` | Fehler, destruktiv | `#FF8A80` | `#C42B2B` |
+| `--lwh-warning` | Warnung (immer mit Icon + Text) | `#F5BC57` | `#8F5A00` |
+| `--lwh-success` | Erfolg | `#5FD49C` | `#1D7348` |
+
+**Gemessene Kontraste (WCAG, berechnet):** text-1 ≥ 11,6:1 auf allen Flächen · text-2 ≥ 6,0:1 · text-3 ≥ 4,7:1 · ink als Text ≥ 5,4:1 · Weiß auf ink-strong 5,0:1 (dunkel) / 7,3:1 (hell) · Signalfarben ≥ 4,6:1 · border-strong ≥ 3,0:1 gegen angrenzende Flächen · Textauswahl (ink 35 % dunkel / 22 % hell) mit text-1 ≥ 7,4:1. Die Werte werden in S02 durch einen automatisierten Test abgesichert.
+
+**Sektionsfarben** (Inhaltsebene; immer zusammen mit Text-Label):
+
+| Typ | DE / EN | Dunkel | Hell |
+|---|---|---|---|
+| `intro` | Intro | `#A8A196` | `#6E675B` |
+| `verse` | Strophe / Verse | `#4AA8D8` | `#1E6F9E` |
+| `preChorus` | Pre-Chorus | `#9CC94A` | `#557A17` |
+| `hook` | Hook | `#F0B429` | `#A06C00` |
+| `bridge` | Bridge | `#E57BC1` | `#B0408A` |
+| `drop` | Drop | `#F07470` | `#C2413E` |
+| `outro` | Outro | `#7DA98A` | `#4A7A58` |
+
+Anwendung: Blockfläche = Sektionsfarbe mit 22 % (dunkel) bzw. 16 % (hell) Deckkraft, 3-px-Oberkante in voller Farbe, Label in text-1 (≥ 8,8:1). Volle Farben ≥ 6,0:1 gegen die dunkle Fläche bzw. ≥ 4,5:1 gegen Weiß. Die Sektionsfarbe „Strophe“ ist bewusst Cyan statt Blau, damit sie nicht mit `ink` verwechselt wird.
+
+**Textmarker (Reimgruppen, Signatur):** Vergabe in dieser Reihenfolge (ähnlichste Paare kommen zuletzt):
+
+| # | Name | Farbe |
+|---|---|---|
+| 1 | Gelb | `#FFE14D` |
+| 2 | Blau | `#6CC4FF` |
+| 3 | Rosa | `#FF8FC8` |
+| 4 | Grün | `#7EE07A` |
+| 5 | Orange | `#FFB061` |
+| 6 | Violett | `#BE9BFF` |
+| 7 | Türkis | `#5FE0D0` |
+| 8 | Koralle | `#FF8A7A` |
+
+- **Hell:** Unterlegung im Multiply-Modus mit 55 % Deckkraft, Text in text-1 → Kontrast ≥ 10,9:1.
+- **Dunkel:** Text in der Markerfarbe plus 16 %-Unterlegung → Kontrast ≥ 5,6:1. (Reine Unterlegungen werden im Dunkeln matschig und schwer unterscheidbar.)
+- Nie nur Farbe: zusätzlich Reimschema-Buchstabe im Gutter, Hover hebt die ganze Gruppe hervor. Mehr als 8 Gruppen → Unterstreichungsvarianten.
+
+**Timeline:** Wellenform-Peaks text-3, RMS text-2, bereits gespielter Teil eine Stufe heller · Taktlinien `border` 1 px, Taktnummern text-2 (Mono 11 px) · Beatlinien `border` mit 50 % (erst ab ≥ 8 px Abstand) · Playhead `ink` 2 px mit kleinem Kopf · Loop-Bereich `ink` 14 % mit 1-px-Kanten · Vocal-Space-Streifen als neutrale Helligkeitsrampe (text-1 mit 8–50 %), Bedeutung im Tooltip in Worten.
+
+**Bühnenfenster (immer dunkel):** Hintergrund `#0E0D10` · noch zu singender Text `#F7F5F0` (17,8:1 – das Wichtigste ist am hellsten) · bereits gesungen `#8A9DFF` (7,7:1) · nächste Zeilen `#8E8B85` (5,7:1) · vorige Zeile `#6E6B66` (3,65:1, nur große Schrift).
+
+**Fokus:** 2-px-Outline in `ink`, 2 px Abstand, Radius folgt dem Element, nur bei `:focus-visible`.
+
+### 3.5 Typografie
+
+- **UI (Chrome):** Systemschrift – `-apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, Ubuntu, Cantarell, "Noto Sans", sans-serif` → SF Pro auf macOS, Segoe UI Variable auf Windows 11 (`typography.md`, `branding.md`: Systemschrift für Navigation und Controls).
+- **Lyrics (Inhalt):** **Atkinson Hyperlegible Next** (OFL, Braille Institute). Begründung: Lyrics werden beim Performen aus Distanz und aus dem Augenwinkel gelesen; eindeutige Glyphen (I/l/1, O/0) verhindern Verleser in der Booth. Der Charakter liegt im Inhalt, nicht im Chrome.
+- **Zahlen/Daten:** **Atkinson Hyperlegible Mono** (OFL) mit tabellarischen Ziffern für Timecode, BPM, Taktnummern, Silbenzahlen.
+- Fonts lokal gebündelt (woff2, kein CDN); für den PDF-Export zusätzlich TTF.
+- **Skala** (Basis über `data-platform`: macOS 13 px, Windows/Linux 14 px):
+
+| Stil | macOS | Win/Linux | Gewicht | Verwendung |
+|---|---|---|---|---|
+| Caption | 11 | 12 | Regular | Lineal, Hilfstexte |
+| Footnote | 12 | 12 | Regular | Metadaten, Tooltips |
+| Body | 13 | 14 | Regular | Controls, Listen |
+| Headline | 13 | 14 | Semibold | Panel-Titel, Sektionsnamen |
+| Title 3 | 15 | 16 | Semibold | Dialogtitel |
+| Title 2 | 17 | 18 | Semibold | Willkommensbildschirm |
+| Title 1 | 22 | 24 | Semibold | selten (Leere Zustände) |
+| Lyrics | 17 (einstellbar 14–32) | 17 | Regular, aktive Zeile Medium | Editor |
+| Bühne, aktuelle Zeile | `clamp(36px, 5vw, 88px)` | gleich | Semibold | Karaoke |
+
+- Minimum 11 px überall (HIG-Minimum macOS 10 pt). Keine Light/Thin-Schnitte. Zeilenhöhe UI 1,35, Lyrics 1,65 (Platz für Marker).
+- Deutsche Typografie in UI-Texten: „…“-Anführungszeichen, echtes Auslassungszeichen „…“, geschütztes Leerzeichen zwischen Zahl und Einheit („16 Takte“), Dezimalkomma über `Intl.NumberFormat` („92,5 BPM“, „0:42,31“).
+
+### 3.6 Abstände, Radien, Größen
+
+- 4-px-Raster: 4 · 8 · 12 · 16 · 20 · 24 · 32 · 40.
+- Radien: Controls 6 px, Panels/Popover 10 px, Dialoge 14 px; verschachtelte Radien konzentrisch (innen = außen − Abstand).
+- Controls: Standardhöhe 28 px, Trefferfläche mindestens 20 × 20 px; Icon-Buttons 28 × 28 px mit ≥ 8 px Abstand (`accessibility.md`: Desktop Standard 28 pt, Minimum 20 pt).
+- Icons: lucide-react, 16 px bei 13–14-px-Text, Strichstärke 1,75 (gewichtsgleich zum Text); eine einzige Icon-Familie.
+- Toolbar 44 px · Transport 44 px · Timeline 168 px (Standard) · Sidebar 220 px · Inspector 320 px.
+- Schatten nur für schwebende Ebenen (Popover, Dialog, Menü); im Dunkelmodus stattdessen hellere Fläche + 1-px-Rand.
+
+### 3.7 Bewegung (Emil Kowalski, abgeglichen mit `motion.md`)
+
+```css
+--lwh-ease-out: cubic-bezier(0.23, 1, 0.32, 1);      /* Ein-/Ausblenden, Feedback */
+--lwh-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);  /* Bewegung auf dem Bildschirm */
+--lwh-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);   /* Panels, Sheets */
+--lwh-dur-press: 120ms;   --lwh-dur-tooltip: 150ms;  --lwh-dur-popover: 180ms;
+--lwh-dur-dialog: 220ms;  --lwh-dur-exit: 140ms;     --lwh-dur-scroll: 280ms;
+```
+
+1. **Erst fragen, wie oft man es sieht.** Tastatur-ausgelöste Aktionen (Play/Pause, Panel-Toggles, Befehle, Menüs per Tastatur) → **keine Animation**. Häufiges (Hover, Listen-Navigation, Panels ein/aus) → keine oder minimal. Gelegentliches (Dialoge, Popover, Toasts) → Standard. Seltenes (Erststart-Hinweise) → darf Charme haben.
+2. Jede Animation hat einen Zweck: räumliche Konsistenz, Zustandsanzeige, Feedback oder das Vermeiden harter Sprünge.
+3. **Easing:** Ein-/Austritt `ease-out`; Bewegung auf dem Bildschirm `ease-in-out`; Hover/Farbe `ease`; konstante Bewegung (Karaoke-Wipe, Fortschritt) `linear`; **nie `ease-in`**.
+4. **Dauer:** UI-Animationen < 300 ms; Exit schneller als Entry.
+5. **Nur `transform` und `opacity`** animieren (Ausnahmen: `color`/`background-color` bei Hover, `clip-path` für Karaoke-Wipe und Marker-Reveal an einzelnen Elementen); nie `transition: all`; `will-change` nur während laufender Animation.
+6. **Buttons:** `:active { transform: scale(0.97) }` (120 ms). Nie aus `scale(0)` starten – Einblenden ab `scale(0.96)` + `opacity: 0`.
+7. **Popover/Dropdowns** skalieren vom Auslöser (`transform-origin: var(--radix-…-content-transform-origin)`); Dialoge bleiben zentriert.
+8. **Tooltips:** Verzögerung beim ersten (≈ 500 ms), danach sofort und ohne Animation (Radix `delayDuration`/`skipDelayDuration`).
+9. Unterbrechbare UI mit CSS-Transitions statt Keyframes; Einblenden via `@starting-style` (Support in WebView2, WKWebView und WebKitGTK prüfen, sonst `data-mounted`-Fallback).
+10. Hover-Effekte nur unter `@media (hover: hover) and (pointer: fine)`.
+11. **Zeitgetriebene Darstellung** (Playhead, Mitlaufen der Wellenform, Karaoke-Wipe, Metronom-Punkte) läuft über **einen** zentralen `requestAnimationFrame`-Loop mit direkten DOM-/Canvas-Schreibzugriffen – keine React-State-Updates pro Frame, keine CSS-Transitions. Der Loop pausiert, wenn nichts spielt oder das Fenster verborgen ist.
+12. **`prefers-reduced-motion`:** Bewegung entfernen (Scroll springt, kein Slide/Scale), Opazitäts-Übergänge ≤ 150 ms bleiben; der Karaoke-Wipe bleibt (er ist Information), Auto-Scroll springt.
+
+| Element | Verhalten |
+|---|---|
+| Dialog | opacity + scale 0,96 → 1, 220 ms `ease-out`; Exit 140 ms |
+| Popover/Menü per Maus | opacity + scale 0,97 → 1, 180 ms `ease-out` vom Auslöser; per Tastatur geöffnet: sofort |
+| Kontextmenü | sofort wie nativ, Exit 100 ms Fade |
+| Toast (Sonner) | Sonner-Standard; Timer pausiert bei Hover und verborgenem Fenster |
+| Panel ein/aus | sofort |
+| Sektion im Editor anspringen | Scroll 280 ms `ease-in-out` (Reduced Motion: sofort) |
+| Karaoke-Zeilenwechsel | `translateY` 280 ms `ease-in-out`; Wipe `linear` |
+| Neue Reimgruppe | Marker-Reveal per `clip-path` von links nach rechts, 160 ms `ease-out`, einmal pro neuer Gruppe (Reduced Motion: 120 ms Fade); Umfärben sofort |
+| Sektionsgrenze ziehen | folgt dem Zeiger 1:1, Einrasten sofort, Pointer Capture |
+| Play/Pause-Icon | Wechsel sofort |
+
+### 3.8 Komponenten, Interaktion & Tastenkürzel
+
+- shadcn/ui (Radix) als Basis, vollständig auf LWH-Tokens umgestellt – keine shadcn-Standardoptik. Größen, Platzierung und Verhalten bleiben vertraut (`branding.md`: „Express your brand with familiar components“).
+- Hover-, Pressed-, Focus-, Disabled-, Loading-, Empty- und Error-Zustände für alles Interaktive; passende Cursor (`ew-resize` an Grenzen, `grab`/`grabbing` beim Raster-Verschieben, `text` im Editor).
+- Rechtsklick-Kontextmenüs in Timeline, Sektionsliste, Editor-Gutter und auf Wörtern – jede Aktion zusätzlich über Menü oder Tastatur erreichbar.
+- **Pointer Events mit Pointer Capture** für alle Drag-Interaktionen; **keine HTML5-Drag-and-Drop-API** für interne Interaktionen (kollidiert unter Windows mit Tauris Datei-Drop).
+- Leere Zustände laden zur nächsten Aktion ein („Beat hierher ziehen oder **Beat importieren…**“). Fehlermeldungen stehen nah am Problem, ohne Schuldzuweisung, mit Lösung.
+- Toasts für Bestätigungen und Hintergrundereignisse; Alerts nur bei Datenverlust (ungesicherte Änderungen, Analyse überschreibt manuelle Änderungen).
+- Shortcut-Anzeige auf macOS in der Modifier-Reihenfolge ⌃ ⌥ ⇧ ⌘ (`keyboards.md`).
+
+**Tastenkürzel – Grundbelegung** (zentral in der Registry; Schritte dürfen ergänzen, Konflikte im Erledigt-Block begründen):
+
+| Aktion | macOS | Windows/Linux | Schritt |
+|---|---|---|---|
+| Neues Projekt / Öffnen… | ⌘N / ⌘O | Strg+N / Strg+O | S09 |
+| Sichern / Sichern unter… | ⌘S / ⇧⌘S | Strg+S / Strg+Umschalt+S | S09 |
+| Beat importieren… | ⇧⌘I | Strg+Umschalt+I | S03 |
+| Exportieren… | ⇧⌘E | Strg+Umschalt+E | S09 |
+| Einstellungen… | ⌘, | Strg+, | S02 |
+| Rückgängig / Wiederholen | ⌘Z / ⇧⌘Z | Strg+Z / Strg+Y (auch Strg+Umschalt+Z) | S05 |
+| Suchen / Ersetzen | ⌘F / ⌥⌘F | Strg+F / Strg+H | S07 |
+| Play/Pause | Leertaste (außerhalb von Text), ⌘↩ | Leertaste, Strg+Enter | S03/S04 |
+| Loop an/aus · Sektion loopen | ⌘L · ⇧⌘L | Strg+L · Strg+Umschalt+L | S04/S06 |
+| Metronom · Tap-Tempo | K · T (außerhalb von Text) | K · T | S05 |
+| Takt zurück/vor | ⌥← / ⌥→ | Alt+← / Alt+→ | S05 |
+| Sektion zurück/vor | ⌥⌘↑ / ⌥⌘↓ | Strg+Alt+↑ / Strg+Alt+↓ | S07 |
+| Timeline zoomen | ⌥⌘= / ⌥⌘− | Strg+Alt+= / Strg+Alt+− | S04 |
+| Lyrics-Schrift größer/kleiner/normal | ⌘= / ⌘− / ⌘0 | Strg+= / Strg+− / Strg+0 | S07 |
+| Sidebar · Inspector ein/aus | ⌃⌘S · ⌥⌘I | Strg+B · Strg+Alt+I | S02 |
+| Bühnenfenster | ⇧⌘K | Strg+Umschalt+K | S08 |
+| Vollbild | ⌃⌘F | F11 | S02 |
+| KI: nächste Zeile | ⌘J | Strg+J | S12 |
+| Timing aufnehmen (im Sync-Modus) | J | J | S08 |
+| Tastenkürzel-Übersicht | ⌘/ | Strg+/ | S02 |
+
+### 3.9 Barrierefreiheit (Mindeststandard)
+
+- **Kontrast:** Text ≤ 17 px ≥ 4,5:1; ab 18 px oder fett ≥ 3:1; UI-Grafiken und Fokus ≥ 3:1 – automatisiert getestet (`accessibility.md`).
+- **Nie nur Farbe:** Sektionen mit Text-Label, Reime zusätzlich mit Schema-Buchstaben, Warnungen mit Icon und Text.
+- **Volle Tastaturbedienung** (Tab-Reihenfolge = Lesereihenfolge), sichtbarer Fokusring, keine Fokusfallen; Fokus wird nie ungefragt verschoben (`focus-and-selection.md`).
+- **Screenreader:** ARIA-Rollen und Labels für alle Icon-Buttons; Timeline als `role="slider"` mit `aria-valuetext` („Takt 13, 0:42 von 3:12“); Live-Region für Analyse-Fortschritt und Fehler; Canvas-Inhalte haben Tastatur-/Listen-Alternativen (Sektionsliste, BPM-Feld).
+- **Textgröße:** Lyrics 14–32 px; Oberflächengröße 100–200 % (Einstellung + Webview-Zoom); Layout bleibt bei 200 % benutzbar.
+- `prefers-reduced-motion`, `prefers-contrast: more` (stärkere Ränder, opake Flächen), Reduce Transparency (macOS/Linux nativ ausgelesen).
+- Keine zeitgesteuert verschwindenden Pflichtinformationen; Audio startet nie von selbst.
+
+### 3.10 Texte & Tonalität
+
+- **Stimme:** wie eine erfahrene Studio-Kollegin – knapp, ermutigend, ohne Technik-Jargon. Musiker-Vokabular ist erlaubt (Takt, Hook, Flow), Technik-Vokabular nicht (Buffer, Channel, IPC).
+- Buttons und Menüs mit Verben: „Beat importieren…“, „Sektion teilen“, „Projekt sichern“. Die Ellipse „…“ nur, wenn ein weiterer Dialog folgt. Gleiche Aktion = gleiches Wort im ganzen Ablauf.
+- Deutsch: duzen, normale deutsche Rechtschreibung; plattformtypische Begriffe (macOS „Ablage“/„Sichern“, Windows/Linux „Datei“/„Speichern“). Englisch: Title Case für Buttons, Menüs, Titel (Apple-Konvention).
+- Keine Possessivpronomen ohne Not („Projekte“, nicht „Deine Projekte“).
+- Fehler = was passiert ist + was man tun kann. Beispiel: „LWH kann ‚beat.wma‘ nicht öffnen. Unterstützt werden MP3, WAV, FLAC, OGG, AAC/M4A, Opus und AIFF.“
+
+### 3.11 Design-Checkliste (pro UI-Schritt im Erledigt-Block bestätigen)
+
+- [ ] Hell und dunkel geprüft (Systemwechsel zur Laufzeit), Bühnenfenster dunkel
+- [ ] Kontrast-Test grün; keine Farbwerte außerhalb der Tokens
+- [ ] Alles per Tastatur erreichbar, Fokusring sichtbar, Shortcuts in Registry und Menü
+- [ ] Neue Befehle im nativen Menü – deaktiviert statt versteckt, wenn nicht verfügbar
+- [ ] Hover-, Pressed-, Disabled-, Loading-, Empty- und Error-Zustände vorhanden
+- [ ] Bewegung nach §3.7 (keine Animation auf Tastaturaktionen, nur transform/opacity, < 300 ms, Reduced Motion)
+- [ ] Keine React-Renders pro Frame bei zeitgetriebenen Elementen
+- [ ] Texte DE + EN, Verben auf Buttons, Fehler mit Lösungsweg
+- [ ] Kompakte Fensterbreite (≈ 1000 px) und 200 % Oberflächengröße geprüft
+- [ ] Wenn verfügbar: Review mit `/apple-design` und `/emil-design-eng` (bzw. deren Regeln unter `~/.claude/skills/`)
+
+---
+
+## 4. Konventionen & Umgebung
+
+### 4.1 Entwicklungsumgebung (geprüft am 2026-12-09 auf dem Entwicklungsrechner)
+
+| Werkzeug | Version / Hinweis |
+|---|---|
+| Betriebssystem | Windows 11 Pro (10.0.26200) |
+| Git | 2.56.1 · systemweit `core.autocrlf=true`, `.gitattributes` erzwingt LF |
+| Node.js | 26.14.0 |
+| pnpm | 12.21.0 |
+| Rust | 1.100.0 stable (`x86_64-pc-windows-msvc`), rustup 1.29.3 |
+| MSVC | Visual Studio 2022 Community + Build Tools 2026 |
+| WebView2 | 158 |
+| CMake | 4.4.4 (für den libopus-Build) |
+| ffmpeg | 9.1 (nur Test-Fixtures und optionaler Fallback, nie gebündelt) |
+| Python | 3.14 (Hilfsskripte) |
+| GitHub CLI | 2.106.1 (kein Remote konfiguriert) |
+
+Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledigt-Block. Tauri liegt zum Planungszeitpunkt bei 2.x (≥ 2.12), symphonia bei 0.6.x.
+
+### 4.2 Code-Konventionen
+
+**TypeScript**
+- `strict` + `noUncheckedIndexedAccess`; kein `any` ohne Begründungskommentar; Pfad-Alias `@/`.
+- Feature-Ordner `src/features/<feature>/`; Komponenten `PascalCase.tsx`, sonstige Dateien `kebab-case.ts`, Hooks `useX`, Stores `xStore`.
+- Kein direkter Tauri-Import in Features – nur über `@/lib/backend` (D04).
+- zustand mit Selektoren; hochfrequente Werte (Audio-Zeit) nie als React-State.
+- Keine UI-Strings im Code (ESLint `i18next/no-literal-string`).
+
+**Rust**
+- Edition 2024; `thiserror` in lwh-core, `anyhow` nur an Binärgrenzen; Fehler ans Frontend als serialisierbares `{ code, message, details? }`.
+- Kein `unwrap()`/`expect()` außerhalb von Tests (Ausnahme: dokumentierte Invarianten).
+- **Audio-Callback:** keine Allokationen, keine Locks, kein Logging, keine Syscalls.
+- Lange Arbeit nie auf dem Main-Thread (`spawn_blocking` bzw. eigene Threads), abbrechbar.
+- `clippy -D warnings` sauber; öffentliche Funktionen in lwh-core dokumentiert.
+
+**Allgemein**
+- Englisch für Code, Kommentare, Bezeichner, Commit-Messages; Deutsch für Plan und Protokolle; UI in DE + EN.
+- Keine urheberrechtlich geschützten Inhalte (Audio, Songtexte) in Repo, Tests, Demo-Daten oder Prompt-Beispielen – Beispiel-Lyrics selbst schreiben.
+
+### 4.3 i18n
+
+- i18next + react-i18next; `src/i18n/locales/{de,en}.json` mit verschachtelten Schlüsseln nach Feature (`menu.file.importBeat`).
+- Plural über i18next (`bars_one`/`bars_other`); Zahlen und Zeiten über `Intl` in der aktuellen UI-Sprache.
+- Fehlercodes aus Rust werden im Frontend übersetzt (`errors.<code>`).
+- Test: Schlüsselparität DE/EN, keine leeren Werte.
+- Plattformabhängige Begriffe über Schlüsselvarianten (DE macOS „Ablage“/„Sichern“, Windows/Linux „Datei“/„Speichern“).
+- UI-Sprache ≠ Song-Sprache: die Song-Sprache ist eine Projekteigenschaft und steuert Phonetik und Rechtschreibprüfung (Konzept 2.5).
+
+### 4.4 Abhängigkeiten (Empfehlung – Versionen bei Umsetzung aktuell prüfen)
+
+- **Frontend:** react/react-dom 19, vite, typescript, tailwindcss v4 (+ `@tailwindcss/vite`), shadcn/ui (Radix), class-variance-authority, clsx, tailwind-merge, lucide-react, zustand, i18next, react-i18next, `@codemirror/{state,view,commands,search}`, sonner, react-resizable-panels (über shadcn), pdf-lib + `@pdf-lib/fontkit`, react-markdown, `@tauri-apps/api` + Plugins (dialog, os, log, updater, process, opener).
+- **Frontend-Dev:** vitest, `@testing-library/react` + `user-event`, jsdom, fast-check, eslint (typescript-eslint, react-hooks, jsx-a11y, i18next), prettier (+ Tailwind-Plugin), `@playwright/test` (optional).
+- **Rust:** tauri 2, `tauri-plugin-{dialog,os,log,updater,process,opener,single-instance}`, serde/serde_json, thiserror, anyhow, uuid, time, blake3, symphonia 0.6 (+ symphonia-adapter-libopus), rubato, cpal, hound, realfft/rustfft, rusqlite (`bundled`), hyphenation, unicode-segmentation, unicode-normalization, reqwest (rustls, stream), eventsource-stream, keyring 3, zip, specta + tauri-specta (Fallback ts-rs), rtrb oder crossbeam, arc-swap, window-vibrancy (optional).
+- **Rust-Dev:** proptest, approx, tempfile, mockito oder wiremock, criterion (optional).
+- **Ausgeschlossen:** GPL-lizenzierte Crates/Daten (z. B. eSpeak NG), aubio-rs, Online-CDNs für Fonts/Assets, Telemetrie-SDKs.
+
+### 4.5 Lizenzen & Drittanbieter-Daten
+
+- Die Projektlizenz legt der Nutzer fest – bis dahin keine LICENSE-Datei erfinden. Deshalb nur permissive bzw. kompatible Abhängigkeiten (MIT, Apache-2.0, BSD, ISC, Zlib, MPL-2.0, OFL für Fonts; LGPL nur für separat austauschbare Datendateien).
+- Daten: CMUdict (BSD-artig) · Wiktionary-Ableitungen (CC BY-SA – Namensnennung + Share-Alike für die Datendatei) · OpenThesaurus (LGPL-2.1, separate Datei) · WordNet (BSD-artige WordNet-Lizenz) · Moby Thesaurus (Public Domain) · Atkinson Hyperlegible Next/Mono (OFL).
+- Jede neue Datenquelle: Lizenz prüfen, in `docs/THIRD_PARTY_NOTICES.md` eintragen, Quelle + Abrufdatum + Build-Skript dokumentieren.
+
+---
+
+## 5. Schritte
+
+### S00 – Repository & Umsetzungsplan
+
+**Ziel:** Git-Repository „LWH“ im Workspace, Umsetzungsplan und Agenten-Anleitung.
+
+- [x] `git init` mit Branch `main` im Workspace-Root; `.git/description` = „LWH (Lyrics Write Helper)“
+- [x] `.gitattributes` (LF-Normalisierung, Binärtypen) und `.gitignore` (Node, Rust, Build, generierte Daten, Secrets, OS)
+- [x] `AGENTS.md` (für alle KI-Werkzeuge) und `CLAUDE.md` (importiert `AGENTS.md`, verweist auf die Design-Skills)
+- [x] Umsetzungsplan aus dem Konzept erstellt – inkl. Leitentscheidungen, Architektur, Design-System (Apple HIG + Emil Kowalski, Kontraste berechnet), Ausführungsprotokoll
+- [x] Initialer Commit
+
+> **Status:** ✅ erledigt · **Datum:** 2026-12-09 · **Ausgeführt von:** Claude Opus 5.5 (Claude Code) · **Commit:** `docs(S00): add implementation plan, agent guide and repo setup`
+>
+> **Zusammenfassung:** Repository angelegt und Plan mit 16 Umsetzungsschritten erstellt. Noch kein Anwendungscode. Konzeptdatei unverändert übernommen.
+>
+> **Abweichungen vom Konzept (im Plan eingearbeitet):**
+> - 🔧 Korrektur: symphonia unterstützt Opus nicht nativ → `symphonia-adapter-libopus` (D07).
+> - 🔧 Korrektur: `aubio-rs` ersetzt durch eigene DSP-Implementierung (D08).
+> - ✨ Verbesserung: Portable-Pfad-Abstraktion schon in S02 statt Phase 5 (D20); Cargo-Workspace mit `lwh-core` (D03); Browser-Demo-Modus mit Mock-Backend (D04); Bühnenfenster für einen zweiten Bildschirm (D23).
+> - ✨ Verbesserung: Erscheinungsbild folgt dem System statt reinem Dark Mode, dunkel-zuerst gestaltet (D17, HIG).
+>
+> **Angepasste spätere Schritte:** – (Erstfassung)
+> **Verifikation:** Werkzeuge geprüft (§4.1); Farbkontraste per Skript berechnet (§3.4); keine Builds (noch kein Code).
+> **Bekannte Probleme / offene Punkte:** Kein Git-Remote. Projektlizenz noch offen (§4.5).
+> **Hinweise für den nächsten Schritt:** Repo-Root ist der Workspace-Ordner (kein Unterordner `LWH/`). Das Scaffold muss in den bestehenden Root übernommen werden, ohne `AGENTS.md`, `CLAUDE.md`, `.gitignore` (zusammenführen) und die beiden Plan-/Konzeptdateien zu überschreiben. Das GitHub-Repo „LWH“ wird erst in S15 bzw. auf Wunsch des Nutzers angelegt.
+
+---
+
+### S01 – Projektfundament: Scaffold, Workspace, Tooling, CI
+
+**Ziel:** Ein lauffähiges, sauber konfiguriertes Tauri-v2-Projekt, auf dem alle weiteren Schritte aufbauen.
+**Voraussetzungen:** S00.
+
+**Aufgaben**
+- [ ] Tauri-v2-App mit React + TypeScript + Vite erzeugen (create-tauri-app nicht-interaktiv in einem temporären Ordner, dann in den Root übernehmen; vorhandene Dateien nicht überschreiben, `.gitignore` zusammenführen).
+- [ ] Identität festlegen: `productName` „LWH“, Identifier `com.lwh.lyricswritehelper` (**danach nie mehr ändern** – bestimmt die Datenpfade; nicht auf `.app` enden lassen), Version `0.1.0`, npm-Paket `lwh`, Rust-Crate `lwh` (lib `lwh_lib`).
+- [ ] Cargo-Workspace im Root: Mitglieder `src-tauri`, `crates/lwh-core`; `[workspace.package]` (edition 2024, rust-version, version), `[workspace.dependencies]`, `[workspace.lints]`; Profile `release` (lto „thin“, codegen-units 1, strip) und `[profile.dev.package."*"] opt-level = 2` (Dekodierung/DSP sonst im Debug unbrauchbar langsam).
+- [ ] `crates/lwh-core` mit Modul-Skeletten (`audio`, `analysis`, `phonetics`, `project`, `timing`, `export`), Fehlertyp (`thiserror`), Beispieltest.
+- [ ] Typisierte IPC (D05): tauri-specta einrichten, Bindings nach `src/lib/backend/bindings.ts` generieren (ohne GUI exportierbar, z. B. per Test oder Skript `pnpm bindings`), eingecheckt. Beispiel-Command `app_info` → `{ version, platform, arch, portable }`.
+- [ ] `src/lib/backend/` (D04): Interface `Backend`, `TauriBackend` (nutzt Bindings), `MockBackend`, Auswahl per Laufzeit-Erkennung (`isTauri()`); Platzhalter-UI nutzt es.
+- [ ] TypeScript strikt, Alias `@/` (tsconfig + Vite).
+- [ ] ESLint (Flat Config: typescript-eslint, react-hooks, jsx-a11y, i18next/no-literal-string), Prettier, `.editorconfig`.
+- [ ] Vitest + Testing Library + jsdom; Beispieltest.
+- [ ] Rust: `rust-toolchain.toml` (stable, rustfmt, clippy), `rustfmt.toml`, clippy sauber.
+- [ ] `package.json`: `packageManager` (pnpm 12.x), `engines.node >= 24`; Scripts `dev`, `build`, `tauri`, `lint`, `format`, `format:check`, `typecheck`, `test`, `test:rust`, `bindings`, `check` (alle Gates aus §0.5).
+- [ ] Sicherheit: CSP in `tauri.conf.json` (Startpunkt: `default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src ipc: http://ipc.localhost` – `'unsafe-inline'` nur, wenn nötig), Capabilities minimal, Asset-Protokoll aus.
+- [ ] Hauptfenster: Standard 1280 × 800, Minimum 960 × 640, zentriert.
+- [ ] CI `.github/workflows/ci.yml` (push/PR auf `main`): Job „frontend“ (ubuntu: install, format:check, lint, typecheck, test, build), Job „rust“ (ubuntu mit `libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev libasound2-dev`: fmt, clippy, test), Job „bindings“ (generierte Bindings aktuell? `git diff --exit-code`), optionaler Matrix-Build (Windows/macOS/Linux) per `workflow_dispatch`.
+- [ ] `README.md` (DE): Zweck, Voraussetzungen, Setup, Scripts, Verweis auf Plan und Konzept.
+
+**Hinweise**
+- create-tauri-app legt ggf. `src-tauri/.gitignore` (`/target`, `/gen/schemas`) an – beibehalten.
+- Die erste Tauri-Kompilierung dauert mehrere Minuten – Timeouts großzügig wählen.
+
+**Akzeptanzkriterien**
+- [ ] `pnpm install && pnpm check` grün (Windows).
+- [ ] `pnpm tauri dev` öffnet das Fenster; die Platzhalter-UI zeigt Version/Plattform über typisierte IPC.
+- [ ] `pnpm tauri build` erzeugt einen Windows-Installer (einmalig zur Toolchain-Validierung).
+- [ ] `pnpm dev` im Browser zeigt die Platzhalter-UI mit `MockBackend` ohne Fehler.
+- [ ] CI-Workflow syntaktisch valide (wenn verfügbar mit `actionlint` geprüft).
+
+**Commit:** `feat(S01): project foundation with tauri v2, workspace, typed ipc and tooling`
+
+> **Status:** ⬜ offen
+
+---
+
+### S02 – Design-System, App-Shell, i18n, Einstellungen, AppPaths
+
+**Ziel:** Die sichtbare und strukturelle Grundlage: Tokens und Theme, Layout-Rahmen, Menüs, Shortcuts, i18n, Einstellungsfenster, portable-fähige Pfade, Logging, Willkommensbildschirm und Browser-Demo-Modus.
+**Voraussetzungen:** S01.
+
+**Aufgaben – Design-System**
+- [ ] Tailwind CSS v4 (Vite-Plugin) + shadcn/ui initialisieren; Tokens aus §3.4–3.7 als CSS-Variablen (`src/styles/tokens.css`), Tailwind-Mapping (`@theme inline`), shadcn-Variablen auf LWH-Tokens abbilden (`ink` → `--primary`).
+- [ ] Hell/Dunkel über `prefers-color-scheme` (Live-Wechsel), `prefers-contrast: more`, `prefers-reduced-motion`; Reduce Transparency auf macOS/Linux nativ auslesen (Rust → `data-reduce-transparency`), auf Windows per Media Query.
+- [ ] `data-platform` (`macos|windows|linux`) am `<html>` über `@tauri-apps/plugin-os` (im Demo-Modus per Query-Parameter umschaltbar) – steuert Basisschriftgröße, Shortcut-Anzeige (⌘ vs. Strg), Titelleisten-Layout.
+- [ ] Fonts lokal: Atkinson Hyperlegible Next + Mono (woff2, z. B. über Fontsource oder das Original-Release), OFL-Lizenztexte beilegen.
+- [ ] Basiskomponenten (shadcn, angepasst): Button (primary/secondary/ghost/destructive; Höhen 28/24/20), IconButton (Tooltip + `aria-label` Pflicht), Tooltip, DropdownMenu, ContextMenu, Dialog, AlertDialog, Popover, Tabs/SegmentedControl, Slider, Switch, Input, NumberField (mit Scrubbing), Select/Combobox, ScrollArea, Separator, Resizable, Toast (Sonner), Kbd, Progress, Skeleton – Bewegung nach §3.7.
+- [ ] Icons: lucide-react, 16 px, Strich 1,75.
+- [ ] Automatisierter Kontrast-Test für alle Token-Paare (`src/styles/tokens.contrast.test.ts`): Text ≥ 4,5:1, große/fette Texte ≥ 3:1, Fokus/UI-Grafik ≥ 3:1, Textmarker-Kombinationen (§3.4).
+
+**Aufgaben – App-Shell**
+- [ ] Layout nach §3.3: Toolbar (Drag-Region), Timeline-Bereich (Platzhalter), Transportleiste (Platzhalter), drei Panels (Struktur-Sidebar | Editor | Inspector mit Tabs Vorschau/Reime/KI) mit Größenänderung, Ein-/Ausblenden, Persistenz und kompaktem Verhalten.
+- [ ] Titelleiste: macOS `titleBarStyle: "Overlay"`, versteckter Titel, Ampelposition passend zur 44-px-Toolbar, Platz für die Ampel freihalten; Windows/Linux native Dekoration; Fenstertitel nach §3.2.
+- [ ] Natives Menü über die JS-Menü-API, lokalisiert und bei Sprachwechsel neu aufgebaut: App (nur macOS), Datei, Bearbeiten, Ansicht, Wiedergabe, Struktur, Fenster, Hilfe – mit allen geplanten Befehlen späterer Schritte als **deaktivierte** Einträge (die Schritte aktivieren sie). Eigene Einträge für Rückgängig/Wiederholen/Beenden (statt vordefinierter), damit ein zentraler Router sie steuert; Ausschneiden/Kopieren/Einsetzen/Alles auswählen dürfen vordefiniert sein.
+- [ ] Zentrale Shortcut-Registry (`src/lib/shortcuts`): ID, Standardtasten je Plattform (§3.8), i18n-Label, Scope (global/Editor/Timeline), Handler; speist Menü-Accelerators, Tastatur-Handler und die Übersicht (Hilfe › Tastenkürzel, ⌘/Strg + /). Doppelauslösung (Menü-Accelerator + Keydown im Webview) je Plattform prüfen und verhindern. Leertaste nur außerhalb von Texteingaben.
+- [ ] Willkommensbildschirm (§3.3) mit Leer-Zustand für „Zuletzt geöffnet“; Drop-Ziel vorbereitet (Logik in S03).
+- [ ] Error-Boundary und globale Handler für unbehandelte Promise-Fehler (→ Log + Toast).
+
+**Aufgaben – i18n**
+- [ ] i18next + react-i18next, `de.json`/`en.json`; Sprache: Einstellung → OS-Sprache → `en`; Laufzeitwechsel ohne Neustart (UI, Menü, Einstellungsfenster, `<html lang>`).
+- [ ] Test für Schlüsselparität; ESLint-Regel gegen Literal-Strings aktiv.
+
+**Aufgaben – Rust: Pfade, Einstellungen, Logging**
+- [ ] `storage::paths::AppPaths` (D20): Portable-Erkennung (Datei `portable.flag` **oder** Ordner `data/` neben der ausführbaren Datei; macOS zusätzlich neben dem `.app`-Bundle); liefert `config`, `data`, `cache`, `logs`, `recovery` – portabel alles unter `<exe-dir>/data/…`, sonst OS-Standard. Unit-Tests mit temporären Ordnern.
+- [ ] Hauptfenster im Rust-Setup erzeugen (statt über `tauri.conf.json`), damit portabel das Webview-Datenverzeichnis nach `data/webview` gelegt werden kann.
+- [ ] Plugins mit eigenen Pfaden auf AppPaths umlenken (Log-Plugin → `logs/`); Fensterzustand (Größe, Position, maximiert) selbst in den Einstellungen speichern statt über `tauri-plugin-window-state` (Portabilität) – außer das Plugin erlaubt einen konfigurierbaren Pfad.
+- [ ] `settings.json` (serde, `schemaVersion`, Defaults, atomares Schreiben: temp + rename), Commands `settings_get`/`settings_update`, Event `settings://changed` an alle Fenster. Erste Felder: `uiLanguage`, `uiScale`, `checkUpdatesOnStart`, `editorFontSize`, `panelLayout`, `windowState`; spätere Schritte ergänzen.
+- [ ] Logging mit `tauri-plugin-log` (Datei in `logs/`, Rotation, Level je Debug/Release), Frontend-Logs weiterleiten; Menüpunkt „Protokollordner öffnen“ (Hilfe).
+- [ ] `app_info` erweitern: `portable`, `paths` (nur zur Diagnose).
+
+**Aufgaben – Einstellungsfenster**
+- [ ] Eigenes Fenster (Label `settings`, Route `#/settings`) nach §3.2: ⌘/Strg + , ; macOS im App-Menü, Windows/Linux unter Datei; feste Tab-Leiste (Allgemein · Editor · Audio · KI · Updates); Fenstertitel = aktiver Bereich; letzter Bereich wird wiederhergestellt; Minimieren/Maximieren deaktiviert; unter Windows/Linux eigenes minimales Fenstermenü.
+- [ ] Bereich „Allgemein“ funktionsfähig: Sprache (System/Deutsch/English), Oberflächengröße (100–200 %), Ordner „Daten“/„Protokolle“ öffnen, Anzeige „Portabler Modus aktiv“. Übrige Bereiche als Platzhalter mit Hinweis, in welchem Schritt sie kommen.
+- [ ] Fallback erlaubt: Ist die Mehrfenster-Synchronisation unverhältnismäßig aufwendig, Einstellungen als Dialog im Hauptfenster (als 🔧 dokumentieren).
+
+**Aufgaben – Browser-Demo-Modus**
+- [ ] `MockBackend` liefert ein Demo-Projekt (synthetische Peaks, Raster, Sektionen, selbst geschriebene Beispiel-Lyrics) und eine simulierte Wiedergabe-Uhr; Aufruf über `pnpm dev` mit `?demo=1`.
+- [ ] Optional: Playwright (`e2e/`) mit einem Smoke-Test und Screenshots (hell/dunkel × DE/EN) → `pnpm test:ui`.
+
+**Hinweise**
+- `Menu.setAsAppMenu()` setzt unter Windows/Linux das Menü auch für weitere Fenster – Einstellungs- und Bühnenfenster brauchen ein eigenes oder gar kein Menü.
+- Fenster aus JS zu erzeugen erfordert passende Capabilities (aktuelle Permission-Namen prüfen).
+- Oberflächengröße über den Webview-Zoom; die Lyrics-Schriftgröße bleibt eine separate Einstellung.
+
+**Akzeptanzkriterien**
+- [ ] Systemwechsel hell/dunkel wird zur Laufzeit übernommen; Kontrast-Test grün.
+- [ ] Sprachwechsel DE/EN ohne Neustart in Hauptfenster, Menü und Einstellungsfenster.
+- [ ] Alle Shell-Elemente per Tastatur erreichbar, Fokusring sichtbar; Shortcut-Übersicht vollständig.
+- [ ] Portable-Test: Release-Exe mit `portable.flag` in einem leeren Ordner → Einstellungen, Logs und Webview-Daten landen in `./data/` (manuell geprüft + Unit-Tests der Pfadlogik).
+- [ ] Menüs vollständig mit Standard-Shortcuts; noch nicht verfügbare Einträge deaktiviert.
+- [ ] Browser-Demo-Modus zeigt die Shell mit Demo-Daten.
+- [ ] Design-Checkliste §3.11 bestätigt.
+
+**Commit:** `feat(S02): design system, app shell, i18n, settings window and portable paths`
+
+> **Status:** ⬜ offen
+
+---
+
+### S03 – Audio-Engine: Import, Dekodierung, Wiedergabe, Peaks
+
+**Ziel:** Beats in allen Konzept-Formaten importieren, dekodieren, Wellenform-Daten erzeugen und latenzarm, samplegenau abspielen.
+**Voraussetzungen:** S02.
+
+**Aufgaben – `lwh-core::audio`**
+- [ ] Dekodierung mit symphonia 0.6 (MP3, AAC/M4A, FLAC, OGG Vorbis, WAV inkl. 24-bit/Float/Extensible, AIFF, ALAC) + Opus über `symphonia-adapter-libopus` (libopus per CMake; Windows **und** CI prüfen) (D07). Ergebnis `DecodedAudio { sample_rate, channels, frames, samples (f32, interleaved) }` + Metadaten (Dauer, Codec, Bittiefe, Tags Titel/Interpret).
+- [ ] Optionaler Fallback: scheitert symphonia (z. B. HE-AAC) und liegt `ffmpeg` im PATH → Dekodierung per ffmpeg-Prozess (f32le über stdout). Nie ffmpeg bündeln.
+- [ ] Analysepuffer: Mono-Downmix + Resampling auf 22 050 Hz (rubato). Wiedergabepuffer: einmaliges Resampling auf die Geräte-Samplerate (rubato, hochwertige Sinc-Interpolation).
+- [ ] Inhalts-Hash (BLAKE3 über die Datei) für Analyse-Cache und das Wiederfinden verschobener Dateien.
+- [ ] Peaks-Pyramide: Min/Max + RMS je Bucket; Level 0 = 128 Frames/Bucket, jedes Level × 2 bis ≤ 2048 Buckets; kompakt (i16) serialisiert.
+- [ ] Grenzen: Warnung über 20 min, Abbruch über 60 min (Speicher); klare Fehlercodes (`unsupported_format`, `corrupt_file`, `not_found`, `too_long`, …).
+
+**Aufgaben – `src-tauri::audio::engine` (cpal)**
+- [ ] Eigener Audio-Thread besitzt den Output-Stream; Steuerung über eine lock-freie Queue (z. B. rtrb) bzw. Atomics: play/pause, seek, Loop (Start/Ende/aktiv), Lautstärke, Pufferwechsel (`Arc<[f32]>` über ArcSwap oder Nachricht).
+- [ ] Echtzeit-sicherer Callback (§4.2); Position als `AtomicU64` (Frames) plus Zeitstempel aus `OutputCallbackInfo` zur Latenzschätzung.
+- [ ] Klickfrei: 5-ms-Rampen bei Pause/Seek, kurzer Crossfade am Loop-Sprung.
+- [ ] Reine, testbare Render-Funktion (`render(state, out)`) getrennt vom Gerät.
+- [ ] Status-Stream über `Channel<PlaybackStatus>` (~30 Hz während der Wiedergabe, sofort bei Zustandswechseln): `{ state, positionSec, durationSec, loop }`.
+- [ ] Geräte: Liste, Auswahl (Einstellung `audioOutputDevice`), Systemstandard folgen; Gerät weg/Fehler → Pause + Event `audio://device-changed` + Wiederaufbau auf dem Standardgerät; Samplerate-Wechsel → Puffer neu resampeln.
+- [ ] Commands: `audio_import(path, progress)` (async, abbrechbar, Fortschritt für Dekodieren/Resampeln/Peaks), `audio_peaks(level)` (Binärantwort `tauri::ipc::Response`, ggf. eigener Wrapper neben den generierten Bindings), `playback_*`, `audio_devices`, `audio_set_device`.
+
+**Aufgaben – Frontend**
+- [ ] Projekt-Store (in-memory) mit dem Domänenmodell §2.3 (Typen aus Rust generiert); ein Import erzeugt ein unbenanntes Projekt (Titel aus Tags oder Dateiname).
+- [ ] Import über Menü und Willkommensbildschirm (Dialog-Plugin, Audio-Filter) sowie Drag & Drop aufs Fenster (`onDragDropEvent`, Overlay „Loslassen zum Importieren“, Nicht-Audio wird mit Hinweis abgelehnt).
+- [ ] Ladezustand: Skeleton-Wellenform + bestimmter Fortschritt + Abbrechen; danach der Workspace.
+- [ ] Minimaler Play/Pause-Button + Zeit zur Verifikation (die volle Transportleiste folgt in S04).
+- [ ] Fehlerzustände mit Lösungshinweis (§3.10); MockBackend simuliert den Import.
+
+**Tests**
+- [ ] `tools/fixtures/generate.*` erzeugt per ffmpeg synthetische Fixtures (3 s Klick-Track 120 BPM, Mono 22,05 kHz, niedrige Bitrate) in allen Formaten → `crates/lwh-core/tests/fixtures/` (klein, eingecheckt, Erzeugung dokumentiert).
+- [ ] Dekodier-Tests je Format (Dauer ± 10 ms, Kanäle, Samplerate), Resampler-Längen, Peaks (Sinus), Hash-Stabilität, Render-Funktion (Loop samplegenau, Rampen, Ende).
+
+**Akzeptanzkriterien**
+- [ ] Alle sieben Konzept-Formate importieren und spielen unter Windows (Opus inklusive oder dokumentierter Fallback mit Begründung).
+- [ ] Import einer 4-min-MP3 (320 kbps) inkl. Peaks < 2 s im Release-Build (gemessen, im Erledigt-Block notiert).
+- [ ] Loop-Wiedergabe samplegenau und klickfrei; keine Aussetzer bei UI-Interaktion.
+- [ ] Gerätewechsel führt nicht zum Absturz; Entfernen des Geräts pausiert die Wiedergabe.
+- [ ] Die Originaldatei wird nie verändert.
+
+**Commit:** `feat(S03): audio engine with multi-format decoding, peaks and cpal playback`
+
+> **Status:** ⬜ offen
+
+---
+
+### S04 – Timeline & Transport: Wellenform, Playhead, Zoom, Loop
+
+**Ziel:** Interaktive, zoombare Wellenform mit flüssigem Playhead, Transportleiste und Loop-Bereichen.
+**Voraussetzungen:** S03.
+
+**Aufgaben**
+- [ ] `AudioClock` (Frontend): abonniert den Status-Channel, interpoliert per `performance.now()` (Abweichung < 20 ms sanft nachführen, größere springen), optimistisches Seek; Pub/Sub für rAF-Konsumenten ohne React-Renders; ein zentraler rAF-Loop, der nur bei Wiedergabe oder laufender Animation aktiv ist (§3.7 Regel 11).
+- [ ] Canvas-Wellenform: HiDPI (`devicePixelRatio`), Pyramiden-Level nach Samples/Pixel, Peak + RMS zweifarbig, gespielter Teil heller; statische Ebene nur bei Zoom/Scroll/Resize neu zeichnen; Playhead als DOM-Element mit `transform: translateX()`.
+- [ ] Zoom: ⌘/Strg + Mausrad bzw. Trackpad-Pinch (am Zeiger verankert), horizontales Scrollen (Trackpad, Umschalt + Rad), „Ganzen Song zeigen“, Zoom-Befehle im Ansicht-Menü; Bereich vom ganzen Song bis ≈ 2 s sichtbar.
+- [ ] Mitlaufen: die Ansicht folgt dem Playhead seitenweise, pausiert bei manuellem Scrollen, setzt bei Play/Seek wieder ein (Umschalter).
+- [ ] Lineal mit Zeitmarken (Takte folgen in S05).
+- [ ] Klick = Seek; Ziehen im Lineal = Loop-Bereich; Loop-Kanten verschiebbar; Loop an/aus.
+- [ ] Transportleiste (§3.3): Zurück (Anfang bzw. Loop-Start), Play/Pause, Vor/Zurück, Zeit „0:42,31 / 3:12“ (Mono, tabellarisch, per Ref aktualisiert), Platzhalter Takt · Schlag, Loop, Lautstärke (relativ).
+- [ ] Shortcuts laut §3.8 (Play/Pause, Loop, Zoom) + Pos1/Ende und ←/→ bei Timeline-Fokus.
+- [ ] Barrierefreiheit: Timeline als `role="slider"` mit `aria-valuetext`, Tastaturbedienung, Fokusring.
+- [ ] Einstellungsbereich „Audio“: Ausgabegerät, Lautstärke.
+
+**Tests**
+- [ ] Viewport-Mathematik (Zeit ↔ Pixel, Zoom-Verankerung, Level-Wahl), AudioClock-Interpolation (Fake-Timer), Loop-Interaktionen (Testing Library), Screenshot-Test im Demo-Modus (optional).
+
+**Akzeptanzkriterien**
+- [ ] Playhead läuft mit 60 fps ruckelfrei; keine React-Renders pro Frame (Profiler geprüft).
+- [ ] Ohne Wiedergabe ist kein rAF-Loop aktiv.
+- [ ] Zoom/Scroll flüssig mit einer 10-min-Datei.
+- [ ] Loop per Maus und Tastatur nutzbar.
+- [ ] Design-Checkliste §3.11 bestätigt.
+
+**Commit:** `feat(S04): waveform timeline, audio clock and transport controls`
+
+> **Status:** ⬜ offen
+
+---
+
+### S05 – Tempo, Beat-Grid & Taktart + Metronom
+
+**Ziel:** Automatische BPM-, Beat- und Downbeat-Erkennung, editierbares Taktraster, Metronom und taktbasierte Navigation.
+**Voraussetzungen:** S04.
+
+**Aufgaben – `lwh-core::analysis`** (auf dem 22,05-kHz-Monopuffer)
+- [ ] STFT (realfft; Fenster 2048, Hop 256), Log-Mel-Spektrum (z. B. 96 Bänder); Features für S06 cachebar.
+- [ ] Onset-Stärke: Spectral Flux (halbwellengleichgerichtet) gesamt, Tiefband (Kick, < 150 Hz) und Hochband (Snare/Hi-Hat).
+- [ ] Tempo: Autokorrelation/Tempogramm 50–220 BPM mit Log-Normal-Prior gegen Oktavfehler; Kandidaten inkl. × 2, ÷ 2, × ⅔ mit Scores.
+- [ ] Beat-Tracking per dynamischer Programmierung (Ellis 2007), danach robuster Fit eines **konstanten** Rasters (IRLS/RANSAC) → präzise BPM (auf ganze/halbe BPM einrasten, wenn der Fehler minimal ist) + Phase (D09).
+- [ ] Taktart & Downbeat: Kandidaten 4/4, 3/4 (optional 6/8, 2/4) × Phasen; Score aus Tiefband-Onsets auf Downbeats, Harmoniewechseln an Taktgrenzen und Akzentmustern; Konfidenz.
+- [ ] Ergebnis `GridAnalysis { bpm, beats_per_bar, beat_unit, first_downbeat_sec, confidence, bpm_candidates, tempo_stability }`; Hinweis bei instabilem Tempo.
+- [ ] Ausführung im Hintergrund mit Fortschritt und Abbruch; Cache `analysis/<hash>-v<algo>.json` im Cache-Ordner.
+- [ ] CLI: `cargo run -p lwh-core --release --example analyze -- <datei>` → BPM, Kandidaten, Downbeat, Taktart, Konfidenz, Laufzeiten.
+
+**Aufgaben – Engine & UI**
+- [ ] Metronom im Rust-Mixer: vorberechnete Klicks (Downbeat akzentuiert), samplegenau aus den Rasterparametern, eigene Lautstärke (`engine_set_grid`, `engine_set_metronome`).
+- [ ] Raster auf der Wellenform: Taktlinien mit Taktnummern (ab Takt 1), Beatlinien ab genügend Zoom, Bereich „Vorlauf“ vor dem ersten Downbeat.
+- [ ] Raster bearbeiten: BPM-Feld (Eingabe, Scrubbing, Pfeiltasten ± 0,01 / ± 1), × 2 / ÷ 2, Tap-Tempo (T), Taktart-Auswahl, „Downbeat hier setzen“ (Kontextmenü an Klick-/Playhead-Position), Versatz verschieben (⌥/Alt-Ziehen im Lineal, Nudge ± 1 / ± 10 ms), Raster sperren.
+- [ ] Toolbar-Chip „92 BPM · 4/4“ öffnet ein Raster-Popover.
+- [ ] Transport: „Takt 13 · 2“, ⌥/Alt + ←/→ springt taktweise, Seek rastet auf Beats (⌥/Alt beim Klick = frei), visuelles Metronom (Punkte je Schlag), Metronom-Schalter (K).
+- [ ] Globale Undo/Redo-Historie (D21): Befehlsmuster `{ labelKey, do, undo }`, zentraler Router für Menü und Shortcuts, benannte Einträge („Rückgängig: BPM ändern“); Rasteränderungen sind die ersten Einträge.
+- [ ] Erneut analysieren mit Bestätigung, wenn das Raster manuell geändert wurde (rückgängig machbar).
+
+**Tests**
+- [ ] Synthetische Signale im Test erzeugt: Klick-Tracks 60/75/92/120/140/174 BPM mit Versatz, 3/4 mit Akzent, Swing-Achtel, mit rosa Rauschen → BPM ± 0,1, erster Downbeat ± 15 ms, Taktart korrekt.
+- [ ] Engine: Klickpositionen exakt auf den Rasterframes.
+- [ ] Undo/Redo-Stack (Unit-Tests).
+
+**Akzeptanzkriterien**
+- [ ] Testschwellen erreicht; Raster-Analyse eines 4-min-Tracks < 3 s (Release).
+- [ ] Metronom hörbar synchron; Raster-Änderungen sofort sichtbar und rückgängig machbar.
+- [ ] Zweites Öffnen derselben Datei nutzt den Cache.
+- [ ] Stellt der Nutzer echte Beats bereit: CLI-Ergebnisse im Erledigt-Block notieren (Dateien nicht committen).
+
+**Commit:** `feat(S05): tempo, beat grid and meter detection with metronome`
+
+> **Status:** ⬜ offen
+
+---
+
+### S06 – Songstruktur, Vocal-Space & Sektions-Editing
+
+**Ziel:** Automatische Gliederung in Sektionen, Vocal-Space-Hinweise und komfortable manuelle Korrektur.
+**Voraussetzungen:** S05.
+
+**Aufgaben – `lwh-core::analysis`**
+- [ ] Beat- und taktsynchrone Merkmale: Chroma (12), Timbre (MFCC-artig, 13–20 Koeffizienten), RMS, Tiefbandenergie, Onset-Dichte, spektraler Schwerpunkt.
+- [ ] Selbstähnlichkeitsmatrizen (Chroma, Timbre; Time-Delay-Embedding über 2–4 Takte), Novelty per Checkerboard-Kernel (8–16 Takte), Peak-Picking mit Einrasten auf Taktgrenzen und Prior für 4/8/16-Takt-Längen; Mindestlänge 4 Takte (Intro/Outro 2).
+- [ ] Segment-Clustering (Blockähnlichkeit, agglomerativ) → Wiederholungsgruppen.
+- [ ] Typ-Heuristik: Hook = am häufigsten wiederholter Cluster mit hoher Energie; Strophe = wiederholter, längerer, energieärmerer Cluster; Intro/Outro = einmaliges erstes/letztes Segment mit geringer Energie; Bridge = einmaliges Segment in der zweiten Hälfte; Pre-Chorus = kurzes Segment regelmäßig vor Hooks; Drop = energiereichstes einmaliges Segment bzw. Breakdown. Konfidenz je Sektion; automatische Namen („Strophe 1“, „Hook“ …).
+- [ ] Vocal-Space (Konzept 2.2): je Beat Energieanteil 300 Hz–3 kHz, spektrale Dichte/Flatness in diesem Band und Lautheit → Score 0…1 (1 = viel Platz), geglättet.
+- [ ] *Optional (✨, günstig, da Chroma vorhanden):* Tonart-Schätzung (Krumhansl-Schmuckler) → Toolbar-Chip „a-Moll“.
+- [ ] CLI `analyze` gibt die Struktur aus.
+
+**Aufgaben – UI**
+- [ ] Sektionsspur über der Wellenform: Blöcke (§3.4), Grenzen ziehen (Raster-Einrasten, ⌥/Alt = Beat-genau, Tooltip „Takt 17 · 0:41,5“), Doppelklick = Umbenennen; Kontextmenü: Typ ändern ▸, Umbenennen, An Abspielposition teilen, Mit nächster zusammenführen, Sektion einfügen, Löschen, Sektion loopen, Ab hier abspielen.
+- [ ] Sektionsliste in der Sidebar (Name, Takte, Zeit, Farbpunkt + Typ-Text): ↑/↓, Enter = anspringen, F2 = umbenennen, Entf = löschen (mit Undo).
+- [ ] Alle Operationen erhalten die Partitions-Invariante (D10).
+- [ ] Vocal-Space-Streifen unter der Wellenform (Ansicht-Menü), Tooltip in Worten („Viel Platz für Vocals“).
+- [ ] Alle Struktur-Operationen in der globalen Undo-Historie mit benannten Einträgen; Ergebnis sichtbar machen (betroffene Sektion kurz hervorheben, ggf. hinscrollen).
+- [ ] Struktur neu analysieren: Bestätigung, falls manuell bearbeitet; rückgängig machbar.
+- [ ] Sektion loopen: Doppelklick auf den Block bzw. ⇧⌘L / Strg+Umschalt+L.
+
+**Tests**
+- [ ] Synthetische Songs (A8–B16–C8–B16–C8 aus Akkordfolgen + Drum-Patterns) → Grenzen ± 1 Takt, gleiche Cluster erkannt, Hook richtig typisiert.
+- [ ] Property-Tests (fast-check bzw. proptest) für Sektions-Operationen: Partition bleibt erhalten, Undo stellt exakt wieder her.
+- [ ] Vocal-Space mit bandbegrenztem Rauschen.
+
+**Akzeptanzkriterien**
+- [ ] Testschwellen erreicht; Struktur-Analyse eines 4-min-Tracks < 5 s (Release).
+- [ ] Alle Operationen per Maus, Kontextmenü, Menüleiste und Tastatur möglich – mit Undo.
+- [ ] Design-Checkliste §3.11 bestätigt.
+
+**Commit:** `feat(S06): song structure detection, vocal space and section editing`
+
+> **Status:** ⬜ offen
+
+---
+
+### S07 – Lyrics-Editor
+
+**Ziel:** Das Herzstück – ein Lyric-Sheet, dessen Zeilen an Sektionen und Takte gebunden sind.
+**Voraussetzungen:** S06.
+
+**Aufgaben**
+- [ ] Editor-Dokument: alle Sektionen in Zeitreihenfolge; je Sektion eine Kopfzeile (Farbpunkt + Typ, editierbarer Name, „16 Takte · 0:21–1:03“, Menü: Zeilen pro Takt ½/1/2, Loopen, Abspielen) und eine CodeMirror-6-Instanz (D12); visuell ein durchgehendes Blatt ohne schwere Karten.
+- [ ] Bereiche „Notizen“ (zeitlos, für Ideen) und „Nicht zugeordnet“ (Texte gelöschter Sektionen, in Sektionen verschiebbar).
+- [ ] Synchronisation Struktur ↔ Editor: neue/geteilte/zusammengeführte/gelöschte Sektionen aktualisieren den Editor; Löschen einer Sektion mit Text verschiebt den Text nach „Nicht zugeordnet“ (rückgängig machbar); Umbenennen wirkt in beide Richtungen.
+- [ ] CodeMirror: Theme aus Tokens (Lyrics-Font 17 px, Zeilenhöhe 1,65), History, Zeilenumbruch, Platzhalter „Schreib die erste Zeile…“, Rechtschreibprüfung mit `lang` = Song-Sprache; Esc verlässt den Editor (danach wirkt die Leertaste als Play/Pause); eigene Keymap überschreibt `Mod-Enter` (Play/Pause).
+- [ ] Linker Gutter: Taktnummer(n) je Zeile gemäß „Zeilen pro Takt“ (D13); Leerzeile = Pausentakt (gedimmt); Zeilen jenseits der Sektionslänge markiert („+2 Takte über Sektionsende“); Rest-Hinweis („4 Takte frei“).
+- [ ] Rechter Gutter (Basis): Silbenzahl je Zeile über `phonetics_analyze_lines` (lwh-core, vorerst heuristisch: Vokalgruppen + einfache Sprachregeln DE/EN; Batch, 150 ms Debounce, Cache je Zeilentext). Die API so gestalten, dass S10 nur das Backend austauscht.
+- [ ] Wiedergabe ↔ Editor: die gerade gespielte Zeile ist im Gutter markiert (ink-Balken); optionales „Mitlaufen“ (aus, solange getippt wird; Cursor und Fokus werden nie verschoben); Klick auf eine Taktnummer = Seek zum Zeilenanfang.
+- [ ] Timeline ↔ Editor: Klick auf einen Sektionsblock scrollt zur Sektion (§3.7); Fokus im Editor hebt die Sektion in der Timeline hervor.
+- [ ] Tastatur: ↓ in der letzten Zeile → nächste Sektion, ↑ in der ersten → vorige; Sektionssprung laut §3.8.
+- [ ] Suchen & Ersetzen über alle Sektionen (Weitersuchen, Ersetzen, Alle ersetzen) im Bearbeiten-Menü.
+- [ ] Undo-Router: Fokus in einem Editor → dessen History, sonst globale Historie (D21).
+- [ ] Song-Info (Inspector oder Projekt-Popover): Titel, Interpret, Song-Sprache (DE/EN), Stimmung, Thema, Stichwörter.
+- [ ] Lyrics-Schriftgröße per ⌘/Strg + = / − / 0 (14–32 px), gespeichert.
+
+**Tests**
+- [ ] Zeile ↔ Takt ↔ Zeit (Unit- und Property-Tests mit allen `barsPerLine`-Varianten, Overflow, Pausentakten).
+- [ ] Struktur-Synchronisation (Sektion löschen → Text in „Nicht zugeordnet“, Undo).
+- [ ] Komponententests: Umbenennen, Navigation zwischen Sektionen, Suchen/Ersetzen.
+
+**Akzeptanzkriterien**
+- [ ] Schreiben fühlt sich an wie ein guter Texteditor (Tastendruck → Paint < 16 ms, Analyse asynchron).
+- [ ] Taktnummern stimmen in allen Modi; Overflow sichtbar; die gespielte Zeile ist korrekt markiert.
+- [ ] Alle Texte DE/EN; Design-Checkliste §3.11 bestätigt.
+
+**Commit:** `feat(S07): bar-aware lyrics editor bound to song sections`
+
+> **Status:** ⬜ offen
+
+---
+
+### S08 – Karaoke-Vorschau, Bühnenfenster & Timing
+
+**Ziel:** Text synchron zum Beat testen – in der Vorschau, im Bühnenfenster (Vollbild, zweiter Bildschirm), mit Einzähler, Metronom und präzisem Timing.
+**Voraussetzungen:** S07.
+
+**Aufgaben**
+- [ ] Timing-Engine (reines TS, getestet): Start/Ende je Zeile aus Raster, `barsPerLine` und Overrides; Wort-Timings innerhalb der Zeile proportional zu den Silben (Phonetik-API); `activeLineAt(t)` per Binärsuche.
+- [ ] Vorschau (Inspector-Tab): Sektionsname, „Takt 5 / 16“, Schlag-Punkte, vorige Zeile (gedimmt), aktuelle Zeile groß mit Wort-Wipe, nächste 2–3 Zeilen; Pausen als „· · ·  Pause · 2 Takte“; Auto-Scroll per `translateY` (§3.7).
+- [ ] Wipe: zwei übereinanderliegende Kopien der Zeile, die obere per `clip-path: inset(…)` direkt aus dem rAF-Loop am DOM-Element gesteuert (kein React-State); noch zu singender Text am hellsten (§3.4).
+- [ ] Einzähler: 1 oder 2 Takte (Einstellung + Transport-Schalter); die Engine spielt im Pre-Roll Klicks und startet das Audio dann exakt an der Zielposition; visueller Countdown.
+- [ ] Bühnenfenster (D23, Label `stage`): immer dunkel, große Schrift (§3.5), auf einen zweiten Bildschirm verschiebbar, Vollbild über das System (macOS ⌃⌘F / grüner Knopf, Windows F11); Steuerung blendet sich bei Mausbewegung ein (Play/Pause, Schriftgröße, Schließen); Tastatur: Leertaste, Esc, ←/→ = vorige/nächste Zeile. Synchronisation über den Status-Channel + Projekt-Snapshot-Events.
+- [ ] Timing aufnehmen (Tap-to-Sync): ein Modus, in dem während der Wiedergabe J (oder Enter) den Start der nächsten Zeile setzt; als ein Undo-Schritt zurücknehmbar; Overrides je Sektion löschen; Feinjustage ± 1/16 Takt im Gutter-Kontextmenü; Override-Zeilen im Gutter markiert; Overrides wandern bei Textänderungen mit (CodeMirror-Positionsmapping).
+- [ ] Sektion üben: Loop der Sektion mit Wiederholungszähler.
+- [ ] Zugehörige Menü- und Shortcut-Einträge aktivieren (Wiedergabe, Ansicht › Bühnenfenster).
+
+**Tests**
+- [ ] Timing-Property-Tests: Zeiten monoton, keine Überlappung, Overrides respektiert, Wort-Timings ergeben in Summe die Zeilendauer.
+- [ ] Vorschau mit simulierter Uhr (Demo-Backend): aktive Zeile korrekt zu definierten Zeitpunkten.
+- [ ] Engine: Einzählerlänge = n × Taktlänge, Start exakt an der Zielposition.
+
+**Akzeptanzkriterien**
+- [ ] Vorschau und Bühnenfenster laufen sichtbar synchron mit 60 fps, auch auf einem zweiten Bildschirm.
+- [ ] Reduced Motion: kein gleitender Scroll, der Wipe bleibt.
+- [ ] Design-Checkliste §3.11 bestätigt.
+
+**Commit:** `feat(S08): karaoke preview, stage window, count-in and tap-to-sync timing`
+
+> **Status:** ⬜ offen
+
+---
+
+### S09 – Projektdateien, Autosave & Export
+
+**Ziel:** Arbeit sicher speichern, wiederherstellen, teilen und exportieren.
+**Voraussetzungen:** S08.
+
+**Aufgaben – Projektdateien**
+- [ ] Schema `.lwh` v1 in `lwh-core::project` (D14): serde, `format: "lwh-project"`, `schemaVersion`, Inhalt laut §2.3, optional UI-Zustand; Validierung mit hilfreichen Fehlern; Migrationsgerüst inkl. vorbereitetem Testfall v1 → v2.
+- [ ] Neu, Öffnen, Sichern, Sichern unter – atomar (temp + fsync + rename); Standardort beim ersten Sichern: Ordner der Audiodatei.
+- [ ] Geändert-Status im Fenstertitel (macOS „Name — Bearbeitet“, Windows/Linux „Name* – LWH“); Schließen/Beenden mit ungesicherten Änderungen → Dialog „Änderungen an „Name“ sichern?“ [Sichern] [Nicht sichern] [Abbrechen] (Close-Event des Fensters und `ExitRequested` bei ⌘Q).
+- [ ] Autosave/Wiederherstellung: Snapshot in `recovery/` (nicht in die Nutzerdatei) alle 30 s bzw. 3 s nach der letzten Änderung; beim Start ein nicht-modaler Hinweis auf dem Willkommensbildschirm („Ungesicherte Änderungen von … wiederherstellen?“) – kein Alert beim Start.
+- [ ] Zuletzt geöffnet (max. 10): Datei › Zuletzt geöffnet ▸ inkl. „Liste löschen“ und Willkommensliste; fehlende Dateien markiert.
+- [ ] Audiodatei fehlt: Suche über den relativen Pfad, dann gleicher Ordner + Dateiname + Hash; sonst Dialog „Beat nicht gefunden“ [Suchen…]; bei abweichendem Hash Warnung (Raster behalten oder neu analysieren).
+- [ ] Projekt-Paket `.lwhz` (ZIP: `project.json` + Audio + optional Analyse-Cache): „Als Paket exportieren…“; Öffnen entpackt in einen gewählten Ordner und öffnet das Projekt.
+- [ ] Dateizuordnungen `.lwh`/`.lwhz` (Bundle-Konfiguration) + Öffnen per Doppelklick: `tauri-plugin-single-instance` (Pfad aus der zweiten Instanz an die laufende weiterreichen), macOS über `RunEvent::Opened`.
+
+**Aufgaben – Export** (Datei › Exportieren ▸, Dialog mit Vorschau)
+- [ ] TXT: Titel, optional BPM/Taktart, Sektionen mit `[Strophe 1]`-Überschriften.
+- [ ] Markdown: `# Titel`, Metadaten, `## Strophe 1 · 16 Takte`, Zeilen mit harten Umbrüchen.
+- [ ] LRC: Header `[ti:]`, `[ar:]`, `[length:]`, `[re:LWH]`, `[ve:]`; `[mm:ss.xx]` je nicht-leerer Zeile (Overrides berücksichtigt); Optionen: Pausen als leere Zeitzeilen, „Enhanced LRC“ mit Wort-Zeitstempeln `<mm:ss.xx>`.
+- [ ] PDF (Frontend, D22): pdf-lib + fontkit mit eingebetteter TTF (Umlaute, ß); A4/Letter nach Locale; Kopf mit Titel, Interpret, BPM, Taktart (und Tonart, falls vorhanden); Strukturübersicht; Sektionen mit Überschriften, optional Taktnummern; Seitenumbruch ohne verwaiste Überschriften; Seitenzahlen.
+- [ ] „In Zwischenablage kopieren“ für TXT/MD/LRC.
+- [ ] TXT/MD/LRC-Generatoren in `lwh-core::export` (Rust) mit Golden-File-Tests.
+
+**Tests**
+- [ ] Round-Trip Speichern/Laden (Rust + TS-Typen), atomares Schreiben, Wiederherstellungslogik, Migrationstestfall, Golden Files TXT/MD/LRC, PDF-Smoke-Test (gültig, enthält Text), fehlende Audiodatei.
+
+**Akzeptanzkriterien**
+- [ ] Kein Datenverlust beim Beenden oder Absturz (Prozess hart beenden → Wiederherstellung wird angeboten).
+- [ ] `.lwh` per Doppelklick öffnet LWH (installierte Version) bzw. die laufende Instanz.
+- [ ] LRC läuft in einem gängigen LRC-fähigen Player synchron (manuell geprüft).
+
+**Commit:** `feat(S09): project files, autosave recovery and txt/md/lrc/pdf export`
+
+> **Status:** ⬜ offen
+
+---
+
+### S10 – Phonetik-Engine & Lexika (DE/EN)
+
+**Ziel:** Präzise Silben, Betonung, Lautschrift und Reimschlüssel für Deutsch und Englisch – offline (D15).
+**Voraussetzungen:** S09 (fachlich genügt S07).
+
+**Aufgaben**
+- [ ] Architektur `lwh-core::phonetics`: Trait `PhoneticBackend`; `WordPhonetics { phonemes, syllables[{ phonemes, stress }], source: Lexicon | Rules | User }`; einheitliches IPA-basiertes Phoneminventar; Vokalklassen für unreine Reime.
+- [ ] Tokenisierung (unicode-segmentation): Apostrophe und Kontraktionen („gonna“, „'cause“, „hab's“, „nich'“), Bindestriche, Zahlen → Wörter (DE/EN bis 9999 + Jahreszahlen), Ad-libs in Klammern `(yeah)` als solche markiert (Option „Ad-libs nicht mitzählen“).
+- [ ] EN: CMUdict (ARPAbet → IPA, Betonung) + Regel-Fallback für unbekannte Wörter (Vokalgruppen mit Ausnahmen: stummes e, -ed, -es, -le).
+- [ ] DE: regelbasierte G2P (sch, ch [ç/x], ck, ph, qu, sp/st, v, w, z, ß, ie, ei/ai, eu/äu, au; Doppelvokal/Dehnungs-h → lang, Doppelkonsonant → kurz; Auslautverhärtung; -ig; -er/-en als ɐ/ə; unbetonte Präfixe be-/ge-/ver-/zer-/er-/ent-/emp-; betonte Lehnwort-Suffixe -ion/-ieren/-ität/-ie/-ur/-ant/-ent/-ist; Komposita-Heuristik); optional ein Lexikon aus Wiktionary-IPA (CC BY-SA – Lizenzpflichten beachten).
+- [ ] Silbentrennung für die Anzeige („Re·gen·bo·gen“) über Trennmuster (`hyphenation`-Crate; Lizenz der Muster prüfen), abgeglichen mit der phonetischen Silbenzahl.
+- [ ] Reimschlüssel: (1) perfekt = ab dem letzten betonten Vokal; (2) Vokalfolge der letzten 1–4 Silben (Assonanz, mehrsilbig); (3) Vokalklassen-Variante (unrein). Bewertung `rhyme_score(a, b) → { score 0…1, kind, syllables }`.
+- [ ] Lexikon-Build in `tools/lexicon/` (reproduzierbar; Quellen als normalisierte TSV mit Lizenzdateien eingecheckt) → `phonetics.sqlite` wird beim Build erzeugt (nicht eingecheckt) und als Tauri-Ressource gebündelt; Indizes auf Wort und Reimschlüsseln; Worthäufigkeiten für das Ranking (Quelle mit passender Lizenz).
+- [ ] Nutzerwörterbuch (App-Daten, je Sprache): eigene Aussprache/Silbenzahl für Slang und Namen; hat Vorrang.
+- [ ] LRU-Cache je (Sprache, Wort); `phonetics_analyze_lines` auf das neue Backend umstellen (gleiche Signatur), dazu `phonetics_word`, `rhymes_find(lang, word, { kinds, syllables, limit })`, `user_lexicon_*`.
+
+**Tests**
+- [ ] EN: Lexikonwörter 100 % korrekt; Regel-Fallback ≥ 90 % auf einer zurückgehaltenen CMUdict-Stichprobe.
+- [ ] DE: kuratierte Liste mit ≥ 300 Wörtern (u. a. Theater, Museum, Poesie, Feuer, Bauer, Familie, Italien, Ozean, beobachten, geehrt, Seeigel, Regenbogen) und erwarteten Silbenzahlen; ≥ 95 % korrekt; Grenzfälle dokumentiert.
+- [ ] Reimpaare DE/EN (perfekt, unrein, mehrsilbig) als Tabellentests.
+- [ ] Performance: 100 Zeilen < 20 ms (warm), Lexikon-Start < 100 ms.
+
+**Akzeptanzkriterien**
+- [ ] Zielquoten erreicht; Lizenzen aller Daten in `docs/THIRD_PARTY_NOTICES.md`.
+- [ ] Installer-Zuwachs durch Lexika ≤ 30 MB (sonst begründen).
+
+**Commit:** `feat(S10): offline phonetics engine with lexicons, syllables and rhyme keys`
+
+> **Status:** ⬜ offen
+
+---
+
+### S11 – Reim-Highlighting, Flow-Meter & Offline-Vorschläge
+
+**Ziel:** Das Signatur-Feature – Reime sichtbar machen wie mit dem Textmarker, Flow messbar machen, passende Wörter vorschlagen.
+**Voraussetzungen:** S10.
+
+**Aufgaben**
+- [ ] Reimanalyse je Sektion (Rust): Endreime → Reimschema-Buchstaben (A, B, C … in Reihenfolge des Auftretens); mehrsilbige Reime über die Vokalfolgen der letzten 2–5 Silben, auch über Wortgrenzen (silbengenaue Spannen); Binnenreime (Fenster ± 2 Zeilen); Stoppwort-Filter für Einsilber außerhalb des Zeilenendes.
+- [ ] Hervorhebung (CodeMirror-Mark-Decorations) im Textmarker-Stil nach §3.4: hell = Multiply-Unterlegung, dunkel = Markerfarbe als Text + 16 %-Unterlegung; leicht unregelmäßige, abgerundete „Marker“-Kanten; stabile Farbvergabe (eine Gruppe behält beim Tippen ihre Farbe); Reihenfolge laut §3.4; über 8 Gruppen → Unterstreichungsvarianten; Marker-Reveal laut §3.7.
+- [ ] Modi (Ansicht-Menü, Editor-Leiste, Shortcut): Aus · Endreime · Alle Reime · Vokale (Vokalfolge/Betonung einblenden). Hover über ein Reimwort hebt die ganze Gruppe hervor.
+- [ ] Rechter Gutter: Reimschema-Buchstabe (farbiger Chip **mit** Buchstabe), Silbenzahl, Flow-Meter.
+- [ ] Flow-Meter (Konzept 2.3): Dichte = Silben / (Takte der Zeile × Schläge pro Takt); Ziel je Projekt („Entspannt ≈ 2/Schlag“, „Normal ≈ 3“, „Double-Time ≈ 4+“); Mini-Balken; Warnungen über 4,5 Silben/Schlag („sehr dicht“) bzw. über 7 Silben/s („kaum rappbar“, einstellbar), Hinweis unter 1/Schlag; Tooltip mit Zahlen („14 Silben · 3,5 pro Schlag · 5,4/s bei 92 BPM · +2 ggü. voriger Zeile“). Warnungen immer mit Icon + Text.
+- [ ] Wort-Popover (Hover bzw. Tastenkürzel): IPA, Silbentrennung, Betonungsmuster (●○○), Reimgruppe, „Aussprache anpassen…“ (Nutzerwörterbuch), „Reime finden“.
+- [ ] Inspector-Tab „Reime“: Eingabe (folgt dem Wort am Cursor, anheftbar), Filter perfekt/unrein/mehrsilbig/Assonanz + Silbenzahl, Ergebnisse nach Silben gruppiert, Ranking Score × Häufigkeit; Klick/Enter ersetzt bzw. fügt ein (Undo-fähig); voll tastaturbedienbar.
+- [ ] Synonyme: OpenThesaurus (DE, LGPL – separate Datendatei) und WordNet oder Moby (EN) über den Lexikon-Build; eigener Abschnitt im Reime-Tab.
+- [ ] Performance: Analyse 150–250 ms nach einer Tipp-Pause, inkrementell je Sektion; keine Eingabeverzögerung.
+
+**Tests**
+- [ ] Reimgruppen und Schema für kuratierte, selbst geschriebene Strophen DE/EN; Farbstabilität beim Tippen; Flow-Berechnung; Kontrast der Marker-Kombinationen; Komponententests für den Reime-Tab.
+
+**Akzeptanzkriterien**
+- [ ] Reime in den Beispieltexten nachvollziehbar markiert (Endreim, mehrsilbig, Binnenreim); nie nur über Farbe (Buchstaben, Hover).
+- [ ] Tippen bleibt bei 200 Zeilen flüssig.
+- [ ] Das Signatur-Element wirkt ruhig, nicht bunt-chaotisch (bei „Alle Reime“ Intensität begrenzen); Design-Checkliste §3.11 bestätigt.
+
+**Commit:** `feat(S11): highlighter-style rhyme analysis, flow meter and suggestions`
+
+> **Status:** ⬜ offen
+
+---
+
+### S12 – KI-Assistent (BYOK)
+
+**Ziel:** Optionale KI-Vorschläge für Wörter und Zeilen über OpenAI, Anthropic, Google Gemini und OpenAI-kompatible Endpunkte (z. B. Ollama) – mit eigenem Schlüssel und unter voller Kontrolle des Nutzers (Konzept 2.3, D16).
+**Voraussetzungen:** S11.
+
+**Aufgaben – Rust (`src-tauri::ai`)**
+- [ ] Provider-Trait (`stream_chat`, `list_models`) mit Adaptern für OpenAI, Anthropic (Messages API), Gemini und OpenAI-kompatibel (Chat Completions; Standard-URL Ollama `http://localhost:11434/v1`, Schlüssel optional). Die aktuelle API-Doku der Anbieter bei der Umsetzung prüfen (Header, Versionen, Streaming-Events, Structured Output); Modelllisten dynamisch abrufen statt Modell-IDs fest einzubauen.
+- [ ] reqwest (rustls), Timeouts, Retry mit Backoff bei 429/5xx (`retry-after` beachten), Abbruch je Request-ID, SSE-Parsing; nur HTTPS außer localhost.
+- [ ] Schlüssel im OS-Schlüsselbund (`keyring`, Dienst „LWH“); das Frontend erfährt nur „gesetzt ja/nein“; Schlüssel nie loggen (Redaktion in Fehlern und Logs). Portabler Modus: Opt-in, den Schlüssel unverschlüsselt im Portable-Ordner zu speichern – mit deutlicher Warnung.
+- [ ] Aufgaben-API `ai_run(task, channel)`: `nextLine`, `completeLine`, `rewriteLine`, `rhymesInContext` (lokale Reimkandidaten werden mitgeschickt und vom Modell nach Kontext gewählt), `custom`. Prompt-Templates versioniert in Rust (`ai/prompts.rs`); Kontext: Song-Sprache, Stimmung/Thema/Stichwörter, Sektionstyp, Sektionstext bis zum Cursor, Reimschema, Zielsilben (aus Taktlänge × Flow-Ziel bzw. Vorzeile), Reimziel; Anzahl Alternativen (Standard 5).
+- [ ] Feste Regeln im Prompt: Originaltexte schreiben, keine existierenden Songtexte reproduzieren oder Künstler wörtlich imitieren, Sprache einhalten, nur JSON zurückgeben.
+- [ ] Structured Output über die Schema-Optionen der Anbieter, sonst robuste JSON-Extraktion, Fallback zeilenweise.
+- [ ] Lokale Prüfung jedes Vorschlags: Silbenzahl vs. Ziel und Reim auf das Reimziel (Phonetik-Engine) → Badges + Sortierung nach Passung.
+
+**Aufgaben – UI**
+- [ ] Einstellungsbereich „KI“: Anbieter hinzufügen/bearbeiten/entfernen (Typ, Name, Basis-URL, Schlüssel als Passwortfeld mit Zustand „gespeichert ✓“, Modell als Combobox mit abgerufener Liste + Freitext, erweitert: Temperatur), „Verbindung testen“, Standardanbieter. KI ist standardmäßig aus.
+- [ ] Inspector-Tab „KI“: Aktionen (Nächste Zeile – ⌘J/Strg+J, Zeile vervollständigen, Umformulieren, Reime im Kontext, Freie Anfrage); konkrete Fortschrittstexte („Schreibe 5 Vorschläge für Zeile 7…“); Streaming mit Skeleton-Zeilen; Abbrechen (Esc); Ergebnisliste mit Badges; Einfügen per Klick/Enter (Undo-fähig, CodeMirror-Transaktion mit `userEvent: "input.ai"`); „Neu generieren“, „Variieren“.
+- [ ] Transparenz (`generative-ai.md`): vor der ersten Anfrage und im Tab sichtbar, welche Daten an welchen Anbieter gehen; KI-Ergebnisse als solche gekennzeichnet; Leer-Zustand ohne Anbieter („KI einrichten…“).
+- [ ] Fehlerbilder mit Lösung: ungültiger Schlüssel, Limit erreicht (mit Wartezeit), offline, Modell nicht gefunden, Ollama nicht erreichbar.
+- [ ] Keine KI-Anfrage ohne ausdrückliche Nutzeraktion; keine Telemetrie (D24).
+
+**Tests**
+- [ ] Adapter gegen HTTP-Mocks inkl. SSE-Streams und Fehlercodes; JSON-Extraktion (kaputte oder umrahmte Antworten); Prompt-Snapshots; Schlüssel-Abstraktion gemockt; Redaktion von Schlüsseln in Fehlermeldungen.
+
+**Akzeptanzkriterien**
+- [ ] Mit mindestens einem echten Anbieter manuell geprüft, falls der Nutzer einen Schlüssel bereitstellt (oder lokal mit Ollama, falls installiert); sonst Mocks + Hinweis im Erledigt-Block.
+- [ ] Die App ist ohne KI vollständig nutzbar; KI-Fehler blockieren nie den Editor.
+- [ ] Design-Checkliste §3.11 bestätigt.
+
+**Commit:** `feat(S12): bring-your-own-key ai assistant with streaming suggestions`
+
+> **Status:** ⬜ offen
+
+---
+
+### S13 – Scratch-Track-Aufnahme *(optional)*
+
+**Ziel:** Die eigene Stimme direkt über den Beat aufnehmen und gegenhören (Konzept 2.4, Phase-2-Feature).
+**Voraussetzungen:** S12 (fachlich genügt S08).
+
+**Aufgaben**
+- [ ] cpal-Input-Stream, Eingangsgerät wählbar, Pegelanzeige; Aufnahme als WAV (hound) in `<Projektname>.takes/` neben dem Projekt (unbenannte Projekte: App-Daten; im `.lwhz` enthalten).
+- [ ] Aufnahmemodi: ab Playhead mit Einzähler oder im Loop-Bereich (Punch); Latenzausgleich aus Gerätelatenzen + manuellem Versatz mit Kalibrierhilfe.
+- [ ] Takes-Liste (Name, Datum, Stumm/Solo, Lautstärke, Löschen mit Undo), Take-Wellenform unter dem Beat, Mischung im Engine-Mixer.
+- [ ] Berechtigungen: macOS `NSMicrophoneUsageDescription` (Info.plist); verständliche Meldung, wenn der Mikrofonzugriff blockiert ist (Windows-Datenschutzeinstellungen).
+
+**Akzeptanzkriterien**
+- [ ] Aufnahme über einen Loop, Wiedergabe synchron (± 10 ms nach Kalibrierung), Takes werden mit dem Projekt gespeichert.
+
+**Commit:** `feat(S13): scratch track recording with takes`
+
+> **Status:** ⬜ offen
+
+---
+
+### S14 – ML-Analyse via ONNX *(optional)*
+
+**Ziel:** Prüfen, ob ein vortrainiertes Modell die Beat-/Downbeat- oder Strukturerkennung messbar verbessert – nur übernehmen, wenn ja und lizenzrechtlich sauber (Konzept 3.1, D08).
+**Voraussetzungen:** S06.
+
+**Aufgaben**
+- [ ] Recherche: Modelle mit weitergabefähiger Lizenz für Code **und** Gewichte (Beat-/Downbeat-Tracker, Struktur-Segmentierer).
+- [ ] Cargo-Feature `ml` (standardmäßig aus) mit `ort`; das Modell wird auf Wunsch heruntergeladen (Prüfsumme, Lizenzanzeige), nicht im Installer gebündelt.
+- [ ] Vorverarbeitung exakt wie im Training (Mel-Parameter), Inferenz im Hintergrund-Thread.
+- [ ] Vergleich mit der DSP-Basis auf einem Test-Set (synthetisch + vom Nutzer bereitgestellte Beats); Ergebnisse als Tabelle im Erledigt-Block.
+- [ ] Nur bei klarer Verbesserung: Option „Präzise Analyse (ML)“ in den Einstellungen.
+
+**Akzeptanzkriterien**
+- [ ] Entscheidung mit Messwerten dokumentiert; ohne Feature `ml` unverändertes Verhalten.
+
+**Commit:** `feat(S14): optional onnx-based analysis behind ml feature`
+
+> **Status:** ⬜ offen
+
+---
+
+### S15 – Distribution: Icons, Portable, Updater, Release-Pipeline
+
+**Ziel:** Installierbare und portable Pakete für Windows, macOS und Linux, signierte Auto-Updates mit Changelog, automatisierte GitHub-Releases (Konzept 4).
+**Voraussetzungen:** S12 (S13/S14 erledigt oder übersprungen).
+
+**Aufgaben**
+- [ ] App-Icon mit produktbezogenem Motiv (z. B. ein Textmarker-Strich über Taktlinien) als SVG/1024-px-Master unter `design/icon/`; macOS-Form und Rand nach Apple-Vorlage, Varianten für Windows/Linux; `pnpm tauri icon` (`app-icons.md`: klare Kanten, zentriert, kein Text, keine UI-Kopie).
+- [ ] Bundle-Metadaten (Beschreibung, Copyright, Kategorie Musik); Installer: Windows NSIS (+ MSI), macOS DMG, Linux AppImage + deb.
+- [ ] Portable: Windows-ZIP (Exe + Ressourcen + `portable.flag` + `LIESMICH-portable.txt`), getestet aus einem beliebigen Ordner; Linux-AppImage dokumentiert; optional macOS-ZIP des `.app` (Marker neben dem Bundle).
+- [ ] Updater: `tauri-plugin-updater` + `tauri-plugin-process`; Signaturschlüssel lokal erzeugen (`pnpm tauri signer generate`), **privaten Schlüssel nie ins Repo** (Speicherort außerhalb, Nutzer informieren); Public Key in der Konfiguration; Endpoint `https://github.com/<OWNER>/LWH/releases/latest/download/latest.json`; `createUpdaterArtifacts` aktivieren.
+- [ ] Update-UX: Prüfung beim Start (Einstellung, Standard an, still bei Fehlern) und „Nach Updates suchen…“ (Hilfe-Menü, Einstellungen); nicht-modales Banner unter der Toolbar „LWH 0.x ist verfügbar“ [Änderungen ansehen] [Jetzt aktualisieren] [Später]; Changelog-Ansicht rendert die Release-Notes (Markdown ohne Roh-HTML), auf Wunsch aller Versionen seit der installierten (GitHub-Releases-API über Rust). Installiert: Download mit Fortschritt → vorher ungesicherte Änderungen sichern → installieren → Neustart. Portabel: Link zum neuen ZIP (Opener-Plugin) + Kurzanleitung.
+- [ ] `.github/workflows/release.yml`: Auslöser Tag `v*`; Matrix windows-latest, macos-latest (aarch64 + x86_64 bzw. universal), ubuntu-22.04; Node + pnpm, Rust stable, Rust-Cache, Linux-Abhängigkeiten; `tauri-apps/tauri-action` (Entwurfs-Release, Release-Notes aus `CHANGELOG.md`, `latest.json`); Secrets `TAURI_SIGNING_PRIVATE_KEY` und `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, optional Apple-/Windows-Codesigning; Job „portable“ lädt die ZIPs ins Release.
+- [ ] Versionierung mit einer Quelle der Wahrheit (`package.json`; `tauri.conf.json` verweist darauf; Workspace-Version in Cargo synchron); Skript `pnpm release:version <x.y.z>` (aktualisiert Versionen + CHANGELOG, legt einen lokalen Tag an – Push nur auf Anweisung).
+- [ ] `CHANGELOG.md` (Keep a Changelog) aus den Erledigt-Blöcken nachtragen.
+- [ ] `docs/RELEASING.md`: GitHub-Repo „LWH“ anlegen (`gh repo create LWH --private --source=. --remote=origin` – nur durch bzw. auf Wunsch des Nutzers), Secrets setzen, Tag pushen, Release veröffentlichen, Updater testen.
+- [ ] `docs/THIRD_PARTY_NOTICES.md` vervollständigen (Rust z. B. `cargo about`, JS `pnpm licenses list`, Daten, Fonts) + Fenster „Über LWH“ mit Version, Lizenzen und Portable-Hinweis.
+
+**Tests**
+- [ ] Updater-Ablauf lokal gegen ein selbst gehostetes `latest.json` (localhost) geprüft und dokumentiert; Workflow-Syntax mit `actionlint` (falls verfügbar).
+
+**Akzeptanzkriterien**
+- [ ] `pnpm tauri build` erzeugt NSIS/MSI; das Portable-ZIP läuft aus einem fremden Ordner und schreibt nur nach `data/`.
+- [ ] Keine Secrets im Repo (mit `git grep` geprüft).
+- [ ] `RELEASING.md` ermöglicht dem Nutzer den ersten Release ohne weitere Hilfe.
+
+**Commit:** `feat(S15): icons, portable build, signed updater and release pipeline`
+
+> **Status:** ⬜ offen
+
+---
+
+### S16 – Abschluss: Design-/A11y-Review, Performance, Doku, v1.0.0
+
+**Ziel:** Release-Qualität – konsistentes Design, barrierefrei, schnell, robust, dokumentiert.
+**Voraussetzungen:** S15.
+
+**Aufgaben**
+- [ ] Design-Review gegen §3 – wenn verfügbar mit `/apple-design` (Berichtsformat des Skills) und `/emil-design-eng` (Before/After/Why-Tabelle); Befunde und Fixes im Erledigt-Block.
+- [ ] Barrierefreiheits-Audit: reine Tastaturbedienung aller Abläufe, Screenreader (NVDA unter Windows; VoiceOver unter macOS, falls verfügbar), Fokusreihenfolge, Kontraste, Reduced Motion, erhöhter Kontrast, 200 % Oberflächengröße, Zielgrößen.
+- [ ] Edge-Cases mit Worst-Case-Daten: sehr lange Sektionsnamen und Zeilen, 40+ Sektionen, 0 Sektionen, 2-s- und 20-min-Audio, Stille, Mono/8 kHz/96 kHz/24-bit, defekte Datei, Datei während der Nutzung gelöscht, schreibgeschützter Speicherort, Unicode/Emoji/CJK in Titeln und Pfaden, eingefügter RTL-Text, 1000 Zeilen, KI offline oder mit kaputten Antworten → keine Abstürze, klare Meldungen.
+- [ ] Performance-Messung gegen §2.5 (Start, Import, Analyse, Speicher, CPU im Leerlauf und bei Wiedergabe) und Optimierung.
+- [ ] Onboarding ohne modale Tour: drei kurze Hinweise auf dem Willkommensbildschirm, kontextuelle Tipps beim ersten Auftreten (z. B. „BPM falsch? × 2 / ÷ 2 oder Tap-Tempo“), abschaltbar.
+- [ ] Hilfe: Tastenkürzel-Übersicht vollständig; `docs/USER_GUIDE.de.md` / `.en.md`, im Hilfe-Menü verlinkt.
+- [ ] Doku: README final (Funktionen, Installation, Portable, aus dem Quellcode bauen), `docs/ARCHITECTURE.md` (Ist-Stand aus §2 + Abweichungen).
+- [ ] Version 1.0.0 (Skript aus S15), CHANGELOG, lokaler Tag `v1.0.0` (Push nur auf Anweisung).
+
+**Akzeptanzkriterien**
+- [ ] Keine offenen Critical- oder High-Befunde aus Design- und A11y-Review.
+- [ ] Leistungsbudgets eingehalten oder Abweichungen begründet.
+- [ ] `pnpm check` + `pnpm tauri build` grün; alle Konzept-Features laut §8 umgesetzt oder begründet verschoben.
+
+**Commit:** `chore(S16): release polish, accessibility and docs for v1.0.0`
+
+> **Status:** ⬜ offen
+
+---
+
+## 6. Backlog & Ideen
+
+KIs ergänzen hier Ideen, die sie nicht umgesetzt haben (mit Quelle „aus S0x“).
+
+| ID | Idee | Quelle |
+|---|---|---|
+| B01 | Tempo-Map (variable BPM, Live-Aufnahmen) | Plan (D09) |
+| B02 | Übungstempo mit tonhöhenerhaltendem Time-Stretching | Plan |
+| B03 | Flow-Raster: Silben auf ein 16tel-Raster pro Takt legen und Flow-Patterns gestalten | Plan |
+| B04 | Mehrere Beat-Versionen bzw. Spuren pro Projekt | Plan |
+| B05 | Text-Versionen/Snapshots („Takes“ des Textes) mit Vergleich | Plan |
+| B06 | Weitere Sprachen für UI und Phonetik (ES, FR, TR …) | Plan |
+| B07 | Melodie-Hilfen für Sänger (Tonart → Skalen, Tonhöhenkurve) | Plan |
+| B08 | Teleprompter auf Tablet/Smartphone im lokalen Netzwerk (Booth) | Plan |
+| B09 | Medientasten (Play/Pause) systemweit | Plan |
+| B10 | Import eigener Wortlisten/Reimwörterbücher | Plan |
+| B11 | Stems-Trennung (Vocals aus Referenzsongs entfernen) – nur mit sauberer Lizenzlage | Plan |
+
+---
+
+## 7. Risiken & Gegenmaßnahmen
+
+| ID | Risiko | Gegenmaßnahme |
+|---|---|---|
+| R1 | libopus-Build (CMake) scheitert unter Windows oder in CI | Adapter mit gebündeltem libopus; Fallback System-ffmpeg; zuletzt Opus als eingeschränkt dokumentieren (S03) |
+| R2 | BPM-Oktavfehler (Halftime/Doubletime) | Kandidatenliste, × 2 / ÷ 2, Tap-Tempo, Prior (S05) |
+| R3 | Strukturerkennung ungenau | Konservative Heuristik, Konfidenz, schnelle manuelle Korrektur mit Undo (S06) |
+| R4 | Deutsche G2P-Qualität | Nutzerwörterbuch, optionales Lexikon, Tests mit Problemwörtern (S10) |
+| R5 | Unterschiede zwischen WebView2, WKWebView, WebKitGTK | Konservative Web-Features, Feature-Checks mit Fallback, Linux-Build in CI, `prefers-reduced-transparency` nativ |
+| R6 | Audiogeräte-Wechsel und -Abbrüche | Fehlerpfade im Engine-Design (Pause + Wiederaufbau), manuelle Tests (S03) |
+| R7 | Lizenzfallen bei Daten, Fonts, Modellen | Lizenzprüfung vor Aufnahme, THIRD_PARTY_NOTICES, keine GPL (§4.5) |
+| R8 | Kontext- und Sitzungsgrenzen der KIs | Klare Schritte, Teilschritte erlaubt, Übergabehinweise im Erledigt-Block (§0) |
+| R9 | tauri-specta (RC) inkompatibel | Fallback ts-rs + Handwrapper (D05) |
+| R10 | Menü-Accelerators unter Windows bei Webview-Fokus unzuverlässig | Zentrale Shortcut-Registry mit Frontend-Handler und Dedupe (S02) |
+
+---
+
+## 8. Konzept-Abdeckung
+
+| Konzept-Abschnitt | Umsetzung |
+|---|---|
+| 2.1 Audio-Import, Formate, Drag & Drop, non-destruktiv | S03 (Import, Formate), S09 (Projektdatei statt Audio-Änderung) |
+| 2.2 BPM, Beat-Grid, Taktart, Downbeats | S05 |
+| 2.2 Songstruktur-Erkennung | S06 (DSP), S14 (optional ML) |
+| 2.2 Vocal-Space-Empfehlung | S06 |
+| 2.2 Manuelle Nachjustierung | S05 (Raster), S06 (Sektionen), S08 (Timing) |
+| 2.3 Strukturierter Editor | S07 |
+| 2.3 Silben- & Flow-Meter | S07 (Basis), S11 (vollständig) |
+| 2.3 Phonetik- & Reim-Engine | S10, S11 |
+| 2.3 Wortvorschläge offline | S11 |
+| 2.3 KI-Anbindung (BYOK) | S12 |
+| 2.4 Wellenform, Loop-Modus | S04, S06 |
+| 2.4 Karaoke-Preview, Metronom, Takt-Zähler | S05 (Metronom), S08 |
+| 2.4 Voice-Memo / Scratch-Track | S13 (optional) |
+| 2.5 Internationalisierung, UI- vs. Song-Sprache | S02, S07, alle UI-Schritte |
+| 2.6 Projektdateien und Export TXT/MD/LRC/PDF | S09 |
+| 3 Tech-Stack | S01–S03, D02–D16 |
+| 4.1 Installiert vs. portabel | S02 (Pfade), S15 (Pakete) |
+| 4.2 GitHub Releases & In-App-Updater | S15 |
+| 5 Projektstruktur | §2.2, S01 |
+| 6 Roadmap Phase 1–5 | S01–S04 · S05–S06 · S07–S09 · S10–S12 · S15 |
+
+---
+
+## 9. Plan-Änderungsprotokoll
+
+| Datum | Schritt | Änderung |
+|---|---|---|
+| 2026-12-09 | S00 | Erstfassung des Plans (v1.0) |

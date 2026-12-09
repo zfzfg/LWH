@@ -1,0 +1,46 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+dist-ssr/
+target/
+src-tauri/gen/schemas/
+*.tsbuildinfo
+coverage/
+playwright-report/
+test-results/
+
+# Generated data (built from sources in tools/, see plan S10)
+*.sqlite
+*.sqlite-journal
+*.lwh.tmp
+
+# Secrets & signing keys (never commit; see plan S15)
+.env
+.env.*
+!.env.example
+*.key
+*.key.pub
+*.pem
+*.p12
+*.pfx
+.tauri/
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# Local AI tool settings
+.claude/settings.local.json
