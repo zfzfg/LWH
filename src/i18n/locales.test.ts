@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectUiLanguage } from './index';
+import { detectUiLanguage, resolveUiLanguage } from './index';
 import de from './locales/de.json';
 import en from './locales/en.json';
 
@@ -25,6 +25,18 @@ describe('locales', () => {
     expect([...deKeys.keys()].sort()).toEqual([...enKeys.keys()].sort());
   });
 
+  it('have a base key for every platform variant (`…_mac`)', () => {
+    for (const key of enKeys.keys()) {
+      if (key.endsWith('_mac')) expect(enKeys.has(key.slice(0, -4)), key).toBe(true);
+    }
+  });
+
+  it('use typographic ellipses, never three dots', () => {
+    for (const [key, value] of [...deKeys, ...enKeys]) {
+      expect(value.includes('...'), key).toBe(false);
+    }
+  });
+
   it('have no empty values', () => {
     for (const [key, value] of [...deKeys, ...enKeys]) {
       expect(value.trim(), key).not.toBe('');
@@ -41,5 +53,13 @@ describe('detectUiLanguage', () => {
   it('falls back to English', () => {
     expect(detectUiLanguage(['tr-TR'])).toBe('en');
     expect(detectUiLanguage([])).toBe('en');
+  });
+});
+
+describe('resolveUiLanguage', () => {
+  it('prefers the setting, then the OS language', () => {
+    expect(resolveUiLanguage('de', ['en-US'])).toBe('de');
+    expect(resolveUiLanguage('system', ['de-CH'])).toBe('de');
+    expect(resolveUiLanguage('system', ['ja'])).toBe('en');
   });
 });

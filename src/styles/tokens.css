@@ -1,0 +1,182 @@
+/*
+ * LWH design tokens (plan §3.4–3.7). Single source of truth for every colour,
+ * size and motion value; components use them through the Tailwind theme in
+ * `index.css`. `tokens.contrast.test.ts` parses this file and checks all
+ * contrast pairs – keep one `--lwh-…: #rrggbb;` declaration per line.
+ *
+ * Dark first: `:root` holds the dark values, the light block overrides them.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --lwh-bg-window: #141316;
+  --lwh-bg-sidebar: #18171b;
+  --lwh-bg-surface: #1c1b1f;
+  --lwh-bg-raised: #25242a;
+  --lwh-bg-overlay: #2d2c33;
+
+  /* Lines */
+  --lwh-border: #3a3840;
+  --lwh-border-strong: #7a7782;
+
+  /* Text */
+  --lwh-text-1: #edebe7;
+  --lwh-text-2: #b4b1ab;
+  --lwh-text-3: #9a978f;
+
+  /* Brand accent: royal-blue ink (focus, selection, playhead, links) */
+  --lwh-ink: #8a9dff;
+  --lwh-ink-strong: #4f63e0;
+  --lwh-on-ink: #ffffff;
+
+  /* Signals – always paired with an icon and text */
+  --lwh-danger: #ff8a80;
+  --lwh-warning: #f5bc57;
+  --lwh-success: #5fd49c;
+
+  /* Section colours (content layer, always with a text label) */
+  --lwh-section-intro: #a8a196;
+  --lwh-section-verse: #4aa8d8;
+  --lwh-section-pre-chorus: #9cc94a;
+  --lwh-section-hook: #f0b429;
+  --lwh-section-bridge: #e57bc1;
+  --lwh-section-drop: #f07470;
+  --lwh-section-outro: #7da98a;
+  --lwh-section-fill: 22%;
+
+  /* Highlighters (rhyme groups, the signature element – used from S11) */
+  --lwh-marker-1: #ffe14d;
+  --lwh-marker-2: #6cc4ff;
+  --lwh-marker-3: #ff8fc8;
+  --lwh-marker-4: #7ee07a;
+  --lwh-marker-5: #ffb061;
+  --lwh-marker-6: #be9bff;
+  --lwh-marker-7: #5fe0d0;
+  --lwh-marker-8: #ff8a7a;
+
+  /* Stage window (always dark, S08) */
+  --lwh-stage-bg: #0e0d10;
+  --lwh-stage-upcoming: #f7f5f0;
+  --lwh-stage-sung: #8a9dff;
+  --lwh-stage-next: #8e8b85;
+  --lwh-stage-previous: #6e6b66;
+
+  /* Derived (state layers follow the theme automatically) */
+  --lwh-fill-hover: color-mix(in srgb, var(--lwh-text-1) 8%, transparent);
+  --lwh-fill-pressed: color-mix(in srgb, var(--lwh-text-1) 13%, transparent);
+  --lwh-fill-subtle: color-mix(in srgb, var(--lwh-text-1) 6%, transparent);
+  --lwh-ink-hover: color-mix(in srgb, var(--lwh-ink-strong) 86%, white);
+  --lwh-ink-wash: color-mix(in srgb, var(--lwh-ink) 16%, transparent);
+  --lwh-selection: color-mix(in srgb, var(--lwh-ink) 35%, transparent);
+  --lwh-scrim: rgb(0 0 0 / 0.5);
+  --lwh-shadow-overlay: none;
+
+  /* Typography (plan §3.5); sizes switch with data-platform below */
+  --lwh-font-ui:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', system-ui, Ubuntu,
+    Cantarell, 'Noto Sans', sans-serif;
+  --lwh-font-lyrics: 'Atkinson Hyperlegible Next Variable', var(--lwh-font-ui);
+  --lwh-font-mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, 'Cascadia Mono', monospace;
+  --lwh-text-caption: 12px;
+  --lwh-text-footnote: 12px;
+  --lwh-text-body: 14px;
+  --lwh-text-title-3: 16px;
+  --lwh-text-title-2: 18px;
+  --lwh-text-title-1: 24px;
+  --lwh-text-lyrics: 17px;
+  --lwh-leading-ui: 1.35;
+  --lwh-leading-lyrics: 1.65;
+
+  /* Sizes (plan §3.6) */
+  --lwh-radius-control: 6px;
+  --lwh-radius-panel: 10px;
+  --lwh-radius-dialog: 14px;
+  --lwh-control-height: 28px;
+  --lwh-toolbar-height: 44px;
+  --lwh-transport-height: 44px;
+
+  /* Motion (plan §3.7) */
+  --lwh-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --lwh-ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --lwh-ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --lwh-dur-press: 120ms;
+  --lwh-dur-tooltip: 150ms;
+  --lwh-dur-popover: 180ms;
+  --lwh-dur-dialog: 220ms;
+  --lwh-dur-exit: 140ms;
+  --lwh-dur-scroll: 280ms;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+
+    --lwh-bg-window: #f2f2ef;
+    --lwh-bg-sidebar: #eaeae6;
+    --lwh-bg-surface: #ffffff;
+    --lwh-bg-raised: #ffffff;
+    --lwh-bg-overlay: #ffffff;
+
+    --lwh-border: #d6d5d0;
+    --lwh-border-strong: #86848b;
+
+    --lwh-text-1: #1c1b1f;
+    --lwh-text-2: #57555c;
+    --lwh-text-3: #646269;
+
+    --lwh-ink: #3047c9;
+    --lwh-ink-strong: #3047c9;
+    --lwh-on-ink: #ffffff;
+
+    --lwh-danger: #c42b2b;
+    --lwh-warning: #8f5a00;
+    --lwh-success: #1d7348;
+
+    --lwh-section-intro: #6e675b;
+    --lwh-section-verse: #1e6f9e;
+    --lwh-section-pre-chorus: #557a17;
+    --lwh-section-hook: #a06c00;
+    --lwh-section-bridge: #b0408a;
+    --lwh-section-drop: #c2413e;
+    --lwh-section-outro: #4a7a58;
+    --lwh-section-fill: 16%;
+
+    --lwh-ink-hover: color-mix(in srgb, var(--lwh-ink-strong) 86%, black);
+    --lwh-ink-wash: color-mix(in srgb, var(--lwh-ink) 10%, transparent);
+    --lwh-selection: color-mix(in srgb, var(--lwh-ink) 22%, transparent);
+    --lwh-scrim: rgb(0 0 0 / 0.25);
+    --lwh-shadow-overlay: 0 8px 28px rgb(0 0 0 / 0.14), 0 1px 3px rgb(0 0 0 / 0.1);
+  }
+}
+
+/* Increased contrast: stronger lines and secondary text (plan §3.9). */
+@media (prefers-contrast: more) {
+  :root {
+    --lwh-border: var(--lwh-border-strong);
+    --lwh-text-3: var(--lwh-text-2);
+    --lwh-scrim: rgb(0 0 0 / 0.7);
+  }
+}
+
+/* Reduce transparency: opaque scrims. WebView2 supports the media query; macOS
+   reports the setting natively via `data-reduce-transparency` (plan §3.2). */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --lwh-scrim: rgb(0 0 0 / 0.75);
+  }
+}
+:root[data-reduce-transparency='true'] {
+  --lwh-scrim: rgb(0 0 0 / 0.75);
+}
+
+/* Type scale per platform: macOS 13 px base, Windows/Linux 14 px (plan §3.5). */
+:root[data-platform='macos'] {
+  --lwh-text-caption: 11px;
+  --lwh-text-footnote: 12px;
+  --lwh-text-body: 13px;
+  --lwh-text-title-3: 15px;
+  --lwh-text-title-2: 17px;
+  --lwh-text-title-1: 22px;
+}

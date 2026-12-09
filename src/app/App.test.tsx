@@ -1,9 +1,16 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
-import { BackendContext, MockBackend, type Backend } from '@/lib/backend';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { BackendContext, MockBackend } from '@/lib/backend';
+import { createDemoProject } from '@/lib/demo/demo-project';
+import { usePlatformStore } from '@/lib/platform';
+import type { MenuItemSpec } from '@/lib/shortcuts/menu-model';
+import { useProjectStore } from '@/store/projectStore';
+import { bindSettings } from '@/store/settingsStore';
 import { App } from './App';
 
-function renderWith(backend: Backend) {
+async function renderWith(backend: MockBackend) {
+  await bindSettings(backend, await backend.getSettings());
   return render(
     <BackendContext value={backend}>
       <App />
@@ -11,26 +18,115 @@ function renderWith(backend: Backend) {
   );
 }
 
-describe('App placeholder', () => {
-  it('shows app info from the backend', async () => {
-    renderWith(new MockBackend({ version: '9.8.7', platform: 'linux', portable: true }));
+function menuItem(items: MenuItemSpec[], id: string): MenuItemSpec | undefined {
+  for (const item of items) {
+    if (item.type === 'item' && item.id === id) return item;
+    if (item.type === 'submenu') {
+      const found = menuItem(item.items, id);
+      if (found) return found;
+    }
+  }
+  return undefined;
+}
 
-    expect(screen.getByRole('status')).toHaveTextContent('Loading app info…');
-    expect(await screen.findByTestId('app-version')).toHaveTextContent('9.8.7');
-    expect(screen.getByText('Linux')).toBeInTheDocument();
-    expect(screen.getByText('Yes')).toBeInTheDocument();
-    expect(screen.getByText('Browser Demo')).toBeInTheDocument();
+beforeEach(() => {
+  usePlatformStore.getState().setPlatform('windows');
+  // Regular desktop window width.
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
+});
+
+afterEach(() => {
+  useProjectStore.getState().close();
+});
+
+describe('main window', () => {
+  it('shows the welcome screen with disabled actions of later steps', async () => {
+    await renderWith(new MockBackend());
+    expect(screen.getByRole('heading', { name: 'Start with a Beat' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Import Beat…' })).toBeDisabled();
+    expect(screen.getByText(/No projects yet/)).toBeInTheDocument();
   });
 
-  it('shows an error with a way forward when the backend fails', async () => {
-    const failing: Backend = {
-      kind: 'tauri',
-      appInfo: () => Promise.reject(new Error('boom')),
-    };
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    renderWith(failing);
+  it('installs a native menu with enabled and disabled entries', async () => {
+    const backend = new MockBackend();
+    await renderWith(backend);
+    await waitFor(() => {
+      expect(menuItem(backend.menu, 'app.settings')).toMatchObject({ enabled: true });
+    });
+    expect(menuItem(backend.menu, 'file.save')).toMatchObject({ enabled: false });
+    expect(menuItem(backend.menu, 'help.shortcuts')).toMatchObject({
+      text: 'Keyboard Shortcuts\tCtrl+/',
+    });
+  });
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Restart the app/);
-    expect(consoleError).toHaveBeenCalled();
+  it('opens the settings window from the menu', async () => {
+    const backend = new MockBackend();
+    await renderWith(backend);
+    await waitFor(() => {
+      expect(backend.menuAction).not.toBeNull();
+    });
+    act(() => {
+      backend.menuAction?.('app.settings');
+    });
+    expect(backend.calls).toContain('openSettingsWindow');
+  });
+
+  it('opens the shortcut overview with Ctrl+/', async () => {
+    const user = userEvent.setup();
+    await renderWith(new MockBackend());
+    await user.keyboard('{Control>}/{/Control}');
+    const dialog = await screen.findByRole('dialog', { name: 'Keyboard Shortcuts' });
+    expect(within(dialog).getByText('Import Beat…')).toBeInTheDocument();
+    expect(within(dialog).getAllByText('coming later').length).toBeGreaterThan(5);
+  });
+
+  it('shows the workspace for the demo project and toggles panels by shortcut', async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend();
+    useProjectStore.getState().open(createDemoProject());
+    await renderWith(backend);
+
+    expect(screen.getByRole('heading', { name: 'Nachtlicht', level: 1 })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Structure' })).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Inspector' })).toBeInTheDocument();
+    expect(document.title).toBe('Nachtlicht – LWH');
+
+    await user.keyboard('{Control>}b{/Control}');
+    expect(screen.queryByRole('navigation', { name: 'Structure' })).not.toBeInTheDocument();
+    expect((await backend.getSettings()).panelLayout.sidebarVisible).toBe(false);
+    await waitFor(() => {
+      expect(menuItem(backend.menu, 'view.toggleSidebar')).toMatchObject({
+        text: 'Show Sidebar\tCtrl+B',
+      });
+    });
+  });
+
+  it('collapses the sidebar into an overlay in compact windows', async () => {
+    const user = userEvent.setup();
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 900 });
+    useProjectStore.getState().open(createDemoProject());
+    await renderWith(new MockBackend());
+
+    expect(screen.queryByRole('navigation', { name: 'Structure' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Show Sidebar' }));
+    expect(screen.getByRole('navigation', { name: 'Structure' })).toBeInTheDocument();
+  });
+
+  it('switches the language at runtime', async () => {
+    const { i18n } = await import('@/i18n');
+    const backend = new MockBackend();
+    await renderWith(backend);
+    await act(async () => {
+      await i18n.changeLanguage('de');
+    });
+    expect(screen.getByRole('heading', { name: 'Starte mit einem Beat' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(menuItem(backend.menu, 'app.settings')).toMatchObject({
+        text: 'Einstellungen…\tStrg+,',
+      });
+    });
+    await act(async () => {
+      await i18n.changeLanguage('en');
+    });
   });
 });

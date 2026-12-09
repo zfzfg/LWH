@@ -53,6 +53,16 @@ export default tseslint.config(
     },
   },
   {
+    // jsdom polyfills: defensive `??=`, empty stubs and legacy APIs are the point here.
+    files: ['src/test/**'],
+    rules: {
+      '@typescript-eslint/no-unnecessary-condition': 'off',
+      '@typescript-eslint/no-empty-function': 'off',
+      '@typescript-eslint/unbound-method': 'off',
+      '@typescript-eslint/no-deprecated': 'off',
+    },
+  },
+  {
     rules: {
       '@typescript-eslint/consistent-type-imports': 'error',
       '@typescript-eslint/no-unused-vars': [

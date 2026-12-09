@@ -1,0 +1,70 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it } from 'vitest';
+import { followUiLanguageSetting } from '@/app/language';
+import { i18n } from '@/i18n';
+import { BackendContext, MockBackend } from '@/lib/backend';
+import { bindSettings } from '@/store/settingsStore';
+import { SettingsApp } from './SettingsApp';
+
+async function renderSettings(backend = new MockBackend({ window: 'settings' })) {
+  await bindSettings(backend, await backend.getSettings());
+  render(
+    <BackendContext value={backend}>
+      <SettingsApp />
+    </BackendContext>,
+  );
+  return backend;
+}
+
+afterEach(async () => {
+  await i18n.changeLanguage('en');
+});
+
+describe('settings window', () => {
+  it('names the window after the active pane and restores the last pane', async () => {
+    await renderSettings(
+      new MockBackend({ window: 'settings', settings: { settingsPane: 'editor' } }),
+    );
+    expect(screen.getByRole('tab', { name: 'Editor' })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => {
+      expect(document.title).toBe('Editor');
+    });
+  });
+
+  it('switches panes and persists the choice', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings();
+    await user.click(screen.getByRole('tab', { name: 'AI' }));
+    expect(screen.getByText(/connect an AI provider/)).toBeInTheDocument();
+    expect((await backend.getSettings()).settingsPane).toBe('ai');
+  });
+
+  it('changes the UI language at runtime', async () => {
+    const stop = followUiLanguageSetting();
+    const user = userEvent.setup();
+    const backend = await renderSettings();
+    await user.click(screen.getByRole('combobox', { name: 'Language' }));
+    await user.click(await screen.findByRole('option', { name: 'Deutsch' }));
+    expect((await backend.getSettings()).uiLanguage).toBe('de');
+    expect(await screen.findByRole('tab', { name: 'Allgemein' })).toBeInTheDocument();
+    stop();
+  });
+
+  it('opens the log folder and shows the storage mode', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({ window: 'settings', info: { portable: true } }),
+    );
+    expect(await screen.findByText(/Portable mode/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Open Log Folder' }));
+    expect(backend.calls).toContain('openFolder:logs');
+  });
+
+  it('closes with Escape', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings();
+    await user.keyboard('{Escape}');
+    expect(backend.calls).toContain('closeWindow');
+  });
+});

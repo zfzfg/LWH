@@ -1,0 +1,46 @@
+import { create } from 'zustand';
+import {
+  DEFAULT_SETTINGS,
+  applySettingsPatch,
+  type Backend,
+  type Settings,
+  type SettingsPatch,
+  type Unlisten,
+} from '@/lib/backend';
+
+interface SettingsState {
+  settings: Settings;
+}
+
+/** Settings of this window, kept in sync with Rust (plan D19). */
+export const useSettingsStore = create<SettingsState>(() => ({ settings: DEFAULT_SETTINGS }));
+
+let bound: Backend | null = null;
+
+/**
+ * Connects the store to a backend: takes `initial`, then follows
+ * `settings://changed` (changes from any window). Returns the unsubscribe function.
+ */
+export async function bindSettings(backend: Backend, initial: Settings): Promise<Unlisten> {
+  bound = backend;
+  useSettingsStore.setState({ settings: initial });
+  return backend.onSettingsChanged((settings) => {
+    useSettingsStore.setState({ settings });
+  });
+}
+
+/**
+ * Changes settings: applied optimistically (instant UI), persisted by the
+ * backend, then replaced with the backend's normalized result.
+ */
+export async function updateSettings(patch: SettingsPatch): Promise<void> {
+  useSettingsStore.setState((s) => ({ settings: applySettingsPatch(s.settings, patch) }));
+  if (!bound) return;
+  const settings = await bound.updateSettings(patch);
+  useSettingsStore.setState({ settings });
+}
+
+/** Selects one value from the settings. */
+export function useSetting<K extends keyof Settings>(key: K): Settings[K] {
+  return useSettingsStore((s) => s.settings[key]);
+}

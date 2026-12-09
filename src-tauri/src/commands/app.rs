@@ -1,9 +1,13 @@
-//! App-level commands.
+//! App-level commands: diagnostics, folders, quitting, system appearance.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use specta::Type;
+use tauri::{AppHandle, State};
+use tauri_plugin_opener::OpenerExt;
 
-use crate::storage::portable;
+use crate::error::CommandError;
+use crate::state::AppState;
+use crate::storage::paths::AppPathsInfo;
 
 /// Operating system the app runs on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
@@ -47,17 +51,104 @@ pub struct AppInfo {
     pub arch: String,
     /// Whether the app runs in portable mode (data next to the executable).
     pub portable: bool,
+    /// Storage locations (diagnostics only).
+    pub paths: AppPathsInfo,
 }
 
-/// Returns version, platform, architecture and portable mode.
+/// Returns version, platform, architecture, portable mode and storage paths.
 #[tauri::command]
-pub fn app_info(app: tauri::AppHandle) -> AppInfo {
+pub fn app_info(app: AppHandle, state: State<'_, AppState>) -> AppInfo {
     AppInfo {
         version: app.package_info().version.to_string(),
         platform: Platform::current(),
         arch: std::env::consts::ARCH.to_owned(),
-        portable: portable::is_portable_install(),
+        portable: state.paths.portable,
+        paths: state.paths.info(),
     }
+}
+
+/// Folders the user can open from the UI.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum AppFolder {
+    /// User data (settings live next to it in portable mode).
+    Data,
+    /// Log files.
+    Logs,
+}
+
+/// Opens one of the app's folders in the system file manager. The frontend only
+/// names the folder; the path never comes from the webview (plan §2.6).
+#[tauri::command]
+pub fn app_open_folder(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    folder: AppFolder,
+) -> Result<(), CommandError> {
+    let path = match folder {
+        // Portable users expect the whole `data/` folder, not one subfolder.
+        AppFolder::Data if state.paths.portable => state
+            .paths
+            .config
+            .parent()
+            .unwrap_or(&state.paths.config)
+            .to_path_buf(),
+        AppFolder::Data => state.paths.data.clone(),
+        AppFolder::Logs => state.paths.logs.clone(),
+    };
+    std::fs::create_dir_all(&path)
+        .map_err(|e| CommandError::from(lwh_core::Error::io(&path, e)))?;
+    app.opener()
+        .open_path(path.display().to_string(), None::<&str>)
+        .map_err(|err| CommandError::internal(err.to_string()))
+}
+
+/// Quits the app. S09 adds the unsaved-changes check in front of this.
+#[tauri::command]
+pub fn app_quit(app: AppHandle) {
+    log::info!("quit requested");
+    app.exit(0);
+}
+
+/// Accessibility preferences the webview cannot read itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemAppearance {
+    /// "Reduce transparency" (macOS). `None` = unknown here; the frontend then
+    /// relies on the `prefers-reduced-transparency` media query (WebView2).
+    pub reduce_transparency: Option<bool>,
+}
+
+/// Reads accessibility preferences natively where WebKit does not expose them
+/// (plan §3.2 Materials: WebKit lacks `prefers-reduced-transparency`).
+#[tauri::command]
+pub fn system_appearance() -> SystemAppearance {
+    SystemAppearance {
+        reduce_transparency: read_reduce_transparency(),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn read_reduce_transparency() -> Option<bool> {
+    let output = std::process::Command::new("defaults")
+        .args(["read", "com.apple.universalaccess", "reduceTransparency"])
+        .output()
+        .ok()?;
+    // A missing key means the user never touched the switch: off.
+    Some(output.status.success() && parse_defaults_bool(&String::from_utf8_lossy(&output.stdout)))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn read_reduce_transparency() -> Option<bool> {
+    // Windows: WebView2 supports the media query. Linux desktops have no common
+    // setting; LWH uses no translucent surfaces there anyway.
+    None
+}
+
+/// Parses the output of `defaults read` for a boolean key.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn parse_defaults_bool(text: &str) -> bool {
+    matches!(text.trim(), "1" | "true" | "YES")
 }
 
 #[cfg(test)]
@@ -75,5 +166,18 @@ mod tests {
     #[test]
     fn platform_serializes_lowercase() {
         assert_eq!(serde_json::to_value(Platform::Macos).unwrap(), "macos");
+    }
+
+    #[test]
+    fn folder_deserializes_camel_case() {
+        let folder: AppFolder = serde_json::from_str("\"logs\"").unwrap();
+        assert_eq!(folder, AppFolder::Logs);
+    }
+
+    #[test]
+    fn parses_defaults_output() {
+        assert!(parse_defaults_bool("1\n"));
+        assert!(!parse_defaults_bool("0\n"));
+        assert!(!parse_defaults_bool(""));
     }
 }

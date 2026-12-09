@@ -7,8 +7,29 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 
 /** Commands */
 export const commands = {
-	/** Returns version, platform, architecture and portable mode. */
+	/** Returns version, platform, architecture, portable mode and storage paths. */
 	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
+	/**
+	 * Opens one of the app's folders in the system file manager. The frontend only
+	 * names the folder; the path never comes from the webview (plan §2.6).
+	 */
+	appOpenFolder: (folder: AppFolder, options?: InvokeOptions) => __TAURI_INVOKE<null>("app_open_folder", { folder }, options),
+	/** Quits the app. S09 adds the unsaved-changes check in front of this. */
+	appQuit: (options?: InvokeOptions) => __TAURI_INVOKE<void>("app_quit", undefined, options),
+	/**
+	 * Reads accessibility preferences natively where WebKit does not expose them
+	 * (plan §3.2 Materials: WebKit lacks `prefers-reduced-transparency`).
+	 */
+	systemAppearance: (options?: InvokeOptions) => __TAURI_INVOKE<SystemAppearance_Serialize>("system_appearance", undefined, options),
+	/** Returns the current settings. */
+	settingsGet: (options?: InvokeOptions) => __TAURI_INVOKE<Settings_Serialize>("settings_get", undefined, options),
+	/**
+	 * Applies a partial update, persists it and notifies all windows
+	 * (`settings://changed`). Returns the new settings.
+	 */
+	settingsUpdate: (patch: SettingsPatch_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Settings_Serialize>("settings_update", { patch }, options),
+	/** Opens the settings window, or focuses it when it is already open. */
+	settingsWindowOpen: (options?: InvokeOptions) => __TAURI_INVOKE<null>("settings_window_open", undefined, options),
 };
 
 /** Built-in Tauri events */
@@ -48,6 +69,13 @@ export const tauriEvents = {
 };
 
 /* Types */
+/**  Folders the user can open from the UI. */
+export type AppFolder = 
+/**  User data (settings live next to it in portable mode). */
+"data" | 
+/**  Log files. */
+"logs";
+
 /**  Basic facts about the running app, shown for diagnostics. */
 export type AppInfo = {
 	/**  App version (semver), from the bundle configuration. */
@@ -58,6 +86,22 @@ export type AppInfo = {
 	arch: string,
 	/**  Whether the app runs in portable mode (data next to the executable). */
 	portable: boolean,
+	/**  Storage locations (diagnostics only). */
+	paths: AppPathsInfo,
+};
+
+/**  Storage locations as strings, for diagnostics in the UI. */
+export type AppPathsInfo = {
+	/**  Configuration directory. */
+	config: string,
+	/**  User data directory. */
+	data: string,
+	/**  Cache directory. */
+	cache: string,
+	/**  Log directory. */
+	logs: string,
+	/**  Autosave directory. */
+	recovery: string,
 };
 
 /**
@@ -92,6 +136,50 @@ export type CommandError_Serialize = {
 	details?: string,
 };
 
+/**  Tabs of the inspector panel. */
+export type InspectorTab = 
+/**  Karaoke preview (S08). */
+"preview" | 
+/**  Rhymes and synonyms (S11). */
+"rhymes" | 
+/**  AI assistant (S12). */
+"ai";
+
+/**  Sizes and visibility of the main window panels. */
+export type PanelLayout = PanelLayout_Serialize | PanelLayout_Deserialize;
+
+/**  Sizes and visibility of the main window panels. */
+export type PanelLayout_Deserialize = {
+	/**  Structure sidebar shown (wide windows; compact windows collapse it). */
+	sidebarVisible?: boolean,
+	/**  Sidebar width in px. */
+	sidebarWidth?: number,
+	/**  Inspector shown. */
+	inspectorVisible?: boolean,
+	/**  Inspector width in px. */
+	inspectorWidth?: number,
+	/**  Selected inspector tab. */
+	inspectorTab?: InspectorTab,
+	/**  Timeline height in px. */
+	timelineHeight?: number,
+};
+
+/**  Sizes and visibility of the main window panels. */
+export type PanelLayout_Serialize = {
+	/**  Structure sidebar shown (wide windows; compact windows collapse it). */
+	sidebarVisible: boolean,
+	/**  Sidebar width in px. */
+	sidebarWidth: number,
+	/**  Inspector shown. */
+	inspectorVisible: boolean,
+	/**  Inspector width in px. */
+	inspectorWidth: number,
+	/**  Selected inspector tab. */
+	inspectorTab: InspectorTab,
+	/**  Timeline height in px. */
+	timelineHeight: number,
+};
+
 /**  Operating system the app runs on. */
 export type Platform = 
 /**  Windows 10/11. */
@@ -102,6 +190,123 @@ export type Platform =
 "linux" | 
 /**  Anything else (not a release target). */
 "other";
+
+/**  All persisted settings. */
+export type Settings = Settings_Serialize | Settings_Deserialize;
+
+/**  Panes of the settings window; the last used one is restored. */
+export type SettingsPane = 
+/**  Language, interface size, folders. */
+"general" | 
+/**  Lyrics editor. */
+"editor" | 
+/**  Audio output (S04). */
+"audio" | 
+/**  AI providers (S12). */
+"ai" | 
+/**  Update checks (S15). */
+"updates";
+
+/**  A partial update from the frontend; `None` fields stay unchanged. */
+export type SettingsPatch = SettingsPatch_Serialize | SettingsPatch_Deserialize;
+
+/**  A partial update from the frontend; `None` fields stay unchanged. */
+export type SettingsPatch_Deserialize = {
+	/**  New UI language. */
+	uiLanguage?: UiLanguageSetting | null,
+	/**  New interface scale in percent (clamped to 100–200). */
+	uiScale?: number | null,
+	/**  New update-check preference. */
+	checkUpdatesOnStart?: boolean | null,
+	/**  New lyrics font size (clamped to 14–32). */
+	editorFontSize?: number | null,
+	/**  New panel layout (sizes clamped). */
+	panelLayout?: PanelLayout_Deserialize | null,
+	/**  New last used settings pane. */
+	settingsPane?: SettingsPane | null,
+};
+
+/**  A partial update from the frontend; `None` fields stay unchanged. */
+export type SettingsPatch_Serialize = {
+	/**  New UI language. */
+	uiLanguage?: UiLanguageSetting | null,
+	/**  New interface scale in percent (clamped to 100–200). */
+	uiScale?: number | null,
+	/**  New update-check preference. */
+	checkUpdatesOnStart?: boolean | null,
+	/**  New lyrics font size (clamped to 14–32). */
+	editorFontSize?: number | null,
+	/**  New panel layout (sizes clamped). */
+	panelLayout?: PanelLayout_Serialize | null,
+	/**  New last used settings pane. */
+	settingsPane?: SettingsPane | null,
+};
+
+/**  All persisted settings. */
+export type Settings_Deserialize = {
+	/**  Schema version of the file. */
+	schemaVersion?: number,
+	/**  UI language. */
+	uiLanguage?: UiLanguageSetting,
+	/**  Interface scale in percent, 100–200 (webview zoom). */
+	uiScale?: number,
+	/**  Check for updates when the app starts (used from S15). */
+	checkUpdatesOnStart?: boolean,
+	/**  Lyrics font size in px, 14–32. */
+	editorFontSize?: number,
+	/**  Main window panels. */
+	panelLayout?: PanelLayout_Deserialize,
+	/**  Last used settings pane. */
+	settingsPane?: SettingsPane,
+};
+
+/**  All persisted settings. */
+export type Settings_Serialize = {
+	/**  Schema version of the file. */
+	schemaVersion: number,
+	/**  UI language. */
+	uiLanguage: UiLanguageSetting,
+	/**  Interface scale in percent, 100–200 (webview zoom). */
+	uiScale: number,
+	/**  Check for updates when the app starts (used from S15). */
+	checkUpdatesOnStart: boolean,
+	/**  Lyrics font size in px, 14–32. */
+	editorFontSize: number,
+	/**  Main window panels. */
+	panelLayout: PanelLayout_Serialize,
+	/**  Last used settings pane. */
+	settingsPane: SettingsPane,
+};
+
+/**  Accessibility preferences the webview cannot read itself. */
+export type SystemAppearance = SystemAppearance_Serialize | SystemAppearance_Deserialize;
+
+/**  Accessibility preferences the webview cannot read itself. */
+export type SystemAppearance_Deserialize = {
+	/**
+	 *  "Reduce transparency" (macOS). `None` = unknown here; the frontend then
+	 *  relies on the `prefers-reduced-transparency` media query (WebView2).
+	 */
+	reduceTransparency?: boolean | null,
+};
+
+/**  Accessibility preferences the webview cannot read itself. */
+export type SystemAppearance_Serialize = {
+	/**
+	 *  "Reduce transparency" (macOS). `None` = unknown here; the frontend then
+	 *  relies on the `prefers-reduced-transparency` media query (WebView2).
+	 */
+	reduceTransparency: boolean | null,
+};
+
+/**  UI language preference. */
+export type UiLanguageSetting = 
+/**  Follow the operating system (fallback English). */
+"system" | 
+/**  German. */
+"de" | 
+/**  English. */
+"en";
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

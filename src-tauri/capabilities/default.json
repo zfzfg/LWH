@@ -1,7 +1,16 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Main window: core IPC only. Later steps add plugin permissions as they need them (least privilege, plan §2.6).",
+  "description": "Main window: core IPC, its native menu, title, fullscreen, minimize/maximize/close and log forwarding. File access only through LWH's own commands (plan \u00a72.6).",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": [
+    "core:default",
+    "core:window:allow-show",
+    "core:window:allow-set-title",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-close",
+    "log:default"
+  ]
 }

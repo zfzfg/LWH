@@ -11,6 +11,7 @@ pub mod analysis;
 pub mod audio;
 pub mod error;
 pub mod export;
+pub mod io;
 pub mod phonetics;
 pub mod project;
 pub mod timing;

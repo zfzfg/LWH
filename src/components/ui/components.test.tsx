@@ -1,0 +1,121 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
+import { describe, expect, it, vi } from 'vitest';
+import { IconButton } from './IconButton';
+import { NumberField } from './NumberField';
+import { ResizeHandle } from './ResizeHandle';
+import { TooltipProvider } from './Tooltip';
+
+describe('IconButton', () => {
+  it('uses its label as accessible name and exposes toggle state', () => {
+    render(
+      <TooltipProvider>
+        <IconButton label="Hide Sidebar" icon={<svg />} pressed />
+      </TooltipProvider>,
+    );
+    expect(screen.getByRole('button', { name: 'Hide Sidebar' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+});
+
+describe('ResizeHandle', () => {
+  it('resizes with the keyboard within its limits', () => {
+    const onCommit = vi.fn();
+    function Harness() {
+      const [size, setSize] = useState(220);
+      return (
+        <ResizeHandle
+          orientation="vertical"
+          label="Sidebar width"
+          value={size}
+          min={180}
+          max={320}
+          direction={1}
+          onResize={setSize}
+          onCommit={onCommit}
+        />
+      );
+    }
+    render(<Harness />);
+    const handle = screen.getByRole('separator', { name: 'Sidebar width' });
+    fireEvent.keyDown(handle, { key: 'ArrowRight' });
+    expect(handle).toHaveAttribute('aria-valuenow', '228');
+    fireEvent.keyDown(handle, { key: 'ArrowLeft', shiftKey: true });
+    expect(handle).toHaveAttribute('aria-valuenow', '196');
+    fireEvent.keyDown(handle, { key: 'End' });
+    expect(onCommit).toHaveBeenLastCalledWith(320);
+  });
+
+  it('follows the pointer 1:1, inverted for right-hand panels', () => {
+    const onResize = vi.fn();
+    const onCommit = vi.fn();
+    render(
+      <ResizeHandle
+        orientation="vertical"
+        label="Inspector width"
+        value={320}
+        min={280}
+        max={480}
+        direction={-1}
+        onResize={onResize}
+        onCommit={onCommit}
+      />,
+    );
+    const handle = screen.getByRole('separator');
+    fireEvent.pointerDown(handle, { button: 0, clientX: 500, pointerId: 1 });
+    fireEvent.pointerMove(handle, { clientX: 460, pointerId: 1 });
+    fireEvent.pointerUp(handle, { clientX: 460, pointerId: 1 });
+    expect(onResize).toHaveBeenLastCalledWith(360);
+    expect(onCommit).toHaveBeenCalledWith(360);
+  });
+});
+
+describe('NumberField', () => {
+  function Harness({ onChange }: { onChange: (v: number) => void }) {
+    const [value, setValue] = useState(92);
+    return (
+      <NumberField
+        label="Tempo"
+        unit="BPM"
+        value={value}
+        min={50}
+        max={220}
+        step={0.01}
+        largeStep={1}
+        onChange={(v) => {
+          setValue(v);
+          onChange(v);
+        }}
+      />
+    );
+  }
+
+  it('steps with arrow keys and Shift for large steps', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    const field = screen.getByRole('spinbutton', { name: 'Tempo' });
+    await user.click(field);
+    await user.keyboard('{ArrowUp}');
+    expect(onChange).toHaveBeenLastCalledWith(92.01);
+    await user.keyboard('{Shift>}{ArrowDown}{/Shift}');
+    expect(onChange).toHaveBeenLastCalledWith(91.01);
+    expect(field).toHaveAttribute('aria-valuetext', '91.01 BPM');
+  });
+
+  it('commits typed values on Enter and reverts on Escape', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    const field = screen.getByRole('spinbutton');
+    await user.clear(field);
+    await user.type(field, '140{Enter}');
+    expect(onChange).toHaveBeenLastCalledWith(140);
+    await user.clear(field);
+    await user.type(field, '999{Escape}');
+    expect(field).toHaveValue('140');
+  });
+});

@@ -18,7 +18,7 @@ function isUiLanguage(value: string): value is UiLanguage {
 
 /**
  * First supported language among the given BCP-47 tags (e.g. `navigator.languages`),
- * falling back to English. S02 puts the user's setting in front of the OS languages.
+ * falling back to English.
  */
 export function detectUiLanguage(candidates: readonly string[]): UiLanguage {
   for (const tag of candidates) {
@@ -27,6 +27,26 @@ export function detectUiLanguage(candidates: readonly string[]): UiLanguage {
   }
   return FALLBACK_LANGUAGE;
 }
+
+/**
+ * UI language from the setting (plan §4.3): explicit choice → OS language → English.
+ */
+export function resolveUiLanguage(
+  setting: 'system' | UiLanguage,
+  osLanguages: readonly string[] = globalThis.navigator.languages,
+): UiLanguage {
+  return setting === 'system' ? detectUiLanguage(osLanguages) : setting;
+}
+
+/**
+ * Translates a key that is only known at runtime (e.g. built from a command id).
+ * Prefer the typed `t()` wherever the key is static.
+ */
+export function translate(key: string, options?: Record<string, unknown>): string {
+  return (i18n.t as unknown as LooseT)(key, options);
+}
+
+type LooseT = (key: string, options?: Record<string, unknown>) => string;
 
 /** Initializes i18next synchronously (resources are bundled) and syncs `<html lang>`. */
 export function initI18n(language: UiLanguage = detectUiLanguage(globalThis.navigator.languages)) {
@@ -41,6 +61,7 @@ export function initI18n(language: UiLanguage = detectUiLanguage(globalThis.navi
     initAsync: false,
     interpolation: { escapeValue: false },
   });
+  document.documentElement.lang = i18n.language;
   return i18n;
 }
 

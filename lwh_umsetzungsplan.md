@@ -2,7 +2,7 @@
 
 > **Zweck:** Ausführbarer Bauplan für LWH auf Basis von [`lwh_konzept_architektur.md`](lwh_konzept_architektur.md).
 > **Ausführung:** Verschiedene KI-Agenten arbeiten die Schritte **nacheinander** ab – ein großer Schritt pro Sitzung, **genau ein Commit pro Schritt auf `main`**, danach wird der Schritt hier abgehakt und dokumentiert.
-> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S01, 2026-12-09).
+> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S02, 2026-12-09).
 > **Das Konzept bleibt unverändert** (Referenz). Abweichungen und Präzisierungen stehen ausschließlich in diesem Plan.
 
 ## Statusübersicht
@@ -11,7 +11,7 @@
 |---|---|---|---|---|
 | S00 | Repository & Umsetzungsplan | ✅ erledigt | 2026-12-09 | Claude Opus 5.5 (Claude Code) |
 | S01 | Projektfundament: Scaffold, Workspace, Tooling, CI | ✅ erledigt | 2026-12-09 | Claude Opus 5.5 (Claude Code) |
-| S02 | Design-System, App-Shell, i18n, Einstellungen, AppPaths | ⬜ offen | | |
+| S02 | Design-System, App-Shell, i18n, Einstellungen, AppPaths | ✅ erledigt | 2026-12-09 | Claude Opus 5.5 (Claude Code) |
 | S03 | Audio-Engine: Import, Dekodierung, Wiedergabe, Peaks | ⬜ offen | | |
 | S04 | Timeline & Transport: Wellenform, Playhead, Zoom, Loop | ⬜ offen | | |
 | S05 | Tempo, Beat-Grid & Taktart + Metronom | ⬜ offen | | |
@@ -176,6 +176,12 @@ Diese Entscheidungen präzisieren oder korrigieren das Konzept. Neue Entscheidun
 | D26 | Design-These „Ein Lyric-Sheet, das den Takt kennt“: Chrome nativ und ruhig, Farbe lebt in der Inhaltsebene, Signatur = Reime im Textmarker-Stil (§3). | Apple-HIG-Branding + Craft-Linse: eigener Standpunkt statt Template. | S00 |
 | D27 | Frontend-Toolchain: **TypeScript 6.0.x** (nicht 7.x) und **ESLint 9.x** (nicht 10.x); tauri-specta `=2.0.0-rc.30` / specta `=2.0.0-rc.29` / specta-typescript `=0.0.16` exakt gepinnt; Tauri auf der 2.x-Linie (nicht 3.0-alpha). | typescript-eslint 8.75 unterstützt nur TS < 6.1, eslint-plugin-jsx-a11y nur ESLint ≤ 9; RC-Crates brechen sonst bei Updates. Hochziehen, sobald die Plugins nachziehen. | S01 |
 | D28 | IPC-Bindings werden per `pnpm bindings` (Cargo-Example `export_bindings`) erzeugt; der Test `src-tauri/tests/bindings.rs` lässt `cargo test` scheitern, solange `bindings.ts` veraltet ist. Bindings sind von Prettier/ESLint ausgenommen. | Präzisiert D05: Drift fällt schon lokal in `pnpm check` auf, nicht erst in CI; kein GUI-Start nötig. | S01 |
+| D29 | Natives Menü je Plattform: **Windows** zeigt Kürzel nur als Text (Label + Tab, Win32 rechtsbündig), ausgeführt werden sie vom Keydown-Handler im Webview; Ausschneiden/Kopieren/Einfügen/Alles auswählen sind dort eigene Befehle. **macOS/Linux** nutzen echte Accelerators und die vordefinierten Zwischenablage-Einträge; doppelte Auslösung (Accelerator + Keydown) verhindert ein 150-ms-Dedupe im Command-Bus. Einzeltasten (Leertaste, K, T, J) sind nie Menü-Accelerators und wirken nur außerhalb von Textfeldern. | Muda-Accelerators sind unter Windows tastenpositionsbasiert (Strg+/ läge auf deutschen Tastaturen auf „#“) und konkurrieren mit WebView2 (R10); vordefinierte Einträge würden Strg+C aus dem Webview stehlen. Auf macOS funktionieren ⌘C/⌘V in WKWebView nur mit den vordefinierten Einträgen. Präzisiert D18. | S02 |
+| D30 | Befehle: `src/lib/shortcuts/registry.ts` listet **alle** Befehle aller Schritte (ID, Kategorie, Tasten je Plattform, `since`). Features melden Handler per `useCommand(id, run, { enabled, labelKey })` an; ohne Handler ist der Eintrag in Menü, Toolbar und Übersicht automatisch deaktiviert. Menü-Labels kommen aus `commands.<id>` (i18n, Kontext `_mac` für macOS-Wörter wie „Sichern“/„Ablage“). | Eine Quelle für Menü, Tastatur, Toolbar-Zustände und Übersicht; spätere Schritte aktivieren Befehle durch bloßes Registrieren. | S02 |
+| D31 | Oberflächengröße als ganzzahliger Prozentwert `uiScale` (100–200) in `settings.json`; Rust setzt den Webview-Zoom für **alle** Fenster (beim Erzeugen und nach `settings_update`). Fensterzustand (Außenmaße, Position, maximiert) speichert Rust selbst in `settings.json` (`windowState`, nicht Teil der IPC-Typen), Wiederherstellung nur, wenn die Titelleiste auf einem Monitor greifbar ist. | Floats wurden von specta als `number \| null` exportiert; Außenmaße, weil das Windows-Menü erst nach dem Erzeugen hinzukommt und die Innenhöhe sonst jede Sitzung schrumpft; kein window-state-Plugin (Portabilität). | S02 |
+| D32 | `data-platform` wird synchron aus dem User-Agent bestimmt (alle drei Webviews nennen ihr OS) und mit `app_info.platform` bestätigt; Browser-Demo: `?platform=…`. Kein `@tauri-apps/plugin-os`. | Kein zusätzliches Plugin/Permission, kein Flackern der Schriftgröße vor dem ersten Paint. Ersetzt die Plan-Vorgabe „über plugin-os“. | S02 |
+| D33 | CSP `style-src 'self' 'unsafe-inline'` (Skripte bleiben streng `'self'`). | Sonner und react-remove-scroll (Radix-Dialoge) fügen `<style>`-Elemente ein; im Release-Build ohne die Ausnahme 4 CSP-Verstöße und ungestylte Toasts. Inline-Styles sind kein Skript-Einfallstor. | S02 |
+| D34 | Standard-Einstellungen liegen zusätzlich als `src/lib/backend/default-settings.json` vor (für `MockBackend`); der Rust-Test `frontend_default_settings_match` hält sie mit `Settings::default()` gleich. Lesen von `settings.json` ist tolerant (fehlende Felder → Standard, unbekannte ignoriert, Werte geklemmt, defekte Datei → `settings.json.broken` + Standard). | Keine stille Drift zwischen Demo und App; Nutzerdaten gehen bei Fehlern nicht verloren. | S02 |
 
 ---
 
@@ -400,7 +406,7 @@ Tokens als CSS-Variablen `--lwh-*` (in Tailwind-Theme und shadcn-Variablen gemap
 | `--lwh-bg-raised` | Eingabefelder, Karten | `#25242A` | `#FFFFFF` |
 | `--lwh-bg-overlay` | Popover, Menüs, Dialoge | `#2D2C33` | `#FFFFFF` (+ Schatten) |
 | `--lwh-border` | dekorative Trennlinien | `#3A3840` | `#D6D5D0` |
-| `--lwh-border-strong` | Rahmen von Eingabefeldern/Controls | `#7A7782` | `#8C8A91` |
+| `--lwh-border-strong` | Rahmen von Eingabefeldern/Controls | `#7A7782` | `#86848B` ✎ S02 (war `#8C8A91`: nur 2,83:1 auf `bg-sidebar`) |
 | `--lwh-text-1` | Primärtext | `#EDEBE7` | `#1C1B1F` |
 | `--lwh-text-2` | Sekundärtext, Taktnummern | `#B4B1AB` | `#57555C` |
 | `--lwh-text-3` | Tertiär, Platzhalter | `#9A978F` | `#646269` |
@@ -754,44 +760,44 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 **Voraussetzungen:** S01.
 
 **Aufgaben – Design-System**
-- [ ] Tailwind CSS v4 (Vite-Plugin) + shadcn/ui initialisieren; Tokens aus §3.4–3.7 als CSS-Variablen (`src/styles/tokens.css`), Tailwind-Mapping (`@theme inline`), shadcn-Variablen auf LWH-Tokens abbilden (`ink` → `--primary`).
-- [ ] Hell/Dunkel über `prefers-color-scheme` (Live-Wechsel), `prefers-contrast: more`, `prefers-reduced-motion`; Reduce Transparency auf macOS/Linux nativ auslesen (Rust → `data-reduce-transparency`), auf Windows per Media Query.
-- [ ] `data-platform` (`macos|windows|linux`) am `<html>` über `@tauri-apps/plugin-os` (im Demo-Modus per Query-Parameter umschaltbar) – steuert Basisschriftgröße, Shortcut-Anzeige (⌘ vs. Strg), Titelleisten-Layout.
-- [ ] Fonts lokal: Atkinson Hyperlegible Next + Mono (woff2, z. B. über Fontsource oder das Original-Release), OFL-Lizenztexte beilegen.
-- [ ] Basiskomponenten (shadcn, angepasst): Button (primary/secondary/ghost/destructive; Höhen 28/24/20), IconButton (Tooltip + `aria-label` Pflicht), Tooltip, DropdownMenu, ContextMenu, Dialog, AlertDialog, Popover, Tabs/SegmentedControl, Slider, Switch, Input, NumberField (mit Scrubbing), Select/Combobox, ScrollArea, Separator, Resizable, Toast (Sonner), Kbd, Progress, Skeleton – Bewegung nach §3.7.
-- [ ] Icons: lucide-react, 16 px, Strich 1,75.
-- [ ] Automatisierter Kontrast-Test für alle Token-Paare (`src/styles/tokens.contrast.test.ts`): Text ≥ 4,5:1, große/fette Texte ≥ 3:1, Fokus/UI-Grafik ≥ 3:1, Textmarker-Kombinationen (§3.4).
+- [x] Tailwind CSS v4 (Vite-Plugin) + shadcn/ui initialisieren; Tokens aus §3.4–3.7 als CSS-Variablen (`src/styles/tokens.css`), Tailwind-Mapping (`@theme inline`), shadcn-Variablen auf LWH-Tokens abbilden (`ink` → `--primary`).
+- [x] Hell/Dunkel über `prefers-color-scheme` (Live-Wechsel), `prefers-contrast: more`, `prefers-reduced-motion`; Reduce Transparency auf macOS/Linux nativ auslesen (Rust → `data-reduce-transparency`), auf Windows per Media Query.
+- [x] `data-platform` (`macos|windows|linux`) am `<html>` über `@tauri-apps/plugin-os` (im Demo-Modus per Query-Parameter umschaltbar) – steuert Basisschriftgröße, Shortcut-Anzeige (⌘ vs. Strg), Titelleisten-Layout.
+- [x] Fonts lokal: Atkinson Hyperlegible Next + Mono (woff2, z. B. über Fontsource oder das Original-Release), OFL-Lizenztexte beilegen.
+- [x] Basiskomponenten (shadcn, angepasst; Combobox ⏩ S12): Button (primary/secondary/ghost/destructive; Höhen 28/24/20), IconButton (Tooltip + `aria-label` Pflicht), Tooltip, DropdownMenu, ContextMenu, Dialog, AlertDialog, Popover, Tabs/SegmentedControl, Slider, Switch, Input, NumberField (mit Scrubbing), Select/Combobox, ScrollArea, Separator, Resizable, Toast (Sonner), Kbd, Progress, Skeleton – Bewegung nach §3.7.
+- [x] Icons: lucide-react, 16 px, Strich 1,75.
+- [x] Automatisierter Kontrast-Test für alle Token-Paare (`src/styles/tokens.contrast.test.ts`): Text ≥ 4,5:1, große/fette Texte ≥ 3:1, Fokus/UI-Grafik ≥ 3:1, Textmarker-Kombinationen (§3.4).
 
 **Aufgaben – App-Shell**
-- [ ] Layout nach §3.3: Toolbar (Drag-Region), Timeline-Bereich (Platzhalter), Transportleiste (Platzhalter), drei Panels (Struktur-Sidebar | Editor | Inspector mit Tabs Vorschau/Reime/KI) mit Größenänderung, Ein-/Ausblenden, Persistenz und kompaktem Verhalten.
-- [ ] Titelleiste: macOS `titleBarStyle: "Overlay"`, versteckter Titel, Ampelposition passend zur 44-px-Toolbar, Platz für die Ampel freihalten; Windows/Linux native Dekoration; Fenstertitel nach §3.2.
-- [ ] Natives Menü über die JS-Menü-API, lokalisiert und bei Sprachwechsel neu aufgebaut: App (nur macOS), Datei, Bearbeiten, Ansicht, Wiedergabe, Struktur, Fenster, Hilfe – mit allen geplanten Befehlen späterer Schritte als **deaktivierte** Einträge (die Schritte aktivieren sie). Eigene Einträge für Rückgängig/Wiederholen/Beenden (statt vordefinierter), damit ein zentraler Router sie steuert; Ausschneiden/Kopieren/Einsetzen/Alles auswählen dürfen vordefiniert sein.
-- [ ] Zentrale Shortcut-Registry (`src/lib/shortcuts`): ID, Standardtasten je Plattform (§3.8), i18n-Label, Scope (global/Editor/Timeline), Handler; speist Menü-Accelerators, Tastatur-Handler und die Übersicht (Hilfe › Tastenkürzel, ⌘/Strg + /). Doppelauslösung (Menü-Accelerator + Keydown im Webview) je Plattform prüfen und verhindern. Leertaste nur außerhalb von Texteingaben.
-- [ ] Willkommensbildschirm (§3.3) mit Leer-Zustand für „Zuletzt geöffnet“; Drop-Ziel vorbereitet (Logik in S03).
-- [ ] Error-Boundary und globale Handler für unbehandelte Promise-Fehler (→ Log + Toast).
+- [x] Layout nach §3.3: Toolbar (Drag-Region), Timeline-Bereich (Platzhalter), Transportleiste (Platzhalter), drei Panels (Struktur-Sidebar | Editor | Inspector mit Tabs Vorschau/Reime/KI) mit Größenänderung, Ein-/Ausblenden, Persistenz und kompaktem Verhalten.
+- [x] Titelleiste: macOS `titleBarStyle: "Overlay"`, versteckter Titel, Ampelposition passend zur 44-px-Toolbar, Platz für die Ampel freihalten; Windows/Linux native Dekoration; Fenstertitel nach §3.2.
+- [x] Natives Menü über die JS-Menü-API, lokalisiert und bei Sprachwechsel neu aufgebaut: App (nur macOS), Datei, Bearbeiten, Ansicht, Wiedergabe, Struktur, Fenster, Hilfe – mit allen geplanten Befehlen späterer Schritte als **deaktivierte** Einträge (die Schritte aktivieren sie). Eigene Einträge für Rückgängig/Wiederholen/Beenden (statt vordefinierter), damit ein zentraler Router sie steuert; Ausschneiden/Kopieren/Einsetzen/Alles auswählen dürfen vordefiniert sein.
+- [x] Zentrale Shortcut-Registry (`src/lib/shortcuts`): ID, Standardtasten je Plattform (§3.8), i18n-Label, Scope (global/Editor/Timeline), Handler; speist Menü-Accelerators, Tastatur-Handler und die Übersicht (Hilfe › Tastenkürzel, ⌘/Strg + /). Doppelauslösung (Menü-Accelerator + Keydown im Webview) je Plattform prüfen und verhindern. Leertaste nur außerhalb von Texteingaben.
+- [x] Willkommensbildschirm (§3.3) mit Leer-Zustand für „Zuletzt geöffnet“; Drop-Ziel vorbereitet (Logik in S03).
+- [x] Error-Boundary und globale Handler für unbehandelte Promise-Fehler (→ Log + Toast).
 
 **Aufgaben – i18n**
-- [ ] i18next + react-i18next, `de.json`/`en.json`; Sprache: Einstellung → OS-Sprache → `en`; Laufzeitwechsel ohne Neustart (UI, Menü, Einstellungsfenster, `<html lang>`).
+- [x] i18next + react-i18next, `de.json`/`en.json`; Sprache: Einstellung → OS-Sprache → `en`; Laufzeitwechsel ohne Neustart (UI, Menü, Einstellungsfenster, `<html lang>`).
   ✎ S01: Grundgerüst existiert (`src/i18n/index.ts` mit `initI18n()`/`detectUiLanguage()`, typisierte Schlüssel, `<html lang>`-Sync). Offen: Einstellung vorschalten, Laufzeitwechsel inkl. Menü und Einstellungsfenster.
-- [ ] Test für Schlüsselparität; ESLint-Regel gegen Literal-Strings aktiv.
+- [x] Test für Schlüsselparität; ESLint-Regel gegen Literal-Strings aktiv.
   ✎ S01: beides erledigt (`src/i18n/locales.test.ts`, `eslint.config.js`).
 
 **Aufgaben – Rust: Pfade, Einstellungen, Logging**
-- [ ] `storage::paths::AppPaths` (D20): Portable-Erkennung (Datei `portable.flag` **oder** Ordner `data/` neben der ausführbaren Datei; macOS zusätzlich neben dem `.app`-Bundle); liefert `config`, `data`, `cache`, `logs`, `recovery` – portabel alles unter `<exe-dir>/data/…`, sonst OS-Standard. Unit-Tests mit temporären Ordnern.
-- [ ] Hauptfenster im Rust-Setup erzeugen (statt über `tauri.conf.json`), damit portabel das Webview-Datenverzeichnis nach `data/webview` gelegt werden kann.
-- [ ] Plugins mit eigenen Pfaden auf AppPaths umlenken (Log-Plugin → `logs/`); Fensterzustand (Größe, Position, maximiert) selbst in den Einstellungen speichern statt über `tauri-plugin-window-state` (Portabilität) – außer das Plugin erlaubt einen konfigurierbaren Pfad.
-- [ ] `settings.json` (serde, `schemaVersion`, Defaults, atomares Schreiben: temp + rename), Commands `settings_get`/`settings_update`, Event `settings://changed` an alle Fenster. Erste Felder: `uiLanguage`, `uiScale`, `checkUpdatesOnStart`, `editorFontSize`, `panelLayout`, `windowState`; spätere Schritte ergänzen.
-- [ ] Logging mit `tauri-plugin-log` (Datei in `logs/`, Rotation, Level je Debug/Release), Frontend-Logs weiterleiten; Menüpunkt „Protokollordner öffnen“ (Hilfe).
-- [ ] `app_info` erweitern: `portable`, `paths` (nur zur Diagnose).
+- [x] `storage::paths::AppPaths` (D20): Portable-Erkennung (Datei `portable.flag` **oder** Ordner `data/` neben der ausführbaren Datei; macOS zusätzlich neben dem `.app`-Bundle); liefert `config`, `data`, `cache`, `logs`, `recovery` – portabel alles unter `<exe-dir>/data/…`, sonst OS-Standard. Unit-Tests mit temporären Ordnern.
+- [x] Hauptfenster im Rust-Setup erzeugen (statt über `tauri.conf.json`), damit portabel das Webview-Datenverzeichnis nach `data/webview` gelegt werden kann.
+- [x] Plugins mit eigenen Pfaden auf AppPaths umlenken (Log-Plugin → `logs/`); Fensterzustand (Größe, Position, maximiert) selbst in den Einstellungen speichern statt über `tauri-plugin-window-state` (Portabilität) – außer das Plugin erlaubt einen konfigurierbaren Pfad.
+- [x] `settings.json` (serde, `schemaVersion`, Defaults, atomares Schreiben: temp + rename), Commands `settings_get`/`settings_update`, Event `settings://changed` an alle Fenster. Erste Felder: `uiLanguage`, `uiScale`, `checkUpdatesOnStart`, `editorFontSize`, `panelLayout`, `windowState`; spätere Schritte ergänzen.
+- [x] Logging mit `tauri-plugin-log` (Datei in `logs/`, Rotation, Level je Debug/Release), Frontend-Logs weiterleiten; Menüpunkt „Protokollordner öffnen“ (Hilfe).
+- [x] `app_info` erweitern: `portable`, `paths` (nur zur Diagnose).
 
 **Aufgaben – Einstellungsfenster**
-- [ ] Eigenes Fenster (Label `settings`, Route `#/settings`) nach §3.2: ⌘/Strg + , ; macOS im App-Menü, Windows/Linux unter Datei; feste Tab-Leiste (Allgemein · Editor · Audio · KI · Updates); Fenstertitel = aktiver Bereich; letzter Bereich wird wiederhergestellt; Minimieren/Maximieren deaktiviert; unter Windows/Linux eigenes minimales Fenstermenü.
-- [ ] Bereich „Allgemein“ funktionsfähig: Sprache (System/Deutsch/English), Oberflächengröße (100–200 %), Ordner „Daten“/„Protokolle“ öffnen, Anzeige „Portabler Modus aktiv“. Übrige Bereiche als Platzhalter mit Hinweis, in welchem Schritt sie kommen.
-- [ ] Fallback erlaubt: Ist die Mehrfenster-Synchronisation unverhältnismäßig aufwendig, Einstellungen als Dialog im Hauptfenster (als 🔧 dokumentieren).
+- [x] Eigenes Fenster (Label `settings`, Route `#/settings`) nach §3.2: ⌘/Strg + , ; macOS im App-Menü, Windows/Linux unter Datei; feste Tab-Leiste (Allgemein · Editor · Audio · KI · Updates); Fenstertitel = aktiver Bereich; letzter Bereich wird wiederhergestellt; Minimieren/Maximieren deaktiviert; unter Windows/Linux eigenes minimales Fenstermenü.
+- [x] Bereich „Allgemein“ funktionsfähig: Sprache (System/Deutsch/English), Oberflächengröße (100–200 %), Ordner „Daten“/„Protokolle“ öffnen, Anzeige „Portabler Modus aktiv“. Übrige Bereiche als Platzhalter mit Hinweis, in welchem Schritt sie kommen.
+- [x] Fallback erlaubt: Ist die Mehrfenster-Synchronisation unverhältnismäßig aufwendig, Einstellungen als Dialog im Hauptfenster (als 🔧 dokumentieren).
 
 **Aufgaben – Browser-Demo-Modus**
-- [ ] `MockBackend` liefert ein Demo-Projekt (synthetische Peaks, Raster, Sektionen, selbst geschriebene Beispiel-Lyrics) und eine simulierte Wiedergabe-Uhr; Aufruf über `pnpm dev` mit `?demo=1`.
-- [ ] Optional: Playwright (`e2e/`) mit einem Smoke-Test und Screenshots (hell/dunkel × DE/EN) → `pnpm test:ui`.
+- [x] `MockBackend` liefert ein Demo-Projekt (synthetische Peaks, Raster, Sektionen, selbst geschriebene Beispiel-Lyrics) und eine simulierte Wiedergabe-Uhr; Aufruf über `pnpm dev` mit `?demo=1`.
+- [x] Optional: Playwright (`e2e/`) mit einem Smoke-Test und Screenshots (hell/dunkel × DE/EN) → `pnpm test:ui`.
 
 **Hinweise**
 - `Menu.setAsAppMenu()` setzt unter Windows/Linux das Menü auch für weitere Fenster – Einstellungs- und Bühnenfenster brauchen ein eigenes oder gar kein Menü.
@@ -801,17 +807,50 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 - ✎ S01: Platzhalter `src/app/App.tsx` und `src/styles/global.css` werden durch die Shell bzw. `tokens.css` ersetzt; die Schlüssel `placeholder.*` entfernen.
 
 **Akzeptanzkriterien**
-- [ ] Systemwechsel hell/dunkel wird zur Laufzeit übernommen; Kontrast-Test grün.
-- [ ] Sprachwechsel DE/EN ohne Neustart in Hauptfenster, Menü und Einstellungsfenster.
-- [ ] Alle Shell-Elemente per Tastatur erreichbar, Fokusring sichtbar; Shortcut-Übersicht vollständig.
-- [ ] Portable-Test: Release-Exe mit `portable.flag` in einem leeren Ordner → Einstellungen, Logs und Webview-Daten landen in `./data/` (manuell geprüft + Unit-Tests der Pfadlogik).
-- [ ] Menüs vollständig mit Standard-Shortcuts; noch nicht verfügbare Einträge deaktiviert.
-- [ ] Browser-Demo-Modus zeigt die Shell mit Demo-Daten.
-- [ ] Design-Checkliste §3.11 bestätigt.
+- [x] Systemwechsel hell/dunkel wird zur Laufzeit übernommen; Kontrast-Test grün.
+- [x] Sprachwechsel DE/EN ohne Neustart in Hauptfenster, Menü und Einstellungsfenster.
+- [x] Alle Shell-Elemente per Tastatur erreichbar, Fokusring sichtbar; Shortcut-Übersicht vollständig.
+- [x] Portable-Test: Release-Exe mit `portable.flag` in einem leeren Ordner → Einstellungen, Logs und Webview-Daten landen in `./data/` (manuell geprüft + Unit-Tests der Pfadlogik).
+- [x] Menüs vollständig mit Standard-Shortcuts; noch nicht verfügbare Einträge deaktiviert.
+- [x] Browser-Demo-Modus zeigt die Shell mit Demo-Daten.
+- [x] Design-Checkliste §3.11 bestätigt.
 
 **Commit:** `feat(S02): design system, app shell, i18n, settings window and portable paths`
 
-> **Status:** ⬜ offen
+> **Status:** ✅ erledigt · **Datum:** 2026-12-09 · **Ausgeführt von:** Claude Opus 5.5 (Claude Code) · **Commit:** `feat(S02): design system, app shell, i18n, settings window and portable paths`
+>
+> **Zusammenfassung:** LWH hat jetzt sein Gesicht: Tokens aus §3.4–3.7 als einzige Farbquelle (Tailwind v4 ohne Standardpalette, Kontrast-Test gegen die echte `tokens.css`), hell/dunkel live nach System, erhöhter Kontrast, Reduced Motion/Transparency. Das Hauptfenster entsteht in Rust (portabel mit Webview-Profil in `data/webview`), zeigt den Willkommensbildschirm oder – mit dem Demo-Projekt – die Shell aus Toolbar, Timeline-Vorschau, Transport, Struktur-Sidebar, Lyric-Sheet und Inspector mit Splittern, Ein-/Ausblenden, Persistenz und kompaktem Verhalten. Natives Menü (DE/EN, plattformgerechte Wörter, alle späteren Befehle deaktiviert), zentrale Befehls-/Kürzel-Registry mit Übersicht (Strg/⌘ + /), Einstellungsfenster (Allgemein + Editor funktionsfähig) mit Live-Sprachwechsel in allen Fenstern, `settings.json` (atomar), Logging in `logs/`, Fehlergrenze + globale Fehler-Toasts. Browser-Demo mit `?demo=1`, Playwright-Screenshots hell/dunkel × DE/EN.
+>
+> **Abweichungen vom Plan:**
+> - 🔧 Korrektur: `--lwh-border-strong` hell `#8C8A91` → `#86848B` — Grund: der neue Kontrast-Test zeigte 2,83:1 auf `bg-sidebar` (Plan behauptete ≥ 3,0) — Auswirkung: §3.4 angepasst, jetzt ≥ 3,06:1 auf allen Flächen.
+> - 🔧 Korrektur: CSP `style-src` braucht `'unsafe-inline'` (D33) — Grund: Sonner und react-remove-scroll fügen `<style>` ein; im Release-Build per DevTools-Protokoll 4 Verstöße gemessen, danach 0 — Auswirkung: Skripte bleiben streng.
+> - 🔧 Korrektur: Oberflächengröße als Integer-Prozent statt Faktor, Fensterzustand als Außenmaße (D31) — Grund: specta exportiert `f64` als `number | null`; mit Innenmaßen schrumpfte das Fenster unter Windows jede Sitzung um die Menüleiste (beim Test gefunden) — Auswirkung: `uiScale` 100–200.
+> - 🔧 Korrektur: Tailwind-Abstände in px (`--spacing: 4px`) und Wurzel-Schriftgröße 16 px; die Basisschrift 13/14 px sitzt auf `body` — Grund: mit `html { font-size: 13px }` wären alle rem-Maße (h-7, h-11) auf macOS/Windows falsch gewesen (Toolbar 36 statt 44 px, im Screenshot gesehen).
+> - ✨ Verbesserung: Menü-Strategie je Plattform (D29) und Befehls-Registry mit `useCommand` (D30) — Grund: layoutunabhängige Kürzel, keine Doppelauslösung, spätere Schritte aktivieren Befehle durch Registrieren — Auswirkung: siehe Hinweise.
+> - ✨ Verbesserung: `data-platform` über User-Agent + `app_info` statt `plugin-os` (D32); Reduce Transparency auf macOS über `defaults read com.apple.universalaccess reduceTransparency` (kein objc-Code), Linux ohne Systemeinstellung → `null`, Windows per Media Query.
+> - ✨ Verbesserung: Basiskomponenten von Hand im shadcn-Stil auf `radix-ui` (kein shadcn-CLI-Lauf, keine `components.json`); die shadcn-Variablen sind trotzdem auf die Tokens gemappt (`index.css`), damit per CLI ergänzte Komponenten passen — Grund: die CLI-Standardoptik hätte ohnehin komplett ersetzt werden müssen.
+> - ✨ Verbesserung: „Resizable“ als eigener `ResizeHandle` (Pixel-Grenzen 180–320/280–480/120–360, Pointer Capture, Tastatur ± 8/32 px, `role="separator"`) statt react-resizable-panels — Grund: Prozent-Layouts passen schlecht zu Pixel-Grenzen; Inspector wird zusätzlich so verschmälert, dass der Editor ≥ 480 px bleibt (Property-Test).
+> - ✨ Verbesserung: Einstellungsfenster unter Windows/Linux ohne eigenes Menü, dafür als Owned Window des Hauptfensters (bleibt darüber, kein eigener Taskleisten-Eintrag); Esc und Strg/⌘+W schließen — Grund: Einstellungsdialoge unter Windows haben keine Menüleiste.
+> - ✨ Verbesserung: `lwh_core::io::write_atomic` (temp + fsync + rename) in lwh-core statt nur in der Shell — Grund: S09 braucht es für Projektdateien und Recovery.
+> - ✨ Verbesserung: Bereich „Editor“ im Einstellungsfenster schon funktionsfähig (Lyrics-Schriftgröße 14–32 px mit Vorschau, wirkt auf das Lyric-Sheet); das Lyric-Sheet ist mit der Tastatur scrollbar.
+> - ✨ Verbesserung: `browser_accelerator_keys` in Release-Builds aus (kein F5/Strg+R-Neuladen, keine Browser-Suchleiste); Fenster starten unsichtbar und werden nach dem ersten Paint gezeigt (Fallback nach 6 s).
+> - ⏩ Verschoben: Combobox → S12 (erster Nutzer: Modellauswahl).
+> - ⏩ Verschoben: simulierte Wiedergabe-Uhr (`MockPlaybackClock`, getestet) ist noch nicht an die UI angeschlossen → S04 (`AudioClock`).
+>
+> **Angepasste spätere Schritte:** S03, S04, S05, S07, S09, S12, S15 (je ✎ S02)
+> **Verifikation:** `pnpm check` ✅ · `pnpm tauri build` ✅ (MSI 3,38 MiB, NSIS 2,33 MiB) · Tests: 43 Rust / 219 TS · `pnpm test:ui` ✅ (20 Playwright-Tests, Screenshots hell/dunkel × DE/EN, kompakt 980 px, 480 px ≙ 200 %, macOS-Layout, Einstellungen; ohne Konsolenfehler) · manuell (Windows 11, 125 % DPI): `pnpm tauri dev` – Menüleiste mit rechtsbündigen Kürzeln, deaktivierte Einträge grau, echte Tastendrücke (SendKeys) Strg+B / Strg+, / Strg+/ wirken genau einmal, Einstellungsfenster öffnet über dem Hauptfenster, Sprachwechsel DE↔EN aktualisiert Einstellungsfenster, Hauptfenster und Menü ohne Neustart, Oberflächengröße 150 % zoomt beide Fenster und schaltet die Shell kompakt, Fenstertitel „Nachtlicht – LWH“, Fensterzustand wird beim Schließen gespeichert und beim zweiten Start stabil wiederhergestellt; keine Warnungen/Fehler im Log bei normalem Start. Release-Exe mit `portable.flag` in leerem Ordner: `data/{config,user,cache,logs,recovery,webview}` angelegt, nichts Neues unter `%APPDATA%`/`%LOCALAPPDATA%`, 0 CSP-Verstöße, Toast korrekt gestylt. Werkzeugversionen wie §4.1; neu: Tailwind 4.3.5, radix-ui 1.8.4, sonner 2.0.8, zustand 5.1.0, lucide-react 1.89, Playwright 1.65.2, tauri-plugin-log 2.10.2, tauri-plugin-opener 2.7.3.
+> **Design-Checkliste §3.11:** ✅ mit Einschränkungen — hell/dunkel geprüft (Bühnenfenster folgt S08) · Kontrast-Test grün, Tailwind ohne Standardfarben · Tastatur: alle Shell-Elemente erreichbar, Fokusring 2 px ink, Kürzel in Registry + Menü · nicht verfügbare Befehle deaktiviert · Zustände: Hover/Pressed/Disabled/Loading (Button)/Empty (Inspector, Zuletzt geöffnet)/Error (Fehlergrenze, Toast, Speicherfehler im Einstellungsfenster) · Bewegung nach §3.7 (Keyframes nur für Radix-Ein-/Ausblenden, per Tastatur geöffnet ohne Animation, Reduced Motion = kurze Fades) · keine zeitgetriebenen Elemente in S02 · Texte DE+EN · kompakt (980 px) und 200 % (480 CSS-px) geprüft · Review mit `/emil-design-eng` (Regeln umgesetzt) und `/apple-design` (Befunde unten). macOS-Titelleiste/Ampelposition und WebKitGTK sind ungetestet (kein Mac/Linux verfügbar).
+> **Bekannte Probleme / offene Punkte:** macOS-Code (Overlay-Titelleiste, `traffic_light_position(16, 18)`, Reduce Transparency) kompiliert nur in CI-Matrix/auf einem Mac – ungeprüft. Linux-Menü (GTK) ungeprüft. Das Einstellungsfenster hat eine feste Größe; bei 200 % scrollt der Inhalt (HIG `settings.md`: Fenster passt sich dem Bereich an → später prüfen). Nach einem Neuladen des Webviews im Dev-Modus meldet Tauri einmalig „Couldn't find callback id …“ für die alten Menü-Callbacks (harmlos, nur Dev). Logzeilen aus dem Webview tragen den Ziel-Namen `webview::…@url` (Plugin-Standard). Das Menü rendert unter Windows ohne Mnemonics (&Datei) → B12.
+> **Hinweise für den nächsten Schritt:**
+> - Befehl aktivieren: in der Komponente/dem Hook `useCommand('file.importBeat', () => …)` – Menüeintrag, Willkommens-Button und Übersicht werden automatisch aktiv. Neue Befehle zuerst in `registry.ts` (mit `since`) und `commands.*` in beiden Locales eintragen; `registry.test.ts` prüft Labels und Kürzel-Konflikte.
+> - Plattformwörter über i18n-Kontext: Schlüssel `foo` + `foo_mac` (siehe `commands.file.save_mac`).
+> - Einstellungen: Feld in `src-tauri/src/storage/settings.rs` (+ `SettingsPatch`, Klemmung, Test), `default-settings.json` anpassen (Rust-Test erzwingt Gleichheit), `pnpm bindings`, Mock-Klemmung in `applySettingsPatch`. Frontend: `useSetting('x')` / `updateSettings({ x })`.
+> - Neue Fenster in `src-tauri/src/windows.rs` über `base_builder` erzeugen (setzt portables Webview-Profil, versteckten Start, Zoom) und eine Capability-Datei anlegen; Fenster aus async Commands erzeugen (Deadlock-Gefahr unter Windows).
+> - Fehler aus Commands: `describeError(err)` liefert den übersetzten Text (`errors.<code>`); unbehandelte Rejections landen automatisch im Log + Toast.
+> - Demo-Daten: `src/lib/demo/demo-project.ts` (Typen in `src/lib/project/types.ts`, von S03/S09 durch generierte ersetzen); `MockBackend` hält Einstellungen im `localStorage` und synchronisiert Tabs per `BroadcastChannel`.
+> - UI selbst prüfen: `pnpm test:ui` (Screenshots unter `test-results/screens/`), Desktop per `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222 pnpm tauri dev` + `chromium.connectOverCDP` (Achtung: Playwright emuliert dabei hell – `emulateMedia({ colorScheme: null })`), native Menüs per PowerShell-Fensterfoto.
+>
+> **Design-Review (`/apple-design`, kurz):** Bewertung *Good*. These erkennbar (ruhiges Chrome, Farbe nur in Sektionen, Lyrics in Atkinson Hyperlegible). Umgesetzt: Show/Hide-Titel spiegeln den Zustand (`the-menu-bar.md › „Ensure that each show/hide item title reflects the current state“`), deaktiviert statt versteckt (`the-menu-bar.md › „disable the action instead of hiding it“`), Sidebar klappt bei schmalem Fenster ein (`sidebars.md › „Consider automatically hiding and revealing a sidebar…“`), Einstellungsfenster mit fester Bereichsleiste, Titel = Bereich, letzter Bereich wiederhergestellt, Minimieren/Maximieren aus (`settings.md`). Behoben: Lyric-Sheet war nicht per Tastatur scrollbar (`accessibility.md › „Let people use the keyboard alone…“`, Medium). Offen: Einstellungsfenster passt sich nicht der Bereichsgröße an (Low, → B13); Toolbar hat noch keine hervorgehobene Primäraktion, weil alle Aktionen erst ab S05/S09 existieren (`toolbars.md › „Only specify one primary action…“`, Low – mit S09 „Exportieren“ prüfen).
 
 ---
 
@@ -843,6 +882,7 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 - [ ] Ladezustand: Skeleton-Wellenform + bestimmter Fortschritt + Abbrechen; danach der Workspace.
 - [ ] Minimaler Play/Pause-Button + Zeit zur Verifikation (die volle Transportleiste folgt in S04).
 - [ ] Fehlerzustände mit Lösungshinweis (§3.10); MockBackend simuliert den Import.
+  ✎ S02: Import aktivieren mit `useCommand('file.importBeat', …)` (Menü, Willkommens-Button und Kürzel ⇧⌘I/Strg+Umschalt+I folgen automatisch). Text „Loslassen zum Importieren“ existiert (`welcome.dropHint`). Projekt-Store: `src/store/projectStore.ts` (`open(project)` zeigt die Shell); Projekt-Typen von Hand in `src/lib/project/types.ts` → durch generierte ersetzen. Dialog-/Drag-&-Drop-Permissions in `src-tauri/capabilities/default.json` ergänzen. Die Transportleiste (`src/features/transport/TransportBar.tsx`) hat schon deaktivierte Play-/Zurück-/Vor-Buttons, die über `playback.*`-Befehle aktiv werden.
 
 **Tests**
 - [ ] `tools/fixtures/generate.*` erzeugt per ffmpeg synthetische Fixtures (3 s Klick-Track 120 BPM, Mono 22,05 kHz, niedrige Bitrate) in allen Formaten → `crates/lwh-core/tests/fixtures/` (klein, eingecheckt, Erzeugung dokumentiert).
@@ -877,6 +917,7 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 - [ ] Shortcuts laut §3.8 (Play/Pause, Loop, Zoom) + Pos1/Ende und ←/→ bei Timeline-Fokus.
 - [ ] Barrierefreiheit: Timeline als `role="slider"` mit `aria-valuetext`, Tastaturbedienung, Fokusring.
 - [ ] Einstellungsbereich „Audio“: Ausgabegerät, Lautstärke.
+  ✎ S02: Platzhalter-Bereiche in `src/features/settings/SettingsApp.tsx` ersetzen; `TimelinePreview` (statische SVG-Vorschau) durch den Canvas-Renderer ersetzen; `MockPlaybackClock` (`src/lib/demo/`) als Demo-Uhr für `AudioClock` nutzen; Splitter-Höhe `panelLayout.timelineHeight` (120–360) existiert bereits.
 
 **Tests**
 - [ ] Viewport-Mathematik (Zeit ↔ Pixel, Zoom-Verankerung, Level-Wahl), AudioClock-Interpolation (Fake-Timer), Loop-Interaktionen (Testing Library), Screenshot-Test im Demo-Modus (optional).
@@ -916,6 +957,7 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 - [ ] Toolbar-Chip „92 BPM · 4/4“ öffnet ein Raster-Popover.
 - [ ] Transport: „Takt 13 · 2“, ⌥/Alt + ←/→ springt taktweise, Seek rastet auf Beats (⌥/Alt beim Klick = frei), visuelles Metronom (Punkte je Schlag), Metronom-Schalter (K).
 - [ ] Globale Undo/Redo-Historie (D21): Befehlsmuster `{ labelKey, do, undo }`, zentraler Router für Menü und Shortcuts, benannte Einträge („Rückgängig: BPM ändern“); Rasteränderungen sind die ersten Einträge.
+  ✎ S02: Der Router-Anfang steht in `src/app/useAppCommands.ts` (`edit.undo`/`edit.redo`: Textfeld → `execCommand`); dort die globale Historie anschließen und über `labelKey` „Rückgängig: …“ setzen sowie `enabled` nach Stapelzustand. `NumberField` (Scrubbing, Pfeiltasten, Dezimalkomma) liegt in `src/components/ui/`.
 - [ ] Erneut analysieren mit Bestätigung, wenn das Raster manuell geändert wurde (rückgängig machbar).
 
 **Tests**
@@ -993,6 +1035,7 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 - [ ] Undo-Router: Fokus in einem Editor → dessen History, sonst globale Historie (D21).
 - [ ] Song-Info (Inspector oder Projekt-Popover): Titel, Interpret, Song-Sprache (DE/EN), Stimmung, Thema, Stichwörter.
 - [ ] Lyrics-Schriftgröße per ⌘/Strg + = / − / 0 (14–32 px), gespeichert.
+  ✎ S02: Einstellung `editorFontSize` und Regler im Einstellungsbereich „Editor“ existieren; das schreibgeschützte `LyricSheet` (`src/features/editor/`) wird durch CodeMirror ersetzt (Gutter-Logik `sheet-lines.ts` wiederverwendbar). `isTextEntry` erkennt `contenteditable` – Einzeltasten-Kürzel wirken in CodeMirror also nicht. Befehle `view.lyrics*`, `edit.find/replace`, `structure.previous/nextSection` sind registriert und warten auf Handler.
 
 **Tests**
 - [ ] Zeile ↔ Takt ↔ Zeit (Unit- und Property-Tests mit allen `barsPerLine`-Varianten, Overflow, Pausentakten).
@@ -1052,6 +1095,7 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 - [ ] Geändert-Status im Fenstertitel (macOS „Name — Bearbeitet“, Windows/Linux „Name* – LWH“); Schließen/Beenden mit ungesicherten Änderungen → Dialog „Änderungen an „Name“ sichern?“ [Sichern] [Nicht sichern] [Abbrechen] (Close-Event des Fensters und `ExitRequested` bei ⌘Q).
 - [ ] Autosave/Wiederherstellung: Snapshot in `recovery/` (nicht in die Nutzerdatei) alle 30 s bzw. 3 s nach der letzten Änderung; beim Start ein nicht-modaler Hinweis auf dem Willkommensbildschirm („Ungesicherte Änderungen von … wiederherstellen?“) – kein Alert beim Start.
 - [ ] Zuletzt geöffnet (max. 10): Datei › Zuletzt geöffnet ▸ inkl. „Liste löschen“ und Willkommensliste; fehlende Dateien markiert.
+  ✎ S02: Untermenü „Zuletzt geöffnet“ ist ein deaktivierter Platzhalter in `buildMenuModel` (`menu-model.ts`) – dynamische Einträge brauchen eine Strukturänderung (der Tauri-Menü-Renderer baut dann neu). `app.quit` (`app_quit`) und das Schließen des Hauptfensters (`windows.rs › on_window_event`, beendet die App) sind die Stellen für die Ungesichert-Abfrage; atomares Schreiben: `lwh_core::io::write_atomic`.
 - [ ] Audiodatei fehlt: Suche über den relativen Pfad, dann gleicher Ordner + Dateiname + Hash; sonst Dialog „Beat nicht gefunden“ [Suchen…]; bei abweichendem Hash Warnung (Raster behalten oder neu analysieren).
 - [ ] Projekt-Paket `.lwhz` (ZIP: `project.json` + Audio + optional Analyse-Cache): „Als Paket exportieren…“; Öffnen entpackt in einen gewählten Ordner und öffnet das Projekt.
 - [ ] Dateizuordnungen `.lwh`/`.lwhz` (Bundle-Konfiguration) + Öffnen per Doppelklick: `tauri-plugin-single-instance` (Pfad aus der zweiten Instanz an die laufende weiterreichen), macOS über `RunEvent::Opened`.
@@ -1155,6 +1199,7 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 - [ ] Lokale Prüfung jedes Vorschlags: Silbenzahl vs. Ziel und Reim auf das Reimziel (Phonetik-Engine) → Badges + Sortierung nach Passung.
 
 **Aufgaben – UI**
+- [ ] ✎ S02: Combobox-Komponente (aus S02 verschoben) für die Modellauswahl bauen (Radix Popover + Liste, Stil wie `Select`).
 - [ ] Einstellungsbereich „KI“: Anbieter hinzufügen/bearbeiten/entfernen (Typ, Name, Basis-URL, Schlüssel als Passwortfeld mit Zustand „gespeichert ✓“, Modell als Combobox mit abgerufener Liste + Freitext, erweitert: Temperatur), „Verbindung testen“, Standardanbieter. KI ist standardmäßig aus.
 - [ ] Inspector-Tab „KI“: Aktionen (Nächste Zeile – ⌘J/Strg+J, Zeile vervollständigen, Umformulieren, Reime im Kontext, Freie Anfrage); konkrete Fortschrittstexte („Schreibe 5 Vorschläge für Zeile 7…“); Streaming mit Skeleton-Zeilen; Abbrechen (Esc); Ergebnisliste mit Badges; Einfügen per Klick/Enter (Undo-fähig, CodeMirror-Transaktion mit `userEvent: "input.ai"`); „Neu generieren“, „Variieren“.
 - [ ] Transparenz (`generative-ai.md`): vor der ersten Anfrage und im Tab sichtbar, welche Daten an welchen Anbieter gehen; KI-Ergebnisse als solche gekennzeichnet; Leer-Zustand ohne Anbieter („KI einrichten…“).
@@ -1226,7 +1271,7 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 - [ ] Bundle-Metadaten (Beschreibung, Copyright, Kategorie Musik); Installer: Windows NSIS (+ MSI), macOS DMG, Linux AppImage + deb.
 - [ ] Portable: Windows-ZIP (Exe + Ressourcen + `portable.flag` + `LIESMICH-portable.txt`), getestet aus einem beliebigen Ordner; Linux-AppImage dokumentiert; optional macOS-ZIP des `.app` (Marker neben dem Bundle).
 - [ ] Updater: `tauri-plugin-updater` + `tauri-plugin-process`; Signaturschlüssel lokal erzeugen (`pnpm tauri signer generate`), **privaten Schlüssel nie ins Repo** (Speicherort außerhalb, Nutzer informieren); Public Key in der Konfiguration; Endpoint `https://github.com/<OWNER>/LWH/releases/latest/download/latest.json`; `createUpdaterArtifacts` aktivieren.
-- [ ] Update-UX: Prüfung beim Start (Einstellung, Standard an, still bei Fehlern) und „Nach Updates suchen…“ (Hilfe-Menü, Einstellungen); nicht-modales Banner unter der Toolbar „LWH 0.x ist verfügbar“ [Änderungen ansehen] [Jetzt aktualisieren] [Später]; Changelog-Ansicht rendert die Release-Notes (Markdown ohne Roh-HTML), auf Wunsch aller Versionen seit der installierten (GitHub-Releases-API über Rust). Installiert: Download mit Fortschritt → vorher ungesicherte Änderungen sichern → installieren → Neustart. Portabel: Link zum neuen ZIP (Opener-Plugin) + Kurzanleitung.
+- [ ] Update-UX (✎ S02: Einstellung `checkUpdatesOnStart` und Befehle `help.checkForUpdates`/`app.about` existieren): Prüfung beim Start (Einstellung, Standard an, still bei Fehlern) und „Nach Updates suchen…“ (Hilfe-Menü, Einstellungen); nicht-modales Banner unter der Toolbar „LWH 0.x ist verfügbar“ [Änderungen ansehen] [Jetzt aktualisieren] [Später]; Changelog-Ansicht rendert die Release-Notes (Markdown ohne Roh-HTML), auf Wunsch aller Versionen seit der installierten (GitHub-Releases-API über Rust). Installiert: Download mit Fortschritt → vorher ungesicherte Änderungen sichern → installieren → Neustart. Portabel: Link zum neuen ZIP (Opener-Plugin) + Kurzanleitung.
 - [ ] `.github/workflows/release.yml`: Auslöser Tag `v*`; Matrix windows-latest, macos-latest (aarch64 + x86_64 bzw. universal), ubuntu-22.04; Node + pnpm, Rust stable, Rust-Cache, Linux-Abhängigkeiten; `tauri-apps/tauri-action` (Entwurfs-Release, Release-Notes aus `CHANGELOG.md`, `latest.json`); Secrets `TAURI_SIGNING_PRIVATE_KEY` und `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, optional Apple-/Windows-Codesigning; Job „portable“ lädt die ZIPs ins Release.
 - [ ] Versionierung mit einer Quelle der Wahrheit (`package.json`; `tauri.conf.json` verweist darauf; Workspace-Version in Cargo synchron); Skript `pnpm release:version <x.y.z>` (aktualisiert Versionen + CHANGELOG, legt einen lokalen Tag an – Push nur auf Anweisung).
 - [ ] `CHANGELOG.md` (Keep a Changelog) aus den Erledigt-Blöcken nachtragen.
@@ -1290,6 +1335,8 @@ KIs ergänzen hier Ideen, die sie nicht umgesetzt haben (mit Quelle „aus S0x�
 | B09 | Medientasten (Play/Pause) systemweit | Plan |
 | B10 | Import eigener Wortlisten/Reimwörterbücher | Plan |
 | B11 | Stems-Trennung (Vocals aus Referenzsongs entfernen) – nur mit sauberer Lizenzlage | Plan |
+| B12 | Menü-Mnemonics unter Windows („&Datei“, Alt+D) – Labels je Sprache mit eindeutigen Zugriffstasten | aus S02 |
+| B13 | Einstellungsfenster passt seine Höhe dem aktiven Bereich an (HIG `settings.md`), statt bei großer Oberflächengröße zu scrollen | aus S02 |
 
 ---
 

@@ -1,0 +1,536 @@
+//! App settings (plan D19): one `settings.json` in the config directory, owned by
+//! Rust. Windows read it via `settings_get`, change it via `settings_update` and
+//! learn about changes through the `settings://changed` event.
+//!
+//! Reading is lenient (missing fields get defaults, unknown fields are ignored,
+//! values are clamped), writing is atomic. Later steps add fields here.
+
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+use serde::{Deserialize, Serialize};
+use specta::Type;
+
+/// Current schema version of `settings.json`.
+pub const SETTINGS_SCHEMA_VERSION: u32 = 1;
+
+/// Name of the event emitted to all windows after the settings changed.
+pub const SETTINGS_CHANGED_EVENT: &str = "settings://changed";
+
+/// Allowed range of the interface scale in percent (webview zoom, plan §3.9).
+pub const UI_SCALE_RANGE: (u32, u32) = (100, 200);
+/// Allowed range of the lyrics font size in px.
+pub const EDITOR_FONT_SIZE_RANGE: (u32, u32) = (14, 32);
+/// Allowed sidebar widths in px (plan §3.3).
+pub const SIDEBAR_WIDTH_RANGE: (u32, u32) = (180, 320);
+/// Allowed inspector widths in px (plan §3.3).
+pub const INSPECTOR_WIDTH_RANGE: (u32, u32) = (280, 480);
+/// Allowed timeline heights in px (plan §3.3).
+pub const TIMELINE_HEIGHT_RANGE: (u32, u32) = (120, 360);
+
+/// UI language preference.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum UiLanguageSetting {
+    /// Follow the operating system (fallback English).
+    #[default]
+    System,
+    /// German.
+    De,
+    /// English.
+    En,
+}
+
+/// Tabs of the inspector panel.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum InspectorTab {
+    /// Karaoke preview (S08).
+    #[default]
+    Preview,
+    /// Rhymes and synonyms (S11).
+    Rhymes,
+    /// AI assistant (S12).
+    Ai,
+}
+
+/// Panes of the settings window; the last used one is restored.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SettingsPane {
+    /// Language, interface size, folders.
+    #[default]
+    General,
+    /// Lyrics editor.
+    Editor,
+    /// Audio output (S04).
+    Audio,
+    /// AI providers (S12).
+    Ai,
+    /// Update checks (S15).
+    Updates,
+}
+
+/// Sizes and visibility of the main window panels.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PanelLayout {
+    /// Structure sidebar shown (wide windows; compact windows collapse it).
+    pub sidebar_visible: bool,
+    /// Sidebar width in px.
+    pub sidebar_width: u32,
+    /// Inspector shown.
+    pub inspector_visible: bool,
+    /// Inspector width in px.
+    pub inspector_width: u32,
+    /// Selected inspector tab.
+    pub inspector_tab: InspectorTab,
+    /// Timeline height in px.
+    pub timeline_height: u32,
+}
+
+impl Default for PanelLayout {
+    fn default() -> Self {
+        Self {
+            sidebar_visible: true,
+            sidebar_width: 220,
+            inspector_visible: true,
+            inspector_width: 320,
+            inspector_tab: InspectorTab::default(),
+            timeline_height: 168,
+        }
+    }
+}
+
+impl PanelLayout {
+    fn clamped(self) -> Self {
+        Self {
+            sidebar_width: clamp_u32(self.sidebar_width, SIDEBAR_WIDTH_RANGE),
+            inspector_width: clamp_u32(self.inspector_width, INSPECTOR_WIDTH_RANGE),
+            timeline_height: clamp_u32(self.timeline_height, TIMELINE_HEIGHT_RANGE),
+            ..self
+        }
+    }
+}
+
+/// Position and size of the main window in logical pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct WindowState {
+    /// Left edge of the outer window.
+    pub x: f64,
+    /// Top edge of the outer window.
+    pub y: f64,
+    /// Outer width (including the frame and, on Windows, the menu bar).
+    pub width: f64,
+    /// Outer height (including the frame and, on Windows, the menu bar).
+    pub height: f64,
+    /// Whether the window was maximized.
+    pub maximized: bool,
+}
+
+/// All persisted settings.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Settings {
+    /// Schema version of the file.
+    pub schema_version: u32,
+    /// UI language.
+    pub ui_language: UiLanguageSetting,
+    /// Interface scale in percent, 100–200 (webview zoom).
+    pub ui_scale: u32,
+    /// Check for updates when the app starts (used from S15).
+    pub check_updates_on_start: bool,
+    /// Lyrics font size in px, 14–32.
+    pub editor_font_size: u32,
+    /// Main window panels.
+    pub panel_layout: PanelLayout,
+    /// Last used settings pane.
+    pub settings_pane: SettingsPane,
+    /// Main window bounds; managed by Rust only (not part of the IPC type).
+    #[specta(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub window_state: Option<WindowState>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            schema_version: SETTINGS_SCHEMA_VERSION,
+            ui_language: UiLanguageSetting::default(),
+            ui_scale: 100,
+            check_updates_on_start: true,
+            editor_font_size: 17,
+            panel_layout: PanelLayout::default(),
+            settings_pane: SettingsPane::default(),
+            window_state: None,
+        }
+    }
+}
+
+/// A partial update from the frontend; `None` fields stay unchanged.
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SettingsPatch {
+    /// New UI language.
+    #[specta(optional)]
+    pub ui_language: Option<UiLanguageSetting>,
+    /// New interface scale in percent (clamped to 100–200).
+    #[specta(optional)]
+    pub ui_scale: Option<u32>,
+    /// New update-check preference.
+    #[specta(optional)]
+    pub check_updates_on_start: Option<bool>,
+    /// New lyrics font size (clamped to 14–32).
+    #[specta(optional)]
+    pub editor_font_size: Option<u32>,
+    /// New panel layout (sizes clamped).
+    #[specta(optional)]
+    pub panel_layout: Option<PanelLayout>,
+    /// New last used settings pane.
+    #[specta(optional)]
+    pub settings_pane: Option<SettingsPane>,
+}
+
+fn clamp_u32(value: u32, (min, max): (u32, u32)) -> u32 {
+    value.clamp(min, max)
+}
+
+impl Settings {
+    /// Brings every value into its valid range.
+    pub fn normalized(self) -> Self {
+        Self {
+            schema_version: SETTINGS_SCHEMA_VERSION,
+            ui_scale: clamp_u32(self.ui_scale, UI_SCALE_RANGE),
+            editor_font_size: clamp_u32(self.editor_font_size, EDITOR_FONT_SIZE_RANGE),
+            panel_layout: self.panel_layout.clamped(),
+            window_state: self.window_state.filter(|w| {
+                [w.x, w.y, w.width, w.height].iter().all(|v| v.is_finite())
+                    && w.width > 0.0
+                    && w.height > 0.0
+            }),
+            ..self
+        }
+    }
+
+    /// Returns these settings with `patch` applied (and normalized).
+    pub fn apply(&self, patch: SettingsPatch) -> Self {
+        let mut next = self.clone();
+        if let Some(v) = patch.ui_language {
+            next.ui_language = v;
+        }
+        if let Some(v) = patch.ui_scale {
+            next.ui_scale = v;
+        }
+        if let Some(v) = patch.check_updates_on_start {
+            next.check_updates_on_start = v;
+        }
+        if let Some(v) = patch.editor_font_size {
+            next.editor_font_size = v;
+        }
+        if let Some(v) = patch.panel_layout {
+            next.panel_layout = v;
+        }
+        if let Some(v) = patch.settings_pane {
+            next.settings_pane = v;
+        }
+        next.normalized()
+    }
+}
+
+/// Outcome of reading the settings file.
+#[derive(Debug)]
+pub enum LoadOutcome {
+    /// The file was read successfully.
+    Loaded(Settings),
+    /// No file yet: defaults.
+    Missing(Settings),
+    /// The file was unreadable; it was moved aside and defaults are used.
+    Recovered {
+        /// Default settings now in effect.
+        settings: Settings,
+        /// Where the broken file was moved to (if moving worked).
+        backup: Option<PathBuf>,
+        /// What went wrong.
+        reason: String,
+    },
+}
+
+impl LoadOutcome {
+    /// The settings in effect.
+    pub fn settings(&self) -> &Settings {
+        match self {
+            Self::Loaded(s) | Self::Missing(s) | Self::Recovered { settings: s, .. } => s,
+        }
+    }
+}
+
+/// Reads `path`. Never fails: a broken file is renamed to
+/// `settings.json.broken` so the user's data is not silently lost.
+pub fn load(path: &Path) -> LoadOutcome {
+    let text = match std::fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            return LoadOutcome::Missing(Settings::default());
+        }
+        Err(err) => {
+            return LoadOutcome::Recovered {
+                settings: Settings::default(),
+                backup: None,
+                reason: err.to_string(),
+            };
+        }
+    };
+    match serde_json::from_str::<Settings>(&text) {
+        Ok(settings) => LoadOutcome::Loaded(settings.normalized()),
+        Err(err) => {
+            let backup = path.with_extension("json.broken");
+            let backup = std::fs::rename(path, &backup).ok().map(|()| backup);
+            LoadOutcome::Recovered {
+                settings: Settings::default(),
+                backup,
+                reason: err.to_string(),
+            }
+        }
+    }
+}
+
+/// Writes `settings` to `path` atomically.
+pub fn save(path: &Path, settings: &Settings) -> lwh_core::Result<()> {
+    let json = serde_json::to_vec_pretty(settings)
+        .map_err(|e| lwh_core::Error::InvalidArgument(e.to_string()))?;
+    lwh_core::io::write_atomic(path, &json)
+}
+
+/// Settings held in Tauri state; all access goes through this lock.
+#[derive(Debug)]
+pub struct SettingsStore {
+    path: PathBuf,
+    current: Mutex<Settings>,
+}
+
+impl SettingsStore {
+    /// Creates the store with already loaded settings.
+    pub fn new(path: PathBuf, settings: Settings) -> Self {
+        Self {
+            path,
+            current: Mutex::new(settings),
+        }
+    }
+
+    /// A copy of the current settings.
+    pub fn get(&self) -> Settings {
+        self.lock().clone()
+    }
+
+    /// Applies `patch`, persists and returns the new settings. The in-memory
+    /// value is updated even if writing fails, so the UI stays consistent; the
+    /// write error is returned for logging.
+    pub fn update(&self, patch: SettingsPatch) -> (Settings, lwh_core::Result<()>) {
+        self.modify(|s| s.apply(patch))
+    }
+
+    /// Records the main window bounds and persists them.
+    pub fn set_window_state(&self, state: WindowState) -> lwh_core::Result<()> {
+        self.modify(|s| {
+            Settings {
+                window_state: Some(state),
+                ..s.clone()
+            }
+            .normalized()
+        })
+        .1
+    }
+
+    fn modify(&self, f: impl FnOnce(&Settings) -> Settings) -> (Settings, lwh_core::Result<()>) {
+        let mut guard = self.lock();
+        let next = f(&guard);
+        let result = if next == *guard {
+            Ok(())
+        } else {
+            save(&self.path, &next)
+        };
+        *guard = next.clone();
+        (next, result)
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Settings> {
+        // A poisoned lock only means another thread panicked mid-update; the
+        // value itself is still a valid `Settings`.
+        self.current
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_file_gives_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let outcome = load(&dir.path().join("settings.json"));
+        assert!(matches!(outcome, LoadOutcome::Missing(_)));
+        assert_eq!(*outcome.settings(), Settings::default());
+    }
+
+    #[test]
+    fn round_trip_preserves_values() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let settings = Settings {
+            ui_language: UiLanguageSetting::De,
+            ui_scale: 150,
+            editor_font_size: 20,
+            window_state: Some(WindowState {
+                x: 10.0,
+                y: 20.0,
+                width: 1300.0,
+                height: 820.0,
+                maximized: true,
+            }),
+            ..Settings::default()
+        };
+        save(&path, &settings).unwrap();
+        let LoadOutcome::Loaded(loaded) = load(&path) else {
+            panic!("expected Loaded");
+        };
+        assert_eq!(loaded, settings);
+    }
+
+    #[test]
+    fn partial_file_fills_defaults_and_ignores_unknown_fields() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(
+            &path,
+            r#"{ "uiLanguage": "en", "futureField": 42, "panelLayout": { "sidebarWidth": 250 } }"#,
+        )
+        .unwrap();
+        let settings = load(&path).settings().clone();
+        assert_eq!(settings.ui_language, UiLanguageSetting::En);
+        assert_eq!(settings.panel_layout.sidebar_width, 250);
+        assert_eq!(settings.panel_layout.inspector_width, 320);
+        assert_eq!(settings.editor_font_size, 17);
+    }
+
+    #[test]
+    fn broken_file_is_moved_aside_and_defaults_are_used() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, "{ not json").unwrap();
+        let outcome = load(&path);
+        let LoadOutcome::Recovered {
+            settings, backup, ..
+        } = outcome
+        else {
+            panic!("expected Recovered");
+        };
+        assert_eq!(settings, Settings::default());
+        let backup = backup.unwrap();
+        assert_eq!(std::fs::read_to_string(backup).unwrap(), "{ not json");
+        assert!(!path.exists());
+    }
+
+    #[test]
+    fn values_are_clamped() {
+        let patched = Settings::default().apply(SettingsPatch {
+            ui_scale: Some(370),
+            editor_font_size: Some(4),
+            panel_layout: Some(PanelLayout {
+                sidebar_width: 9999,
+                inspector_width: 10,
+                timeline_height: 1000,
+                ..PanelLayout::default()
+            }),
+            ..SettingsPatch::default()
+        });
+        assert_eq!(patched.ui_scale, 200);
+        assert_eq!(patched.editor_font_size, 14);
+        assert_eq!(patched.panel_layout.sidebar_width, 320);
+        assert_eq!(patched.panel_layout.inspector_width, 280);
+        assert_eq!(patched.panel_layout.timeline_height, 360);
+    }
+
+    #[test]
+    fn patch_changes_only_given_fields() {
+        let base = Settings {
+            editor_font_size: 22,
+            ..Settings::default()
+        };
+        let patched = base.apply(SettingsPatch {
+            ui_language: Some(UiLanguageSetting::De),
+            ..SettingsPatch::default()
+        });
+        assert_eq!(patched.ui_language, UiLanguageSetting::De);
+        assert_eq!(patched.editor_font_size, 22);
+    }
+
+    #[test]
+    fn patch_deserializes_from_partial_camel_case_json() {
+        let patch: SettingsPatch = serde_json::from_str(r#"{ "uiScale": 125 }"#).unwrap();
+        assert_eq!(patch.ui_scale, Some(125));
+        assert_eq!(patch.ui_language, None);
+    }
+
+    #[test]
+    fn store_persists_updates_and_skips_noop_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cfg/settings.json");
+        let store = SettingsStore::new(path.clone(), Settings::default());
+
+        let (_, noop) = store.update(SettingsPatch::default());
+        noop.unwrap();
+        assert!(!path.exists(), "unchanged settings must not be written");
+
+        let (next, result) = store.update(SettingsPatch {
+            ui_scale: Some(120),
+            ..SettingsPatch::default()
+        });
+        result.unwrap();
+        assert_eq!(next.ui_scale, 120);
+        assert_eq!(load(&path).settings().ui_scale, 120);
+        assert_eq!(store.get().ui_scale, 120);
+    }
+
+    #[test]
+    fn invalid_window_state_is_dropped() {
+        let settings = Settings {
+            window_state: Some(WindowState {
+                x: f64::INFINITY,
+                y: 0.0,
+                width: 100.0,
+                height: 100.0,
+                maximized: false,
+            }),
+            ..Settings::default()
+        }
+        .normalized();
+        assert_eq!(settings.window_state, None);
+    }
+
+    /// The browser demo (`MockBackend`) reads its defaults from this JSON file;
+    /// keep it identical to `Settings::default()`.
+    #[test]
+    fn frontend_default_settings_match() {
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/lib/backend/default-settings.json");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let frontend: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(
+            frontend,
+            serde_json::to_value(Settings::default()).unwrap(),
+            "update {}",
+            path.display()
+        );
+    }
+
+    #[test]
+    fn serializes_camel_case() {
+        let json = serde_json::to_value(Settings::default()).unwrap();
+        assert_eq!(json["uiLanguage"], "system");
+        assert_eq!(json["panelLayout"]["inspectorTab"], "preview");
+        assert_eq!(json["schemaVersion"], 1);
+    }
+}

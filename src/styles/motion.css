@@ -1,0 +1,116 @@
+/*
+ * Motion rules (plan §3.7). Radix waits for CSS *animations* before unmounting,
+ * so enter/exit of overlays use keyframes (a documented exception to "prefer
+ * transitions"); everything else uses transitions on transform/opacity only.
+ */
+
+@keyframes lwh-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--lwh-pop-scale, 0.97));
+  }
+}
+
+@keyframes lwh-pop-out {
+  to {
+    opacity: 0;
+    transform: scale(var(--lwh-pop-scale, 0.97));
+  }
+}
+
+@keyframes lwh-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes lwh-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes lwh-shimmer {
+  from {
+    opacity: 0.55;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* Press feedback for anything clickable (120 ms, plan §3.7 rule 6). */
+.lwh-press {
+  transition: transform var(--lwh-dur-press) var(--lwh-ease-out);
+}
+.lwh-press:active:not(:disabled):not([aria-disabled='true']) {
+  transform: scale(0.97);
+}
+
+/* Popovers, menus, selects: scale from the trigger, faster exit. */
+.lwh-popover[data-state='open'] {
+  animation: lwh-pop-in var(--lwh-dur-popover) var(--lwh-ease-out);
+}
+.lwh-popover[data-state='closed'] {
+  animation: lwh-pop-out var(--lwh-dur-exit) var(--lwh-ease-out);
+}
+
+/* Context menus appear instantly like native ones; exit is a short fade. */
+.lwh-context-menu[data-state='closed'] {
+  animation: lwh-fade-out 100ms var(--lwh-ease-out);
+}
+
+/* Tooltips: only the first one animates; neighbours open instantly (rule 8). */
+.lwh-tooltip[data-state='delayed-open'] {
+  animation: lwh-pop-in var(--lwh-dur-tooltip) var(--lwh-ease-out);
+}
+.lwh-tooltip[data-state='closed'] {
+  animation: lwh-fade-out 100ms var(--lwh-ease-out);
+}
+
+/* Dialogs stay centred and grow from 0.96. */
+.lwh-dialog {
+  --lwh-pop-scale: 0.96;
+}
+.lwh-dialog[data-state='open'] {
+  animation: lwh-pop-in var(--lwh-dur-dialog) var(--lwh-ease-out);
+}
+.lwh-dialog[data-state='closed'] {
+  animation: lwh-pop-out var(--lwh-dur-exit) var(--lwh-ease-out);
+}
+.lwh-scrim[data-state='open'] {
+  animation: lwh-fade-in var(--lwh-dur-dialog) var(--lwh-ease-out);
+}
+.lwh-scrim[data-state='closed'] {
+  animation: lwh-fade-out var(--lwh-dur-exit) var(--lwh-ease-out);
+}
+
+/* Opened from the keyboard: no animation at all (rule 1). */
+:root[data-modality='keyboard'] .lwh-popover,
+:root[data-modality='keyboard'] .lwh-dialog,
+:root[data-modality='keyboard'] .lwh-scrim {
+  animation: none;
+}
+
+.lwh-skeleton {
+  animation: lwh-shimmer 900ms ease-in-out infinite alternate;
+}
+
+/* Reduced motion: no scaling or sliding; short fades stay (rule 12). */
+@media (prefers-reduced-motion: reduce) {
+  .lwh-press:active:not(:disabled):not([aria-disabled='true']) {
+    transform: none;
+  }
+  .lwh-popover[data-state='open'],
+  .lwh-dialog[data-state='open'],
+  .lwh-tooltip[data-state='delayed-open'] {
+    animation: lwh-fade-in 120ms ease;
+  }
+  .lwh-popover[data-state='closed'],
+  .lwh-dialog[data-state='closed'] {
+    animation: lwh-fade-out 100ms ease;
+  }
+  .lwh-skeleton {
+    animation: none;
+  }
+}

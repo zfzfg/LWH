@@ -3,19 +3,6 @@
     "name": "LWH",
     "fullName": "Lyrics Write Helper"
   },
-  "placeholder": {
-    "status": "Das Fundament steht. Die Oberfläche folgt im nächsten Schritt.",
-    "loading": "Lade App-Infos …",
-    "error": "LWH konnte die App-Infos nicht laden. Starte die App neu; hilft das nicht, sieh im Protokoll nach.",
-    "diagnostics": "Diagnose",
-    "version": "Version",
-    "platform": "Plattform",
-    "arch": "Architektur",
-    "portable": "Portabler Modus",
-    "connection": "Verbindung",
-    "yes": "Ja",
-    "no": "Nein"
-  },
   "backend": {
     "tauri": "Desktop-App",
     "mock": "Browser-Demo"
@@ -25,5 +12,257 @@
     "macos": "macOS",
     "linux": "Linux",
     "other": "Andere"
+  },
+  "keys": {
+    "ctrl": "Strg",
+    "alt": "Alt",
+    "shift": "Umschalt",
+    "meta": "Win",
+    "space": "Leertaste",
+    "enter": "Eingabe",
+    "escape": "Esc",
+    "delete": "Entf"
+  },
+  "menu": {
+    "app": "LWH",
+    "file": "Datei",
+    "file_mac": "Ablage",
+    "edit": "Bearbeiten",
+    "view": "Ansicht",
+    "view_mac": "Darstellung",
+    "playback": "Wiedergabe",
+    "structure": "Struktur",
+    "window": "Fenster",
+    "help": "Hilfe",
+    "openRecent": "Zuletzt geöffnet"
+  },
+  "commands": {
+    "app": {
+      "about": "Über LWH",
+      "settings": "Einstellungen…",
+      "quit": "Beenden",
+      "quit_mac": "LWH beenden"
+    },
+    "file": {
+      "new": "Neues Projekt",
+      "open": "Öffnen…",
+      "importBeat": "Beat importieren…",
+      "save": "Speichern",
+      "save_mac": "Sichern",
+      "saveAs": "Speichern unter…",
+      "saveAs_mac": "Sichern unter…",
+      "export": "Exportieren…",
+      "exportPackage": "Als Paket exportieren…",
+      "closeWindow": "Fenster schließen"
+    },
+    "edit": {
+      "undo": "Rückgängig",
+      "redo": "Wiederholen",
+      "cut": "Ausschneiden",
+      "copy": "Kopieren",
+      "paste": "Einfügen",
+      "paste_mac": "Einsetzen",
+      "selectAll": "Alles auswählen",
+      "find": "Suchen…",
+      "replace": "Ersetzen…"
+    },
+    "view": {
+      "toggleSidebar": "Seitenleiste ein/aus",
+      "showSidebar": "Seitenleiste einblenden",
+      "hideSidebar": "Seitenleiste ausblenden",
+      "toggleInspector": "Inspektor ein/aus",
+      "showInspector": "Inspektor einblenden",
+      "hideInspector": "Inspektor ausblenden",
+      "zoomIn": "Timeline vergrößern",
+      "zoomOut": "Timeline verkleinern",
+      "zoomToFit": "Ganzen Song zeigen",
+      "followPlayhead": "Abspielposition folgen",
+      "vocalSpace": "Vocal-Space anzeigen",
+      "lyricsLarger": "Lyrics größer",
+      "lyricsSmaller": "Lyrics kleiner",
+      "lyricsActualSize": "Lyrics in Standardgröße",
+      "stageWindow": "Bühnenfenster",
+      "fullscreen": "Vollbild"
+    },
+    "playback": {
+      "playPause": "Wiedergabe/Pause",
+      "toStart": "Zum Anfang",
+      "toggleLoop": "Loop ein/aus",
+      "loopSection": "Sektion loopen",
+      "previousBar": "Takt zurück",
+      "nextBar": "Takt vor",
+      "metronome": "Metronom",
+      "countIn": "Einzähler",
+      "recordTiming": "Timing aufnehmen"
+    },
+    "structure": {
+      "analyze": "Erneut analysieren…",
+      "editGrid": "Raster bearbeiten…",
+      "tapTempo": "Tempo tappen",
+      "splitSection": "Sektion an Abspielposition teilen",
+      "mergeSection": "Mit nächster Sektion zusammenführen",
+      "insertSection": "Sektion einfügen",
+      "renameSection": "Sektion umbenennen",
+      "deleteSection": "Sektion löschen",
+      "previousSection": "Vorige Sektion",
+      "nextSection": "Nächste Sektion"
+    },
+    "window": {
+      "minimize": "Minimieren",
+      "maximize": "Maximieren"
+    },
+    "help": {
+      "shortcuts": "Tastenkürzel",
+      "userGuide": "LWH-Hilfe",
+      "openLogFolder": "Protokollordner öffnen",
+      "checkForUpdates": "Nach Updates suchen…"
+    }
+  },
+  "sections": {
+    "intro": "Intro",
+    "verse": "Strophe",
+    "preChorus": "Pre-Chorus",
+    "hook": "Hook",
+    "bridge": "Bridge",
+    "drop": "Drop",
+    "outro": "Outro"
+  },
+  "units": {
+    "bars_one": "{{count}} Takt",
+    "bars_other": "{{count}} Takte",
+    "percent": "{{value}} %",
+    "px": "{{value}} px"
+  },
+  "shell": {
+    "toolbar": {
+      "label": "Werkzeugleiste",
+      "grid": "{{bpm}} BPM · {{meter}}",
+      "gridHint": "Tempo und Taktart des Beats",
+      "songLanguage": "Song-Sprache: {{language}}",
+      "analyze": "Analyse",
+      "export": "Exportieren"
+    },
+    "timeline": {
+      "label": "Timeline",
+      "preRoll": "Vorlauf",
+      "summary": "{{title}}, {{duration}}, {{sections}} Sektionen"
+    },
+    "transport": {
+      "label": "Transport",
+      "play": "Abspielen",
+      "toStart": "Zum Anfang",
+      "previousBar": "Takt zurück",
+      "nextBar": "Takt vor",
+      "position": "Takt {{bar}} · {{beat}}",
+      "loop": "Loop",
+      "metronome": "Metronom",
+      "volume": "Lautstärke"
+    },
+    "sidebar": {
+      "label": "Struktur",
+      "structure": "Struktur",
+      "notes": "Notizen",
+      "empty": "Noch keine Sektionen.",
+      "notesEmpty": "Platz für Ideen, die noch keinen Takt haben."
+    },
+    "inspector": {
+      "label": "Inspektor",
+      "tabs": {
+        "preview": "Vorschau",
+        "rhymes": "Reime",
+        "ai": "KI"
+      },
+      "previewEmpty": "Die Karaoke-Vorschau läuft mit, sobald der Beat spielt.",
+      "rhymesEmpty": "Wähle ein Wort im Text, um Reime und Synonyme zu finden.",
+      "aiOff": "Die KI ist aus. LWH funktioniert vollständig ohne sie.",
+      "aiSetup": "KI einrichten…"
+    },
+    "editor": {
+      "label": "Lyrics",
+      "sectionMeta": "{{bars}} · {{start}}–{{end}}",
+      "emptySection": "Noch kein Text in dieser Sektion.",
+      "barNumber": "Takt {{bar}}",
+      "restBar": "Pausentakt"
+    },
+    "resizeSidebar": "Breite der Seitenleiste",
+    "resizeInspector": "Breite des Inspektors",
+    "resizeTimeline": "Höhe der Timeline"
+  },
+  "welcome": {
+    "title": "Starte mit einem Beat",
+    "subtitle": "Zieh eine Audiodatei in dieses Fenster oder importiere sie.",
+    "formats": "MP3, WAV, FLAC, OGG, AAC/M4A, Opus und AIFF",
+    "importBeat": "Beat importieren…",
+    "openProject": "Projekt öffnen…",
+    "recent": "Zuletzt geöffnet",
+    "recentEmpty": "Noch keine Projekte. Gesicherte Projekte erscheinen hier.",
+    "demo": "Demo-Projekt ansehen",
+    "dropHint": "Loslassen zum Importieren"
+  },
+  "shortcuts": {
+    "title": "Tastenkürzel",
+    "filter": "Befehl suchen",
+    "unavailable": "kommt noch",
+    "noMatch": "Kein Befehl gefunden.",
+    "close": "Schließen",
+    "categories": {
+      "app": "App",
+      "file": "Datei",
+      "edit": "Bearbeiten",
+      "view": "Ansicht",
+      "playback": "Wiedergabe",
+      "structure": "Struktur",
+      "window": "Fenster",
+      "help": "Hilfe"
+    }
+  },
+  "settings": {
+    "title": "Einstellungen",
+    "panes": {
+      "general": "Allgemein",
+      "editor": "Editor",
+      "audio": "Audio",
+      "ai": "KI",
+      "updates": "Updates"
+    },
+    "general": {
+      "language": "Sprache",
+      "languageSystem": "Wie System ({{language}})",
+      "languageDe": "Deutsch",
+      "languageEn": "English",
+      "uiScale": "Oberflächengröße",
+      "uiScaleHint": "Vergrößert die gesamte Oberfläche. Die Lyrics-Schrift stellst du unter „Editor“ ein.",
+      "folders": "Ordner",
+      "openData": "Datenordner öffnen",
+      "openLogs": "Protokollordner öffnen",
+      "storage": "Speicherort",
+      "portable": "Portabler Modus: Alle Daten liegen im Ordner „data“ neben LWH.",
+      "installed": "Einstellungen und Daten liegen im Benutzerprofil."
+    },
+    "editor": {
+      "fontSize": "Lyrics-Schriftgröße",
+      "preview": "Neonlicht im Regen, die Stadt atmet leise",
+      "comingSoon": "Rechtschreibprüfung und weitere Editor-Optionen folgen mit dem Lyrics-Editor."
+    },
+    "audio": {
+      "comingSoon": "Ausgabegerät und Lautstärke stellst du hier ein, sobald LWH Beats abspielt."
+    },
+    "ai": {
+      "comingSoon": "Hier verbindest du später einen KI-Anbieter mit deinem eigenen Schlüssel. Ohne KI funktioniert LWH vollständig."
+    },
+    "updates": {
+      "comingSoon": "Die Update-Prüfung folgt mit den ersten veröffentlichten Versionen."
+    },
+    "saveFailed": "Die Einstellung konnte nicht gespeichert werden. Prüfe, ob der Datenordner beschreibbar ist."
+  },
+  "errors": {
+    "unknown": "Etwas ist schiefgelaufen. Versuch es noch einmal; hilft das nicht, sieh im Protokoll nach.",
+    "internal": "LWH ist auf ein internes Problem gestoßen. Versuch es noch einmal; hilft das nicht, sieh im Protokoll nach.",
+    "io": "LWH konnte eine Datei nicht lesen oder schreiben. Prüfe Speicherort und Berechtigungen.",
+    "invalidArgument": "Ein Wert lag außerhalb des erlaubten Bereichs.",
+    "boundaryTitle": "Dieser Bereich wurde unerwartet beendet",
+    "boundaryText": "Lade die Oberfläche neu. Tritt der Fehler wieder auf, hilft das Protokoll bei der Suche.",
+    "reload": "Oberfläche neu laden",
+    "openLogs": "Protokollordner öffnen"
   }
 }

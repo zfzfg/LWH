@@ -1,12 +1,13 @@
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
+import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 import pkg from './package.json' with { type: 'json' };
 
 // https://vite.dev/config/ – options tailored for `tauri dev` / `tauri build`.
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), tailwindcss()],
   define: {
     'import.meta.env.LWH_VERSION': JSON.stringify(pkg.version),
   },
@@ -32,5 +33,7 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['./src/test/setup.ts'],
     restoreMocks: true,
+    // Let `tokens.css?raw` through to the contrast test (CSS is stubbed otherwise).
+    css: { include: [/tokens\.css/] },
   },
 });

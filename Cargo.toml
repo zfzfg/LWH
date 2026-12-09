@@ -14,6 +14,8 @@ lwh-core = { path = "crates/lwh-core" }
 # Tauri (stay on the stable v2 line; see plan D05/D07)
 tauri = { version = "2.13", features = [] }
 tauri-build = { version = "2.8", features = [] }
+tauri-plugin-log = "2.10"
+tauri-plugin-opener = "2.7"
 
 # Typed IPC (D05). tauri-specta/specta are release candidates: pin exactly.
 tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
@@ -23,6 +25,7 @@ specta-typescript = "=0.0.16"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
+log = "0.4"
 
 # Dev
 tempfile = "3"

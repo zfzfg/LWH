@@ -17,6 +17,21 @@ pub struct CommandError {
     pub details: Option<String>,
 }
 
+/// Code for failures inside the app shell that have no domain meaning
+/// (window creation, plugin errors). Translated as a generic error.
+pub const INTERNAL_CODE: &str = "internal";
+
+impl CommandError {
+    /// An internal error with an English `message` for the log.
+    pub fn internal(message: impl Into<String>) -> Self {
+        Self {
+            code: INTERNAL_CODE.to_owned(),
+            message: message.into(),
+            details: None,
+        }
+    }
+}
+
 impl From<lwh_core::Error> for CommandError {
     fn from(err: lwh_core::Error) -> Self {
         Self {
@@ -49,6 +64,13 @@ mod tests {
         assert_eq!(err.code, "io");
         assert!(err.message.contains("song.lwh"));
         assert_eq!(err.details.as_deref(), Some("denied"));
+    }
+
+    #[test]
+    fn internal_error_has_stable_code() {
+        let err = CommandError::internal("window failed");
+        assert_eq!(err.code, "internal");
+        assert_eq!(err.to_string(), "internal: window failed");
     }
 
     #[test]

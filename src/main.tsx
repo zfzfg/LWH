@@ -1,20 +1,59 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from '@/app/App';
-import { initI18n } from '@/i18n';
-import { BackendContext, createBackend } from '@/lib/backend';
-import '@/styles/global.css';
+import { forwardConsoleToLog, installGlobalErrorHandlers } from '@/app/global-errors';
+import { followUiLanguageSetting } from '@/app/language';
+import { initI18n, resolveUiLanguage } from '@/i18n';
+import { applyReduceTransparency, trackInputModality } from '@/lib/appearance';
+import { BackendContext, DEFAULT_SETTINGS, createBackend } from '@/lib/backend';
+import { createDemoProject } from '@/lib/demo/demo-project';
+import { errorForLog } from '@/lib/errors';
+import { toUiPlatform, usePlatformStore } from '@/lib/platform';
+import { bindSettings } from '@/store/settingsStore';
+import { useProjectStore } from '@/store/projectStore';
+import '@/styles/index.css';
 
-initI18n();
-const backend = createBackend();
+async function boot() {
+  const backend = createBackend();
+  installGlobalErrorHandlers(backend);
+  forwardConsoleToLog(backend);
+  trackInputModality();
 
-const root = document.getElementById('root');
-if (!root) throw new Error('#root element missing in index.html');
+  // Platform: synchronous guess first (no flash of the wrong type scale), then
+  // the authoritative value from Rust.
+  const platformStore = usePlatformStore.getState();
+  platformStore.setPlatform(platformStore.platform);
+  if (backend.kind === 'tauri') {
+    void backend.appInfo().then((info) => {
+      usePlatformStore.getState().setPlatform(toUiPlatform(info.platform));
+    });
+  }
+  void backend.systemAppearance().then((appearance) => {
+    applyReduceTransparency(appearance.reduceTransparency);
+  });
 
-createRoot(root).render(
-  <StrictMode>
-    <BackendContext value={backend}>
-      <App />
-    </BackendContext>
-  </StrictMode>,
-);
+  const settings = await backend.getSettings().catch((error: unknown) => {
+    backend.log('error', `could not load settings: ${errorForLog(error)}`);
+    return DEFAULT_SETTINGS;
+  });
+  initI18n(resolveUiLanguage(settings.uiLanguage));
+  await bindSettings(backend, settings);
+  followUiLanguageSetting();
+
+  // Browser demo: `?demo=1` opens the demo project directly (screenshots, tests).
+  if (backend.kind === 'mock' && new URLSearchParams(globalThis.location.search).has('demo')) {
+    useProjectStore.getState().open(createDemoProject());
+  }
+
+  const root = document.getElementById('root');
+  if (!root) throw new Error('#root element missing in index.html');
+  createRoot(root).render(
+    <StrictMode>
+      <BackendContext value={backend}>
+        <App />
+      </BackendContext>
+    </StrictMode>,
+  );
+}
+
+void boot();

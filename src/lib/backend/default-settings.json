@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "uiLanguage": "system",
+  "uiScale": 100,
+  "checkUpdatesOnStart": true,
+  "editorFontSize": 17,
+  "panelLayout": {
+    "sidebarVisible": true,
+    "sidebarWidth": 220,
+    "inspectorVisible": true,
+    "inspectorWidth": 320,
+    "inspectorTab": "preview",
+    "timelineHeight": 168
+  },
+  "settingsPane": "general"
+}

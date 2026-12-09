@@ -1,3 +1,5 @@
-//! Storage locations and persistence. S02 adds `AppPaths`, settings and logs here.
+//! Storage locations and persistence: portable detection, `AppPaths`, settings.
 
+pub mod paths;
 pub mod portable;
+pub mod settings;

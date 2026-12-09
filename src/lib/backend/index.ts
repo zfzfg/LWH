@@ -1,4 +1,23 @@
 export { BackendContext, useBackend } from './context';
-export { MockBackend } from './mock-backend';
+export { DEFAULT_SETTINGS, SETTINGS_LIMITS } from './defaults';
+export { MockBackend, applySettingsPatch, type MockBackendOptions } from './mock-backend';
 export { createBackend } from './select';
-export type { AppInfo, Backend, BackendKind, CommandError, Platform } from './types';
+export type {
+  AppFolder,
+  AppInfo,
+  AppPathsInfo,
+  Backend,
+  BackendKind,
+  CommandError,
+  InspectorTab,
+  LogLevel,
+  PanelLayout,
+  Platform,
+  Settings,
+  SettingsPane,
+  SettingsPatch,
+  SystemAppearance,
+  UiLanguageSetting,
+  Unlisten,
+  WindowKind,
+} from './types';
