@@ -1,8 +1,54 @@
+import { RefreshCw } from 'lucide-react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogTitle,
+} from '@/components/ui/AlertDialog';
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+  ContextMenuTrigger,
+} from '@/components/ui/ContextMenu';
+import { IconButton } from '@/components/ui/IconButton';
+import { Progress } from '@/components/ui/Progress';
 import { ScrollArea } from '@/components/ui/ScrollArea';
 import { sectionColor } from '@/features/shell/section-colors';
+import { useOptionalBackend } from '@/lib/backend';
+import { formatTime } from '@/lib/format/time';
 import { prefersReducedMotion } from '@/lib/appearance';
-import type { Project } from '@/lib/project/types';
+import type { Project, Section, SectionKind } from '@/lib/project/types';
+import { useProjectStore } from '@/store/projectStore';
+import { analyzeStructureFlow, seekAudio, useAudioStore } from '@/store/audioStore';
+import {
+  changeSectionKindById,
+  deleteSectionById,
+  insertAfterSection,
+  loopSectionById,
+  mergeWithNextSection,
+  renameSectionById,
+  sectionTimeRange,
+} from '@/store/structure-actions';
+
+const SECTION_KINDS: SectionKind[] = [
+  'intro',
+  'verse',
+  'preChorus',
+  'hook',
+  'bridge',
+  'drop',
+  'outro',
+];
 
 /** DOM id of a section in the lyric sheet (scroll target). */
 export function sectionAnchorId(sectionId: string): string {
@@ -17,53 +63,276 @@ export function revealSection(sectionId: string): void {
   });
 }
 
+function SectionRow({
+  project,
+  section,
+  index,
+  sectionsCount,
+}: {
+  project: Project;
+  section: Section;
+  index: number;
+  sectionsCount: number;
+}) {
+  const { t, i18n } = useTranslation();
+  const backend = useOptionalBackend();
+  const selected = useProjectStore((s) => s.selectedSectionId === section.id);
+  const highlighted = useProjectStore((s) => s.highlightedSectionId === section.id);
+  const [renaming, setRenaming] = useState(false);
+  const [draft, setDraft] = useState(section.name);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const renameInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (renaming) renameInputRef.current?.focus();
+  }, [renaming]);
+
+  const range = sectionTimeRange(project, section);
+  const metaLine = [
+    t(`sections.${section.kind}`),
+    t('units.bars', { count: section.barCount }),
+    range
+      ? `${formatTime(range.startSec, i18n.language)}–${formatTime(range.endSec, i18n.language)}`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const focusSibling = (delta: number) => {
+    const list = buttonRef.current?.closest('ul');
+    const items = list
+      ? Array.from(list.querySelectorAll<HTMLButtonElement>('[data-section-row]'))
+      : [];
+    const next = items[index + delta];
+    next?.focus();
+    if (next) {
+      const id = next.dataset.sectionId;
+      if (id) useProjectStore.getState().setSelectedSection(id);
+    }
+  };
+
+  const startRename = () => {
+    setDraft(section.name);
+    setRenaming(true);
+  };
+
+  const commitRename = () => {
+    if (renaming) renameSectionById(section.id, draft);
+    setRenaming(false);
+  };
+
+  const jumpToSection = () => {
+    useProjectStore.getState().setSelectedSection(section.id);
+    revealSection(section.id);
+    if (backend && range) void seekAudio(backend, range.startSec);
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      focusSibling(1);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      focusSibling(-1);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      jumpToSection();
+    } else if (event.key === 'F2') {
+      event.preventDefault();
+      startRename();
+    } else if (event.key === 'Delete' || event.key === 'Backspace') {
+      event.preventDefault();
+      deleteSectionById(section.id);
+    }
+  };
+
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <button
+          ref={buttonRef}
+          type="button"
+          data-section-row=""
+          data-section-id={section.id}
+          aria-current={selected || undefined}
+          aria-label={`${section.name}, ${metaLine}`}
+          onClick={() => {
+            useProjectStore.getState().setSelectedSection(section.id);
+            revealSection(section.id);
+          }}
+          onDoubleClick={startRename}
+          onKeyDown={onKeyDown}
+          className={
+            'lwh-press flex w-full items-start gap-2 rounded-control px-2 py-1 text-left hover:bg-fill-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink ' +
+            (selected ? 'bg-fill-subtle ' : '') +
+            (highlighted ? 'outline-2 -outline-offset-2 outline-ink' : '')
+          }
+        >
+          <span
+            aria-hidden
+            className="mt-1.5 size-2 shrink-0 rounded-full"
+            style={{ background: sectionColor(section.kind) }}
+          />
+          <span className="min-w-0 flex-1">
+            {renaming ? (
+              <input
+                ref={renameInputRef}
+                value={draft}
+                aria-label={t('structureUi.renameSection')}
+                placeholder={t('structureUi.renamePlaceholder')}
+                className="w-full rounded-[4px] border border-line bg-raised px-1 text-body text-fg-1 outline-2 -outline-offset-2 outline-ink"
+                onChange={(event) => {
+                  setDraft(event.target.value);
+                }}
+                onClick={(event) => {
+                  event.stopPropagation();
+                }}
+                onDoubleClick={(event) => {
+                  event.stopPropagation();
+                }}
+                onPointerDown={(event) => {
+                  event.stopPropagation();
+                }}
+                onKeyDown={(event) => {
+                  event.stopPropagation();
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    commitRename();
+                  } else if (event.key === 'Escape') {
+                    event.preventDefault();
+                    setRenaming(false);
+                  }
+                }}
+                onBlur={commitRename}
+              />
+            ) : (
+              <span className="block truncate text-body text-fg-1">{section.name}</span>
+            )}
+            <span className="tabular block font-mono text-caption text-fg-2">{metaLine}</span>
+          </span>
+        </button>
+      </ContextMenuTrigger>
+      <ContextMenuContent>
+        <ContextMenuItem onSelect={startRename}>{t('structureUi.renameSection')}</ContextMenuItem>
+        <ContextMenuItem
+          onSelect={() => {
+            if (backend) void loopSectionById(backend, section.id);
+          }}
+        >
+          {t('structureUi.loopSection')}
+        </ContextMenuItem>
+        <ContextMenuItem onSelect={jumpToSection}>{t('structureUi.playFromHere')}</ContextMenuItem>
+        <ContextMenuSub>
+          <ContextMenuSubTrigger>{t('structureUi.changeType')}</ContextMenuSubTrigger>
+          <ContextMenuSubContent>
+            {SECTION_KINDS.map((kind) => (
+              <ContextMenuItem
+                key={kind}
+                disabled={kind === section.kind}
+                onSelect={() => {
+                  changeSectionKindById(section.id, kind);
+                }}
+              >
+                {t(`sections.${kind}`)}
+              </ContextMenuItem>
+            ))}
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+        <ContextMenuSeparator />
+        <ContextMenuItem
+          disabled={index + 1 >= sectionsCount}
+          onSelect={() => {
+            mergeWithNextSection(section.id);
+          }}
+        >
+          {t('commands.structure.mergeSection')}
+        </ContextMenuItem>
+        <ContextMenuItem
+          disabled={section.barCount < 2}
+          onSelect={() => {
+            insertAfterSection(section.id, 'verse');
+          }}
+        >
+          {t('commands.structure.insertSection')}
+        </ContextMenuItem>
+        <ContextMenuItem
+          onSelect={() => {
+            deleteSectionById(section.id);
+          }}
+        >
+          {t('commands.structure.deleteSection')}
+        </ContextMenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
 /**
- * Structure sidebar (plan §3.3): section list with colour dot, type label and
- * bar count, notes below. Editing arrives in S06; for now Enter/click jumps to
- * the section in the lyric sheet.
+ * Structure sidebar (plan §3.3, S06): section list with colour dot, type,
+ * bars and time range; keyboard ↑/↓ + Enter/F2/Entf, inline rename,
+ * context menu, and structure re-analysis (with confirmation when the
+ * structure was edited manually). Notes stay below.
  */
 export function StructureSidebar({ project }: { project: Project }) {
   const { t } = useTranslation();
+  const backend = useOptionalBackend();
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const structureStatus = useAudioStore((s) => s.structureStatus);
+  const structureProgress = useAudioStore((s) => s.structureProgress);
+  const analyzing = structureStatus === 'running';
+
+  const runReanalyze = (force = false) => {
+    if (!backend) return;
+    void analyzeStructureFlow(backend, { force }).then((outcome) => {
+      if (outcome === 'needsConfirmation') setConfirmOpen(true);
+    });
+  };
+
   return (
     <nav aria-label={t('shell.sidebar.label')} className="flex h-full flex-col bg-sidebar">
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-4 p-2 pt-3">
           <section aria-labelledby="sidebar-structure">
-            <h2
-              id="sidebar-structure"
-              className="px-2 pb-1 text-caption font-semibold tracking-wide text-fg-2 uppercase"
-            >
-              {t('shell.sidebar.structure')}
-            </h2>
+            <div className="flex items-center justify-between pr-1">
+              <h2
+                id="sidebar-structure"
+                className="px-2 pb-1 text-caption font-semibold tracking-wide text-fg-2 uppercase"
+              >
+                {t('shell.sidebar.structure')}
+              </h2>
+              <IconButton
+                size="sm"
+                label={t('structureUi.reanalyze')}
+                icon={<RefreshCw className={analyzing ? 'animate-spin' : undefined} />}
+                disabled={!project.grid || !backend || analyzing}
+                onClick={() => {
+                  runReanalyze(false);
+                }}
+              />
+            </div>
+            {analyzing && structureProgress && (
+              <div className="px-2 pb-2">
+                <p className="pb-1 text-footnote text-fg-2">
+                  {t(`grid.stages.${structureProgress.stage}`)}
+                </p>
+                <Progress
+                  value={structureProgress.percent}
+                  aria-label={t('structureUi.reanalyze')}
+                />
+              </div>
+            )}
             {project.sections.length === 0 ? (
               <p className="px-2 text-footnote text-fg-3">{t('shell.sidebar.empty')}</p>
             ) : (
               <ul className="flex flex-col gap-px">
-                {project.sections.map((section) => (
+                {project.sections.map((section, index) => (
                   <li key={section.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        revealSection(section.id);
-                      }}
-                      className="lwh-press flex h-7 w-full items-center gap-2 rounded-control px-2 text-left text-body hover:bg-fill-hover"
-                    >
-                      <span
-                        aria-hidden
-                        className="size-2 shrink-0 rounded-full"
-                        style={{ background: sectionColor(section.kind) }}
-                      />
-                      <span className="min-w-0 flex-1 truncate">
-                        {section.name}
-                        <span className="sr-only">, {t(`sections.${section.kind}`)}</span>
-                      </span>
-                      <span className="tabular font-mono text-caption text-fg-2">
-                        <span aria-hidden>{section.barCount}</span>
-                        <span className="sr-only">
-                          {t('units.bars', { count: section.barCount })}
-                        </span>
-                      </span>
-                    </button>
+                    <SectionRow
+                      project={project}
+                      section={section}
+                      index={index}
+                      sectionsCount={project.sections.length}
+                    />
                   </li>
                 ))}
               </ul>
@@ -83,6 +352,24 @@ export function StructureSidebar({ project }: { project: Project }) {
           </section>
         </div>
       </ScrollArea>
+
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogTitle>{t('structureUi.reanalyzeTitle')}</AlertDialogTitle>
+          <AlertDialogDescription>{t('structureUi.reanalyzeText')}</AlertDialogDescription>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('structureUi.keepStructure')}</AlertDialogCancel>
+            <AlertDialogAction
+              destructive={false}
+              onClick={() => {
+                runReanalyze(true);
+              }}
+            >
+              {t('structureUi.reanalyzeConfirm')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </nav>
   );
 }

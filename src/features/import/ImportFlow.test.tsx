@@ -45,7 +45,11 @@ describe('beat import and playback flow', () => {
       await screen.findByRole('heading', { name: 'Midnight_Bounce', level: 1 }),
     ).toBeInTheDocument();
     expect(document.title).toBe('Midnight_Bounce – LWH');
-    expect(screen.getByText(/Beat imported\. Press Play/)).toBeInTheDocument();
+    // S06: grid analysis is followed automatically by structure detection.
+    await waitFor(() => {
+      expect(useProjectStore.getState().project?.sections.length ?? 0).toBeGreaterThan(1);
+    });
+    expect(screen.queryByText(/Beat imported\. Press Play/)).not.toBeInTheDocument();
 
     const playBtn = screen.getByRole('button', { name: 'Play' });
     expect(playBtn).toBeEnabled();

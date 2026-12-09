@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
+use lwh_core::analysis::structure::{KeyMode, analyze_structure};
 use lwh_core::analysis::{analyze_grid, format_meter_label};
 use lwh_core::audio::{decode_file, prepare_analysis_buffer};
 
@@ -61,6 +62,62 @@ fn main() {
             println!("candidates:");
             for c in &g.bpm_candidates {
                 println!("  {:.2} BPM (score {:.3})", c.bpm, c.score);
+            }
+            // Structure under the detected grid (plan S06).
+            let grid = g.clone().into_grid();
+            let structure_started = Instant::now();
+            let structure = analyze_structure(
+                &mono,
+                lwh_core::audio::ANALYSIS_SAMPLE_RATE,
+                &grid,
+                &cancel,
+                &mut |_| {},
+            );
+            let structure_ms = structure_started.elapsed().as_secs_f64() * 1000.0;
+            match structure {
+                Ok(s) => {
+                    println!(
+                        "structure analysis: {structure_ms:.0} ms ({} bars)",
+                        s.total_bars
+                    );
+                    for section in &s.sections {
+                        println!(
+                            "  {:?} bars {}..{} confidence {:.2} cluster {:?}",
+                            section.kind,
+                            section.start_bar + 1,
+                            section.start_bar + section.bar_count,
+                            section.confidence,
+                            section.cluster_id
+                        );
+                    }
+                    if !s.vocal_space.is_empty() {
+                        let mean = s.vocal_space.iter().sum::<f64>() / s.vocal_space.len() as f64;
+                        println!(
+                            "vocal space (mean): {mean:.2} over {} beats",
+                            s.vocal_space.len()
+                        );
+                    }
+                    match &s.key {
+                        Some(key) => {
+                            const NAMES: [&str; 12] = [
+                                "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+                            ];
+                            let mode = match key.mode {
+                                KeyMode::Major => "major",
+                                KeyMode::Minor => "minor",
+                            };
+                            println!(
+                                "key:             {} {} (confidence {:.2})",
+                                NAMES[key.root as usize], mode, key.confidence
+                            );
+                        }
+                        None => println!("key:             (none)"),
+                    }
+                }
+                Err(e) => {
+                    eprintln!("structure analysis failed: {e}");
+                    std::process::exit(1);
+                }
             }
         }
         Err(e) => {

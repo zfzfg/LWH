@@ -17,6 +17,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Error, Result};
 
+pub mod structure;
+
 /// STFT window size in samples.
 pub const FFT_SIZE: usize = 2048;
 /// STFT hop size in samples.
@@ -45,6 +47,12 @@ pub enum AnalysisStage {
     FittingGrid,
     /// Meter and downbeat detection.
     DetectingMeter,
+    /// Song-structure segmentation over bar-synchronous features (S06).
+    DetectingSections,
+    /// Vocal-space estimation per beat (S06).
+    EstimatingVocalSpace,
+    /// Musical key estimation (S06, optional).
+    EstimatingKey,
 }
 
 /// Progress update emitted while analysing a beat.
@@ -127,7 +135,26 @@ pub struct AnalysisFeatures {
     pub mel: Vec<f32>,
     /// Per-frame RMS level.
     pub rms: Vec<f32>,
+    /// Chroma (12 pitch classes), flattened as `frame * 12 + pitch_class`
+    /// (pitch class 0 = C) using spectral magnitudes (S06).
+    pub chroma: Vec<f32>,
+    /// MFCC-style timbre coefficients (13 per frame, DCT-II of the log-mel
+    /// row), flattened as `frame * TIMBRE_COEFFS + coeff` (S06).
+    pub timbre: Vec<f32>,
+    /// Spectral centroid in Hz per frame (S06).
+    pub spectral_centroid: Vec<f32>,
+    /// Share of spectral magnitude in the vocal band 300 Hz–3 kHz per frame
+    /// (`0..=1`); high values leave little room for singing (S06 vocal space).
+    pub vocal_ratio: Vec<f32>,
+    /// Spectral flatness inside the vocal band per frame (`0..=1`; noise-like
+    /// content is dense, tonal content is sparse) (S06 vocal space).
+    pub vocal_flatness: Vec<f32>,
 }
+
+/// Number of MFCC-style timbre coefficients stored per frame (S06).
+pub const TIMBRE_COEFFS: usize = 13;
+/// Number of chroma pitch classes stored per frame (S06).
+pub const CHROMA_BINS: usize = 12;
 
 impl AnalysisFeatures {
     /// Seconds per STFT frame step.
@@ -229,6 +256,25 @@ pub fn extract_features(
     let mut low_energy = Vec::with_capacity(frame_count);
     let mut mel = Vec::with_capacity(frame_count * MEL_BANDS);
     let mut rms = Vec::with_capacity(frame_count);
+    let mut chroma = Vec::with_capacity(frame_count * CHROMA_BINS);
+    let mut timbre = Vec::with_capacity(frame_count * TIMBRE_COEFFS);
+    let mut spectral_centroid = Vec::with_capacity(frame_count);
+    let mut vocal_ratio = Vec::with_capacity(frame_count);
+    let mut vocal_flatness = Vec::with_capacity(frame_count);
+    // FFT-bin pitch-class table for the chroma fold (50 Hz–5 kHz only).
+    let vocal_min_bin = (300.0 * FFT_SIZE as f64 / f64::from(sample_rate)) as usize;
+    let vocal_max_bin = ((3_000.0 * FFT_SIZE as f64 / f64::from(sample_rate)) as usize).min(bins);
+    let chroma_bin: Vec<Option<usize>> = (0..bins)
+        .map(|bin| {
+            let freq = bin as f64 * f64::from(sample_rate) / (2.0 * (bins - 1) as f64);
+            if freq < 50.0 || freq > 5_000.0 || bin == 0 {
+                None
+            } else {
+                let midi = (69.0 + 12.0 * (freq / 440.0).log2()).round() as i32;
+                Some(midi.rem_euclid(12) as usize)
+            }
+        })
+        .collect();
 
     for frame in 0..frame_count {
         if frame % 64 == 0 {
@@ -290,10 +336,61 @@ pub fn extract_features(
             onset_high.push(0.0);
         }
 
+        let mut mel_row = [0.0f32; MEL_BANDS];
         for band in 0..MEL_BANDS {
             let row = &mel_weights[band * bins..(band + 1) * bins];
             let energy: f32 = row.iter().zip(&magnitudes).map(|(w, m)| w * m).sum();
-            mel.push((1.0 + energy * 100.0).ln());
+            let value = (1.0 + energy * 100.0).ln();
+            mel_row[band] = value;
+            mel.push(value);
+        }
+        // S06 features from the same spectrum (no second STFT): chroma fold,
+        // MFCC-style timbre (DCT-II of the log-mel row), spectral centroid and
+        // vocal-band occupancy/flatness.
+        let mut chroma_row = [0.0f32; CHROMA_BINS];
+        let mut centroid_num = 0.0f64;
+        let mut mag_total = 0.0f64;
+        let mut vocal_mag = 0.0f64;
+        let mut vocal_log_sum = 0.0f64;
+        for (bin, &mag) in magnitudes.iter().enumerate() {
+            let m = f64::from(mag);
+            mag_total += m;
+            let freq = bin as f64 * f64::from(sample_rate) / (2.0 * (bins - 1) as f64);
+            centroid_num += freq * m;
+            if let Some(pc) = chroma_bin[bin] {
+                chroma_row[pc] += mag;
+            }
+            if (vocal_min_bin..vocal_max_bin).contains(&bin) {
+                vocal_mag += m;
+                vocal_log_sum += (m + 1e-9).ln();
+            }
+        }
+        chroma.extend_from_slice(&chroma_row);
+        spectral_centroid.push(if mag_total > 1e-12 {
+            (centroid_num / mag_total) as f32
+        } else {
+            0.0
+        });
+        vocal_ratio.push(if mag_total > 1e-12 {
+            (vocal_mag / mag_total).clamp(0.0, 1.0) as f32
+        } else {
+            0.0
+        });
+        let vocal_bins = vocal_max_bin.saturating_sub(vocal_min_bin).max(1) as f64;
+        let vocal_mean = vocal_mag / vocal_bins;
+        vocal_flatness.push(if vocal_mean > 1e-12 {
+            ((vocal_log_sum / vocal_bins).exp() / vocal_mean).clamp(0.0, 1.0) as f32
+        } else {
+            0.0
+        });
+        for coeff in 0..TIMBRE_COEFFS {
+            let mut sum = 0.0f32;
+            for (band, &value) in mel_row.iter().enumerate() {
+                let angle =
+                    std::f32::consts::PI * (band as f32 + 0.5) * coeff as f32 / MEL_BANDS as f32;
+                sum += value * angle.cos();
+            }
+            timbre.push(sum / (MEL_BANDS as f32).sqrt());
         }
         prev_magnitudes = Some(magnitudes.clone());
     }
@@ -308,6 +405,11 @@ pub fn extract_features(
         low_energy,
         mel,
         rms,
+        chroma,
+        timbre,
+        spectral_centroid,
+        vocal_ratio,
+        vocal_flatness,
     })
 }
 

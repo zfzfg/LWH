@@ -25,6 +25,7 @@ import type {
   PlaybackStatus,
   PlaybackSubscription,
   Settings,
+  StructureAnalysis,
   SettingsPatch,
   SystemAppearance,
   Unlisten,
@@ -60,6 +61,14 @@ export interface MockBackendOptions {
     onProgress?: (progress: AnalysisProgress) => void,
     signal?: { cancelled: boolean },
   ) => Promise<GridAnalysis>;
+  /** Fixed result returned by `analyzeStructure` instead of the demo analysis. */
+  structureAnalysis?: StructureAnalysis;
+  /** Custom structure-analysis simulator (tests: progress, errors). */
+  onAnalyzeStructure?: (
+    grid: Grid,
+    onProgress?: (progress: AnalysisProgress) => void,
+    signal?: { cancelled: boolean },
+  ) => Promise<StructureAnalysis>;
 }
 
 /** Demo analysis returned by the mock when no custom result is configured. */
@@ -76,6 +85,67 @@ export const MOCK_GRID_ANALYSIS: GridAnalysis = {
   ],
   tempoStability: 0.99,
 };
+
+/**
+ * Demo structure analysis for a grid/duration (plan S06): the familiar
+ * intro/verse/hook shape of the demo project, scaled to the total bars, with
+ * a deterministic vocal-space curve and an A-minor key estimate.
+ */
+export function createMockStructureAnalysis(grid: Grid, durationSec: number): StructureAnalysis {
+  const barSec = grid.beatsPerBar * (60 / grid.bpm);
+  const totalBars = Math.max(1, Math.ceil((durationSec - grid.firstDownbeatSec) / barSec));
+  const beatSec = 60 / grid.bpm;
+  const beatCount = Math.max(1, Math.ceil((durationSec - grid.firstDownbeatSec) / beatSec));
+  const shape: [StructureAnalysis['sections'][number]['kind'], number, number | null][] = [
+    ['intro', 4, null],
+    ['verse', 16, 0],
+    ['hook', 8, 1],
+    ['verse', 16, 0],
+    ['hook', 8, 1],
+    ['bridge', 8, null],
+    ['hook', 8, 1],
+    ['outro', 4, null],
+  ];
+  const sections: StructureAnalysis['sections'] = [];
+  let startBar = 0;
+  for (const [kind, bars, clusterId] of shape) {
+    if (startBar >= totalBars) break;
+    const barCount = Math.min(bars, totalBars - startBar);
+    sections.push({ kind, startBar, barCount, confidence: 0.82, clusterId });
+    startBar += barCount;
+  }
+  if (sections.length === 0) {
+    sections.push({
+      kind: 'verse',
+      startBar: 0,
+      barCount: totalBars,
+      confidence: 0.5,
+      clusterId: null,
+    });
+  } else if (startBar < totalBars) {
+    const last = sections[sections.length - 1];
+    if (last) last.barCount += totalBars - startBar;
+  }
+  const vocalSpace = Array.from({ length: beatCount }, (_, i) => {
+    const t = i / Math.max(1, beatCount - 1);
+    const section = sections.find(
+      (s) => i / grid.beatsPerBar >= s.startBar && i / grid.beatsPerBar < s.startBar + s.barCount,
+    );
+    const base =
+      section?.kind === 'hook'
+        ? 0.38
+        : section?.kind === 'intro' || section?.kind === 'outro'
+          ? 0.72
+          : 0.58;
+    return Math.min(0.95, Math.max(0.12, base + 0.16 * Math.sin(t * Math.PI * 9.3 + i * 0.11)));
+  });
+  return {
+    sections,
+    vocalSpace,
+    totalBars,
+    key: { root: 9, mode: 'minor', confidence: 0.81 },
+  };
+}
 
 /** Applies a patch with the same clamping as Rust (`Settings::apply`). */
 export function applySettingsPatch(settings: Settings, patch: SettingsPatch): Settings {
@@ -215,6 +285,8 @@ export class MockBackend implements Backend {
   private volume = 1;
   private readonly presetGridAnalysis?: GridAnalysis;
   private readonly customAnalyze?: MockBackendOptions['onAnalyzeGrid'];
+  private readonly presetStructureAnalysis?: StructureAnalysis;
+  private readonly customAnalyzeStructure?: MockBackendOptions['onAnalyzeStructure'];
   private activeAnalysisSignal: { cancelled: boolean } | null = null;
   private engineGrid: Grid | null = null;
   private metronomeSettings: MetronomeSettings = { enabled: false, volume: 0.7 };
@@ -251,6 +323,8 @@ export class MockBackend implements Backend {
     this.customImport = options.onImportAudio;
     this.presetGridAnalysis = options.gridAnalysis;
     this.customAnalyze = options.onAnalyzeGrid;
+    this.presetStructureAnalysis = options.structureAnalysis;
+    this.customAnalyzeStructure = options.onAnalyzeStructure;
     this.devices = options.audioDevices ?? [
       { id: 'mock-default', name: 'Studio Output (Demo)', isDefault: true },
       { id: 'mock-headphones', name: 'Headphones (Demo)', isDefault: false },
@@ -626,6 +700,55 @@ export class MockBackend implements Backend {
         await Promise.resolve();
       }
       return { ...(this.presetGridAnalysis ?? MOCK_GRID_ANALYSIS) };
+    } finally {
+      if (this.activeAnalysisSignal === signal) {
+        this.activeAnalysisSignal = null;
+      }
+    }
+  }
+
+  async analyzeStructure(
+    grid: Grid,
+    onProgress?: (progress: AnalysisProgress) => void,
+  ): Promise<StructureAnalysis> {
+    this.calls.push('analyzeStructure');
+    if (!this.clock) {
+      throw commandError('invalidArgument', 'No audio imported');
+    }
+    if (this.activeAnalysisSignal) {
+      this.activeAnalysisSignal.cancelled = true;
+    }
+    const signal = { cancelled: false };
+    this.activeAnalysisSignal = signal;
+    try {
+      if (this.customAnalyzeStructure) {
+        const result = await this.customAnalyzeStructure(grid, onProgress, signal);
+        if (signal.cancelled) {
+          throw commandError('cancelled', 'Structure analysis cancelled');
+        }
+        return result;
+      }
+      const stages: AnalysisProgress[] = [
+        { stage: 'computingFeatures', percent: 25 },
+        { stage: 'detectingSections', percent: 55 },
+        { stage: 'estimatingVocalSpace', percent: 80 },
+        { stage: 'estimatingKey', percent: 100 },
+      ];
+      for (const step of stages) {
+        if (signal.cancelled) {
+          throw commandError('cancelled', 'Structure analysis cancelled');
+        }
+        onProgress?.(step);
+        await Promise.resolve();
+      }
+      const preset = this.presetStructureAnalysis;
+      return preset
+        ? {
+            ...preset,
+            sections: preset.sections.map((s) => ({ ...s })),
+            vocalSpace: [...preset.vocalSpace],
+          }
+        : createMockStructureAnalysis(grid, this.clock.durationSec);
     } finally {
       if (this.activeAnalysisSignal === signal) {
         this.activeAnalysisSignal = null;

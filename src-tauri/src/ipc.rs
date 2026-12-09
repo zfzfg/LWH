@@ -36,6 +36,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::audio::playback_set_volume,
             commands::audio::playback_subscribe,
             commands::analysis::analysis_grid,
+            commands::analysis::analysis_structure,
             commands::analysis::analysis_cancel,
             commands::analysis::engine_set_grid,
             commands::analysis::engine_set_metronome,

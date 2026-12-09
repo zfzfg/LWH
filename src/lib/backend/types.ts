@@ -1,4 +1,4 @@
-import type { Grid, NormalizedAudioImport, ProjectAudio } from '@/lib/project/types';
+import type { Grid, NormalizedAudioImport, ProjectAudio, SectionKind } from '@/lib/project/types';
 import type { MenuItemSpec } from '@/lib/shortcuts/menu-model';
 import type { CommandId } from '@/lib/shortcuts/registry';
 import type {
@@ -43,6 +43,32 @@ export interface GridAnalysis {
   confidence: number;
   bpmCandidates: { bpm: number; score: number }[];
   tempoStability: number;
+}
+
+/** One detected section (non-null floats after boundary normalization, S06). */
+export interface DetectedSection {
+  kind: SectionKind;
+  startBar: number;
+  barCount: number;
+  confidence: number;
+  clusterId: number | null;
+}
+
+/** Estimated musical key (S06). */
+export interface KeyEstimate {
+  /** Root pitch class (`0` = C … `11` = B). */
+  root: number;
+  mode: 'major' | 'minor';
+  confidence: number;
+}
+
+/** Structure-analysis result with non-null floats after normalization (S06). */
+export interface StructureAnalysis {
+  sections: DetectedSection[];
+  /** Vocal-space score per beat (`0..=1`, 1 = lots of room). */
+  vocalSpace: number[];
+  totalBars: number;
+  key: KeyEstimate | null;
 }
 
 /** Metronome on/off and volume (`0..=1`) as the engine expects it. */
@@ -168,6 +194,11 @@ export interface Backend {
 
   /** Analyses tempo/beat/meter of the imported audio, streaming stage progress. */
   analyzeGrid(onProgress?: (progress: AnalysisProgress) => void): Promise<GridAnalysis>;
+  /** Analyses song structure (sections, vocal space, key) under `grid` (S06). */
+  analyzeStructure(
+    grid: Grid,
+    onProgress?: (progress: AnalysisProgress) => void,
+  ): Promise<StructureAnalysis>;
   /** Cancels any currently running grid analysis. */
   cancelAnalysis(): Promise<void>;
   /** Sets (or clears) the musical grid the engine metronome follows. */

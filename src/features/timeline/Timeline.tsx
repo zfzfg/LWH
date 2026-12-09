@@ -16,15 +16,27 @@ import {
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuShortcut,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from '@/components/ui/ContextMenu';
 import { IconButton } from '@/components/ui/IconButton';
-import { sectionColor, sectionFill } from '@/features/shell/section-colors';
+import { SectionTrack } from './SectionTrack';
+import { VocalSpaceStrip } from './VocalSpaceStrip';
+import type { SectionKind } from '@/lib/project/types';
+import { sectionAtBar } from '@/lib/structure/section-ops';
+import {
+  changeSectionKindById,
+  deleteSectionById,
+  loopSectionById,
+  mergeWithNextSection,
+} from '@/store/structure-actions';
 import { useBackend, type PeakPyramidInfo } from '@/lib/backend';
 import { createDemoPeaks } from '@/lib/demo/demo-project';
 import { formatTime } from '@/lib/format/time';
 import { usePlatform } from '@/lib/platform';
-import { barStartSec, type Project } from '@/lib/project/types';
+import { barSeconds, barStartSec, type Project } from '@/lib/project/types';
 import { executeCommand, useCommand, useCommandBus } from '@/lib/shortcuts/command-bus';
 import { useShortcutText } from '@/lib/shortcuts/format';
 import {
@@ -62,6 +74,7 @@ import {
 } from './waveform-draw';
 import { positionAt, snapToBeat } from '@/lib/grid/grid-math';
 import { applyGrid, applyGridLive, commitLiveGridEdit } from '@/store/grid-actions';
+import { useProjectStore } from '@/store/projectStore';
 
 interface TimelineProps {
   project: Project;
@@ -70,6 +83,16 @@ interface TimelineProps {
 
 const RULER_HEIGHT = 28;
 const SECTION_HEIGHT = 24;
+const VOCAL_HEIGHT = 20;
+const SECTION_KINDS: SectionKind[] = [
+  'intro',
+  'verse',
+  'preChorus',
+  'hook',
+  'bridge',
+  'drop',
+  'outro',
+];
 const RESERVED_CONTROLS_PX = 112;
 const SEEK_IPC_THROTTLE_MS = 28;
 const LOOP_IPC_THROTTLE_MS = 32;
@@ -142,7 +165,13 @@ export function Timeline({ project, height }: TimelineProps) {
   const durationSec = storeDuration > 0 ? storeDuration : project.audio.durationSec;
   const grid = project.grid;
   const hasSections = Boolean(grid && project.sections.length > 0);
-  const waveHeight = Math.max(40, height - RULER_HEIGHT - (hasSections ? SECTION_HEIGHT : 0));
+  const showVocalSpace = useAudioStore((s) => s.showVocalSpace);
+  const vocalValues = useAudioStore((s) => s.structureResult?.vocalSpace);
+  const showVocal = Boolean(grid && showVocalSpace && vocalValues && vocalValues.length > 0);
+  const waveHeight = Math.max(
+    40,
+    height - RULER_HEIGHT - (hasSections ? SECTION_HEIGHT : 0) - (showVocal ? VOCAL_HEIGHT : 0),
+  );
 
   const [rawViewport, setRawViewport] = useState<TimelineViewport>(() =>
     fitWholeSongViewport(durationSec),
@@ -162,6 +191,7 @@ export function Timeline({ project, height }: TimelineProps) {
   const [themeEpoch, setThemeEpoch] = useState(0);
   const [peakEpoch, setPeakEpoch] = useState(0);
   const [contextPointSec, setContextPointSec] = useState<number | null>(null);
+  const [contextSectionId, setContextSectionId] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -764,6 +794,11 @@ export function Timeline({ project, height }: TimelineProps) {
   const zoomInShortcut = useShortcutText('view.zoomIn');
   const zoomOutShortcut = useShortcutText('view.zoomOut');
   const loopShortcut = useShortcutText('playback.toggleLoop');
+  const loopSectionShortcut = useShortcutText('playback.loopSection');
+  const contextSection = project.sections.find((s) => s.id === contextSectionId) ?? null;
+  const contextSectionIndex = contextSection
+    ? project.sections.findIndex((s) => s.id === contextSection.id)
+    : -1;
 
   // Loop overlay pixel bounds clipped to viewport.
   const hasLoopBounds = loop.endSec > loop.startSec && durationSec > 0;
@@ -786,7 +821,17 @@ export function Timeline({ project, height }: TimelineProps) {
           aria-label={t('shell.timeline.label')}
           style={{ height }}
           onContextMenu={(event) => {
-            setContextPointSec(clientXToTime(event.clientX));
+            const sec = clientXToTime(event.clientX);
+            setContextPointSec(sec);
+            const g = gridRef.current;
+            setContextSectionId(
+              g
+                ? (sectionAtBar(
+                    project.sections,
+                    Math.max(0, Math.floor((sec - g.firstDownbeatSec) / barSeconds(g))),
+                  )?.id ?? null)
+                : null,
+            );
           }}
           className="relative flex shrink-0 flex-col overflow-hidden bg-surface select-none"
         >
@@ -841,33 +886,18 @@ export function Timeline({ project, height }: TimelineProps) {
             </div>
           </div>
 
-          {/* Section track (visible when project has a grid & sections, e.g. demo / S06) */}
+          {/* Interactive section track (S06): drag boundaries, rename, context menu */}
           {hasSections && grid && (
-            <div className="relative h-6 shrink-0 overflow-hidden border-b border-line">
-              {project.sections.map((section) => {
-                const start = barStartSec(grid, section.startBar);
-                const end = barStartSec(grid, section.startBar + section.barCount);
-                const x0 = timeToX(start, viewport, size.width);
-                const x1 = timeToX(end, viewport, size.width);
-                if (x1 <= 0 || x0 >= size.width) return null;
-                const clampedLeft = Math.max(0, x0);
-                const clampedWidth = Math.max(0, Math.min(size.width, x1) - clampedLeft);
-                return (
-                  <div
-                    key={section.id}
-                    className="absolute inset-y-0 flex items-center overflow-hidden border-t-[3px] border-r border-r-line px-1.5 text-caption whitespace-nowrap text-fg-1"
-                    style={{
-                      left: clampedLeft,
-                      width: clampedWidth,
-                      background: sectionFill(section.kind),
-                      borderTopColor: sectionColor(section.kind),
-                    }}
-                  >
-                    <span className="truncate">{section.name}</span>
-                  </div>
-                );
-              })}
-            </div>
+            <SectionTrack
+              project={project}
+              viewport={viewport}
+              width={size.width}
+              durationSec={durationSec}
+              onContextSection={(sectionId, sec) => {
+                setContextSectionId(sectionId);
+                setContextPointSec(sec);
+              }}
+            />
           )}
 
           {/* Waveform track (accessible slider: keyboard seek + click/drag scrub) */}
@@ -902,6 +932,18 @@ export function Timeline({ project, height }: TimelineProps) {
               <canvas ref={playedCanvasRef} className="block size-full" />
             </div>
           </div>
+
+          {/* Vocal-space strip (S06, View menu toggle) */}
+          {showVocal && grid && vocalValues && (
+            <VocalSpaceStrip
+              grid={grid}
+              values={vocalValues}
+              viewport={viewport}
+              width={size.width}
+              height={VOCAL_HEIGHT}
+              durationSec={durationSec}
+            />
+          )}
 
           {/* Loop overlay spanning the full timeline */}
           {loopVisible && (
@@ -996,6 +1038,68 @@ export function Timeline({ project, height }: TimelineProps) {
       </ContextMenuTrigger>
 
       <ContextMenuContent>
+        {contextSection && (
+          <>
+            <ContextMenuItem
+              onSelect={() => {
+                useProjectStore.getState().requestRenameSection(contextSection.id);
+              }}
+            >
+              {t('structureUi.renameSection')}
+            </ContextMenuItem>
+            <ContextMenuItem
+              onSelect={() => {
+                void loopSectionById(backend, contextSection.id);
+              }}
+            >
+              {t('structureUi.loopSection')}
+              {loopSectionShortcut && (
+                <ContextMenuShortcut>{loopSectionShortcut}</ContextMenuShortcut>
+              )}
+            </ContextMenuItem>
+            <ContextMenuItem
+              onSelect={() => {
+                if (grid) {
+                  void seekAudio(backend, barStartSec(grid, contextSection.startBar));
+                }
+              }}
+            >
+              {t('structureUi.playFromHere')}
+            </ContextMenuItem>
+            <ContextMenuSub>
+              <ContextMenuSubTrigger>{t('structureUi.changeType')}</ContextMenuSubTrigger>
+              <ContextMenuSubContent>
+                {SECTION_KINDS.map((kind) => (
+                  <ContextMenuItem
+                    key={kind}
+                    disabled={kind === contextSection.kind}
+                    onSelect={() => {
+                      changeSectionKindById(contextSection.id, kind);
+                    }}
+                  >
+                    {t(`sections.${kind}`)}
+                  </ContextMenuItem>
+                ))}
+              </ContextMenuSubContent>
+            </ContextMenuSub>
+            <ContextMenuItem
+              disabled={contextSectionIndex + 1 >= project.sections.length}
+              onSelect={() => {
+                mergeWithNextSection(contextSection.id);
+              }}
+            >
+              {t('commands.structure.mergeSection')}
+            </ContextMenuItem>
+            <ContextMenuItem
+              onSelect={() => {
+                deleteSectionById(contextSection.id);
+              }}
+            >
+              {t('commands.structure.deleteSection')}
+            </ContextMenuItem>
+            <ContextMenuSeparator />
+          </>
+        )}
         <ContextMenuItem
           disabled={durationSec <= 0}
           onSelect={() => {

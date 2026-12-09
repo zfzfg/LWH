@@ -13,10 +13,13 @@ import {
   type PeakPyramidInfo,
   type PlaybackState,
   type PlaybackStatus,
+  type StructureAnalysis,
 } from '@/lib/backend';
 import { createDemoProject } from '@/lib/demo/demo-project';
 import { describeError, errorForLog, isCommandError } from '@/lib/errors';
-import { createProjectFromAudioImport, type SongLanguage } from '@/lib/project/types';
+import { createProjectFromAudioImport, type Section, type SongLanguage } from '@/lib/project/types';
+import { defaultSectionName, makeEmptySection } from '@/lib/structure/section-ops';
+import { useHistoryStore } from './historyStore';
 import { applyGrid, gridFromAnalysis, syncGridToEngine } from './grid-actions';
 import { useProjectStore } from './projectStore';
 
@@ -53,6 +56,12 @@ interface AudioState {
   analysisStatus: AnalysisPhase;
   analysisProgress: AnalysisProgress | null;
   analysis: GridAnalysis | null;
+  /** Structure analysis phase (S06), separate from the grid phase. */
+  structureStatus: AnalysisPhase;
+  structureProgress: AnalysisProgress | null;
+  structureResult: StructureAnalysis | null;
+  /** Vocal-space strip visibility (View menu toggle, S06). */
+  showVocalSpace: boolean;
   metronomeEnabled: boolean;
   metronomeVolume: number;
 
@@ -71,6 +80,7 @@ export const audioClock = new AudioClock();
 
 let activeImportId = 0;
 let activeAnalysisId = 0;
+let activeStructureId = 0;
 let peakCacheEpoch = 0;
 const peakLevelCache = new Map<number, Int16Array>();
 const peakLevelPending = new Map<number, Promise<Int16Array | null>>();
@@ -179,6 +189,10 @@ export const useAudioStore = create<AudioState>((set, get) => ({
   analysisStatus: 'idle',
   analysisProgress: null,
   analysis: null,
+  structureStatus: 'idle',
+  structureProgress: null,
+  structureResult: null,
+  showVocalSpace: true,
   metronomeEnabled: false,
   metronomeVolume: 0.7,
 
@@ -338,6 +352,11 @@ export async function analyzeBeat(
           meter: `${String(result.beatsPerBar)}/${String(result.beatUnit)}`,
         }),
       });
+      // Structure follows the grid automatically (S06); a manually edited
+      // structure is left untouched (`needsConfirmation` is ignored here).
+      if (useAudioStore.getState().structureStatus !== 'running') {
+        void analyzeStructureFlow(backend);
+      }
     }
     return applied ? 'done' : 'cancelled';
   } catch (error) {
@@ -364,6 +383,140 @@ export function cancelBeatAnalysis(backend: Backend): void {
   });
   void backend.cancelAnalysis().catch((error: unknown) => {
     backend.log('warn', `cancel analysis ignored error: ${errorForLog(error)}`);
+  });
+}
+
+/**
+ * Builds project sections from a structure analysis (S06): automatic names
+ * by kind occurrence; lyrics/timing/bars-per-line of an existing section
+ * starting at the same bar are carried over so re-analysis never discards
+ * text silently.
+ */
+export function sectionsFromStructureAnalysis(
+  result: StructureAnalysis,
+  existing: readonly Section[],
+): Section[] {
+  const built: Section[] = [];
+  for (const detected of result.sections) {
+    const occurrence = built.filter((s) => s.kind === detected.kind).length + 1;
+    const name = defaultSectionName(detected.kind, occurrence);
+    const prior = existing.find((s) => s.startBar === detected.startBar);
+    const section = makeEmptySection(detected.kind, detected.startBar, detected.barCount, name);
+    if (prior) {
+      section.id = prior.id;
+      section.lyrics = prior.lyrics;
+      section.timing = prior.timing.map((t) => ({ ...t }));
+      section.barsPerLine = prior.barsPerLine;
+    }
+    built.push(section);
+  }
+  return built;
+}
+
+/**
+ * Applies a structure analysis as one undoable edit (plan D21/S06). The
+ * previous sections, orphaned lyrics and the manually-edited flag are
+ * restored by undo; applying clears the manually-edited flag.
+ */
+export function applyStructureAnalysis(
+  result: StructureAnalysis,
+  options: { record?: boolean } = {},
+): boolean {
+  const project = useProjectStore.getState().project;
+  if (!project) return false;
+  const before = {
+    sections: project.sections,
+    orphanedLyrics: project.orphanedLyrics,
+    manuallyEdited: useProjectStore.getState().sectionsManuallyEdited,
+  };
+  const nextSections = sectionsFromStructureAnalysis(result, project.sections);
+  useProjectStore.getState().setSections(nextSections);
+  useProjectStore.getState().setSectionsManuallyEdited(false);
+  useAudioStore.setState({ structureResult: result });
+  useProjectStore.getState().flashSection(nextSections[0]?.id ?? null);
+
+  if (options.record !== false) {
+    useHistoryStore.getState().push({
+      undoLabelKey: 'history.undoStructureAnalysis',
+      redoLabelKey: 'history.redoStructureAnalysis',
+      undo: () => {
+        useProjectStore.getState().setSections(before.sections, before.orphanedLyrics);
+        useProjectStore.getState().setSectionsManuallyEdited(before.manuallyEdited);
+      },
+      redo: () => {
+        useProjectStore.getState().setSections(nextSections);
+        useProjectStore.getState().setSectionsManuallyEdited(false);
+        useAudioStore.setState({ structureResult: result });
+      },
+    });
+  }
+  return true;
+}
+
+/**
+ * Runs structure analysis under the current grid and applies the result as
+ * an undoable edit. When the structure was edited manually, the caller must
+ * confirm first (plan S06) — returns `needsConfirmation` unless forced.
+ */
+export async function analyzeStructureFlow(
+  backend: Backend,
+  options: { force?: boolean } = {},
+): Promise<AnalyzeOutcome> {
+  if (useAudioStore.getState().structureStatus === 'running') return 'busy';
+  const project = useProjectStore.getState().project;
+  if (!project?.grid) return 'error';
+  if (useProjectStore.getState().sectionsManuallyEdited && !options.force) {
+    return 'needsConfirmation';
+  }
+  const structureId = ++activeStructureId;
+  useAudioStore.setState({
+    structureStatus: 'running',
+    structureProgress: { stage: 'detectingSections', percent: 0 },
+    liveAnnouncement: translate('structureUi.analyzingLive'),
+  });
+  try {
+    const result = await backend.analyzeStructure(project.grid, (progress) => {
+      if (structureId === activeStructureId) {
+        useAudioStore.setState({ structureProgress: progress });
+      }
+    });
+    if (structureId !== activeStructureId) return 'cancelled';
+    useAudioStore.setState({ structureStatus: 'idle', structureProgress: null });
+    const applied = applyStructureAnalysis(result);
+    if (applied) {
+      useAudioStore.setState({
+        liveAnnouncement: translate('structureUi.analysisDoneLive', {
+          count: result.sections.length,
+        }),
+      });
+    }
+    return applied ? 'done' : 'cancelled';
+  } catch (error) {
+    if (structureId !== activeStructureId) return 'cancelled';
+    useAudioStore.setState({ structureStatus: 'idle', structureProgress: null });
+    if (isCommandError(error) && error.code === 'cancelled') {
+      useAudioStore.setState({
+        liveAnnouncement: translate('structureUi.analysisCancelledLive'),
+      });
+      return 'cancelled';
+    }
+    backend.log('error', `structure analysis failed: ${errorForLog(error)}`);
+    useAudioStore.setState({ structureStatus: 'error' });
+    toast.error(describeError(error));
+    return 'error';
+  }
+}
+
+/** Cancels the running structure analysis, if any. */
+export function cancelStructureAnalysis(backend: Backend): void {
+  activeStructureId++;
+  useAudioStore.setState({
+    structureStatus: 'idle',
+    structureProgress: null,
+    liveAnnouncement: translate('structureUi.analysisCancelledLive'),
+  });
+  void backend.cancelAnalysis().catch((error: unknown) => {
+    backend.log('warn', `cancel structure analysis ignored error: ${errorForLog(error)}`);
   });
 }
 
@@ -441,6 +594,9 @@ export async function importBeatFromPath(backend: Backend, path: string): Promis
       analysisStatus: 'idle',
       analysisProgress: null,
       analysis: null,
+      structureStatus: 'idle',
+      structureProgress: null,
+      structureResult: null,
     });
 
     useProjectStore.getState().open(project);
@@ -559,14 +715,27 @@ export async function openDemoProject(backend: Backend): Promise<void> {
     analysisStatus: 'idle',
     analysisProgress: null,
     analysis: null,
+    structureStatus: 'idle',
+    structureProgress: null,
   });
   syncGridToEngine(backend, demo.grid);
+  if (backend instanceof MockBackend && demo.grid) {
+    // Demo sections already exist; only the transient vocal-space/key data
+    // is fetched so the strip and key chip show in the browser demo (S06).
+    try {
+      const structure = await backend.analyzeStructure(demo.grid);
+      useAudioStore.setState({ structureResult: structure });
+    } catch (error) {
+      backend.log('warn', `demo structure analysis failed: ${errorForLog(error)}`);
+    }
+  }
 }
 
 /** Resets audio state (used when closing a project or between tests). */
 export function resetAudioState(): void {
   activeImportId++;
   activeAnalysisId++;
+  activeStructureId++;
   clearPeakCache();
   audioClock.reset();
   useAudioStore.setState({
@@ -586,6 +755,10 @@ export function resetAudioState(): void {
     analysisStatus: 'idle',
     analysisProgress: null,
     analysis: null,
+    structureStatus: 'idle',
+    structureProgress: null,
+    structureResult: null,
+    showVocalSpace: true,
     metronomeEnabled: false,
     metronomeVolume: 0.7,
   });

@@ -62,6 +62,13 @@ export const commands = {
 	 * corrupt cache entry is ignored and recomputed.
 	 */
 	analysisGrid: (progress: Channel<AnalysisProgress>, options?: InvokeOptions) => __TAURI_INVOKE<GridAnalysis>("analysis_grid", { progress }, options),
+	/**
+	 * Runs the structure analysis (sections, vocal space, key) for the currently
+	 * imported audio under the supplied grid on a blocking worker thread,
+	 * streaming stage progress over `progress` (plan S06). Results are cached
+	 * below the cache directory keyed by the audio content hash.
+	 */
+	analysisStructure: (grid: Grid, progress: Channel<AnalysisProgress>, options?: InvokeOptions) => __TAURI_INVOKE<StructureAnalysis_Serialize>("analysis_structure", { grid, progress }, options),
 	/** Cancels any active grid analysis. */
 	analysisCancel: (options?: InvokeOptions) => __TAURI_INVOKE<void>("analysis_cancel", undefined, options),
 	/** Sets (or clears) the musical grid the engine metronome follows. */
@@ -126,7 +133,13 @@ export type AnalysisStage =
 /**  Robust constant-grid fit. */
 "fittingGrid" | 
 /**  Meter and downbeat detection. */
-"detectingMeter";
+"detectingMeter" | 
+/**  Song-structure segmentation over bar-synchronous features (S06). */
+"detectingSections" | 
+/**  Vocal-space estimation per beat (S06). */
+"estimatingVocalSpace" | 
+/**  Musical key estimation (S06, optional). */
+"estimatingKey";
 
 /**  Folders the user can open from the UI. */
 export type AppFolder = 
@@ -294,6 +307,37 @@ export type CommandError_Serialize = {
 	details?: string,
 };
 
+/**  A detected song section (kind, bar span, confidence, repetition group). */
+export type DetectedSection = DetectedSection_Serialize | DetectedSection_Deserialize;
+
+/**  A detected song section (kind, bar span, confidence, repetition group). */
+export type DetectedSection_Deserialize = {
+	/**  Heuristic section type. */
+	kind: SectionKind,
+	/**  0-based start bar. */
+	startBar: number,
+	/**  Length in bars (≥ 1). */
+	barCount: number,
+	/**  Detection confidence `0..=1`. */
+	confidence: number | null,
+	/**  Repetition group id (sections sharing a cluster), `None` when unique. */
+	clusterId?: number | null,
+};
+
+/**  A detected song section (kind, bar span, confidence, repetition group). */
+export type DetectedSection_Serialize = {
+	/**  Heuristic section type. */
+	kind: SectionKind,
+	/**  0-based start bar. */
+	startBar: number,
+	/**  Length in bars (≥ 1). */
+	barCount: number,
+	/**  Detection confidence `0..=1`. */
+	confidence: number | null,
+	/**  Repetition group id (sections sharing a cluster), `None` when unique. */
+	clusterId?: number | null,
+};
+
 /**  Payload emitted with [`AUDIO_DEVICE_CHANGED_EVENT`]. */
 export type DeviceChangedPayload = DeviceChangedPayload_Serialize | DeviceChangedPayload_Deserialize;
 
@@ -389,6 +433,23 @@ export type InspectorTab =
 "rhymes" | 
 /**  AI assistant (S12). */
 "ai";
+
+/**  Estimated musical key of the whole song. */
+export type KeyEstimate = {
+	/**  Root pitch class (`0` = C … `11` = B). */
+	root: number,
+	/**  Major or minor. */
+	mode: KeyMode,
+	/**  Estimation confidence `0..=1`. */
+	confidence: number | null,
+};
+
+/**  Major/minor mode of an estimated musical key. */
+export type KeyMode = 
+/**  Major key. */
+"major" | 
+/**  Minor key. */
+"minor";
 
 /**  Manual timing override for a single lyric line (tap-to-sync, S08). */
 export type LineTiming = {
@@ -787,6 +848,39 @@ export type SongLanguage =
 "de" | 
 /**  English. */
 "en";
+
+/**  Result of the structure analysis (plan S06). */
+export type StructureAnalysis = StructureAnalysis_Serialize | StructureAnalysis_Deserialize;
+
+/**  Result of the structure analysis (plan S06). */
+export type StructureAnalysis_Deserialize = {
+	/**  Detected sections forming a gapless bar partition from bar 0 (D10). */
+	sections: DetectedSection_Deserialize[],
+	/**
+	 *  Vocal-space score per beat (`0..=1`, 1 = lots of room for singing),
+	 *  starting at the first beat of bar 1.
+	 */
+	vocalSpace: (number | null)[],
+	/**  Total number of bars covered (last section ends here). */
+	totalBars: number,
+	/**  Estimated musical key, when chroma evidence is strong enough. */
+	key?: KeyEstimate | null,
+};
+
+/**  Result of the structure analysis (plan S06). */
+export type StructureAnalysis_Serialize = {
+	/**  Detected sections forming a gapless bar partition from bar 0 (D10). */
+	sections: DetectedSection_Serialize[],
+	/**
+	 *  Vocal-space score per beat (`0..=1`, 1 = lots of room for singing),
+	 *  starting at the first beat of bar 1.
+	 */
+	vocalSpace: (number | null)[],
+	/**  Total number of bars covered (last section ends here). */
+	totalBars: number,
+	/**  Estimated musical key, when chroma evidence is strong enough. */
+	key?: KeyEstimate | null,
+};
 
 /**  Accessibility preferences the webview cannot read itself. */
 export type SystemAppearance = SystemAppearance_Serialize | SystemAppearance_Deserialize;

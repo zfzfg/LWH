@@ -8,6 +8,7 @@ import { usePlatform } from '@/lib/platform';
 import type { Project } from '@/lib/project/types';
 import { executeCommand, isCommandAvailable, useCommandBus } from '@/lib/shortcuts/command-bus';
 import { useShortcutText } from '@/lib/shortcuts/format';
+import { keyLabel } from '@/lib/structure/key-label';
 import { cancelBeatAnalysis, useAudioStore } from '@/store/audioStore';
 
 interface ToolbarProps {
@@ -21,7 +22,7 @@ interface ToolbarProps {
  * panel toggle + project, song facts, actions. Every action is also in the menu.
  */
 export function Toolbar({ project, sidebarShown, inspectorShown }: ToolbarProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const platform = usePlatform();
   const backend = useOptionalBackend();
   // Re-render when commands come and go, so disabled states stay current.
@@ -31,6 +32,10 @@ export function Toolbar({ project, sidebarShown, inspectorShown }: ToolbarProps)
   const analysisStatus = useAudioStore((s) => s.analysisStatus);
   const analysisPercent = useAudioStore((s) => s.analysisProgress?.percent ?? 0);
   const analyzing = analysisStatus === 'running';
+  const structureKey = useAudioStore((s) => s.structureResult?.key ?? null);
+  const keyText = structureKey
+    ? keyLabel(structureKey, i18n.language, t('key.major'), t('key.minor'))
+    : null;
 
   return (
     <header
@@ -53,6 +58,15 @@ export function Toolbar({ project, sidebarShown, inspectorShown }: ToolbarProps)
 
       <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center justify-center gap-2">
         <GridPopover project={project} />
+        {keyText && (
+          <span
+            aria-label={t('key.label', { key: keyText })}
+            title={t('key.label', { key: keyText })}
+            className="tabular hidden shrink-0 rounded-control bg-fill-subtle px-2 py-0.5 font-mono text-footnote whitespace-nowrap text-fg-2 min-[900px]:inline"
+          >
+            {keyText}
+          </span>
+        )}
         <span className="tabular hidden font-mono text-footnote text-fg-3 min-[900px]:inline">
           <span
             aria-label={t('shell.toolbar.songLanguage', {

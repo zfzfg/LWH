@@ -4,6 +4,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use lwh_core::analysis::structure::{
+    StructureAnalysis, analyze_structure, structure_cache_file_name,
+};
 use lwh_core::analysis::{
     AnalysisProgress, AnalysisStage, GridAnalysis, analysis_cache_file_name, analyze_grid,
 };
@@ -83,6 +86,84 @@ pub async fn analysis_grid(
     {
         log::warn!(
             "could not write analysis cache {}: {err}",
+            cache_file.display()
+        );
+    }
+    Ok(analysis)
+}
+
+/// Cache path for a structure result: `<cache>/analysis/<hash>-structure-v1.json` (S06).
+fn structure_cache_path(state: &AppState, hash: &str) -> PathBuf {
+    state
+        .paths
+        .cache
+        .join("analysis")
+        .join(structure_cache_file_name(hash))
+}
+
+/// Runs the structure analysis (sections, vocal space, key) for the currently
+/// imported audio under the supplied grid on a blocking worker thread,
+/// streaming stage progress over `progress` (plan S06). Results are cached
+/// below the cache directory keyed by the audio content hash.
+#[tauri::command]
+pub async fn analysis_structure(
+    state: State<'_, AppState>,
+    grid: Grid,
+    progress: Channel<AnalysisProgress>,
+) -> Result<StructureAnalysis, CommandError> {
+    let imported = state.audio.imported().ok_or_else(|| {
+        CommandError::from(lwh_core::Error::InvalidArgument("no audio imported".into()))
+    })?;
+
+    let cache_file = structure_cache_path(&state, &imported.hash);
+    // The cached partition is only valid for the same grid span; a grid
+    // change changes the bar count, so recompute when it no longer fits.
+    let duration_sec = imported.analysis_mono_22k.len() as f64 / f64::from(ANALYSIS_SAMPLE_RATE);
+    let expected_bars = lwh_core::analysis::structure::total_bars_for(&grid, duration_sec);
+    if let Ok(bytes) = std::fs::read(&cache_file)
+        && let Ok(cached) = serde_json::from_slice::<StructureAnalysis>(&bytes)
+        && cached.total_bars == expected_bars
+    {
+        let _ = progress.send(AnalysisProgress {
+            stage: AnalysisStage::EstimatingKey,
+            percent: 100,
+        });
+        return Ok(cached);
+    }
+
+    let token = state.analysis.begin();
+    let worker_token = Arc::clone(&token);
+    let samples = Arc::clone(&imported);
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        analyze_structure(
+            &samples.analysis_mono_22k,
+            ANALYSIS_SAMPLE_RATE,
+            &grid,
+            &worker_token,
+            &mut |p| {
+                let _ = progress.send(p);
+            },
+        )
+    })
+    .await
+    .map_err(|err| CommandError::internal(format!("structure analysis task panicked: {err}")))?;
+
+    let analysis = match result {
+        Ok(a) => a,
+        Err(err) => {
+            state.analysis.abort(&token);
+            return Err(CommandError::from(err));
+        }
+    };
+    if token.load(Ordering::Relaxed) || !state.analysis.finish(&token) {
+        return Err(CommandError::from(lwh_core::Error::Cancelled));
+    }
+
+    if let Ok(bytes) = serde_json::to_vec(&analysis)
+        && let Err(err) = lwh_core::io::write_atomic(&cache_file, &bytes)
+    {
+        log::warn!(
+            "could not write structure cache {}: {err}",
             cache_file.display()
         );
     }

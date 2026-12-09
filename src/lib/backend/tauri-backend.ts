@@ -16,6 +16,7 @@ import {
   type GridAnalysis as BindingsGridAnalysis,
   type ImportProgress,
   type PlaybackStatus as BindingsPlaybackStatus,
+  type StructureAnalysis as BindingsStructureAnalysis,
 } from './bindings';
 import { TauriMenu } from './tauri-menu';
 import type {
@@ -34,6 +35,7 @@ import type {
   PlaybackSubscription,
   Settings,
   SettingsPatch,
+  StructureAnalysis,
   SystemAppearance,
   Unlisten,
   WindowKind,
@@ -80,6 +82,27 @@ function normalizeGridAnalysis(raw: BindingsGridAnalysis): GridAnalysis {
       score: c.score ?? 0,
     })),
     tempoStability: raw.tempoStability ?? 0,
+  };
+}
+
+function normalizeStructureAnalysis(raw: BindingsStructureAnalysis): StructureAnalysis {
+  return {
+    sections: raw.sections.map((s) => ({
+      kind: s.kind,
+      startBar: s.startBar,
+      barCount: s.barCount,
+      confidence: s.confidence ?? 0,
+      clusterId: s.clusterId ?? null,
+    })),
+    vocalSpace: raw.vocalSpace.map((v) => v ?? 0),
+    totalBars: raw.totalBars,
+    key: raw.key
+      ? {
+          root: raw.key.root,
+          mode: raw.key.mode,
+          confidence: raw.key.confidence ?? 0,
+        }
+      : null,
   };
 }
 
@@ -228,6 +251,17 @@ export class TauriBackend implements Backend {
       channel.onmessage = onProgress;
     }
     return normalizeGridAnalysis(await commands.analysisGrid(channel));
+  }
+
+  async analyzeStructure(
+    grid: Grid,
+    onProgress?: (progress: AnalysisProgress) => void,
+  ): Promise<StructureAnalysis> {
+    const channel = new Channel<AnalysisProgress>();
+    if (onProgress) {
+      channel.onmessage = onProgress;
+    }
+    return normalizeStructureAnalysis(await commands.analysisStructure(grid, channel));
   }
 
   cancelAnalysis(): Promise<void> {

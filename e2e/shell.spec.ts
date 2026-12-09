@@ -126,6 +126,41 @@ test('grid popover and metronome toggle', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('sections, vocal space and key chip (S06)', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('/?demo=1&platform=windows');
+  await expect(page.getByRole('heading', { name: 'Nachtlicht', level: 1 })).toBeVisible();
+  await expect(page.getByTestId('section-track')).toBeVisible();
+  await expect(page.getByText(/^(a-Moll|A minor)$/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /Strophe 1|Verse 1/ }).first()).toBeVisible();
+  await page.screenshot(shot('sections'));
+
+  // Drag the first boundary (intro|verse) to the right by roughly two bars.
+  const handle = page.getByTestId('section-boundary-0');
+  await expect(handle).toHaveAttribute('aria-valuenow', '4');
+  const box = await handle.boundingBox();
+  expect(box).not.toBeNull();
+  if (box) {
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 44, box.y + box.height / 2);
+    await page.mouse.up();
+  }
+  const newNow = Number(await handle.getAttribute('aria-valuenow'));
+  expect(newNow).toBeGreaterThanOrEqual(5);
+
+  // Double-click the verse block to rename inline; undo restores the name.
+  await page.locator('[data-section-id]').nth(1).dblclick();
+  const input = page.getByPlaceholder(/Section name|Sektionsname|Name der Sektion/);
+  await expect(input).toBeVisible();
+  await input.fill('Umbenannt');
+  await input.press('Enter');
+  await expect(page.getByRole('button', { name: /Umbenannt/ }).first()).toBeVisible();
+  await page.keyboard.press('Control+z');
+  await expect(page.getByRole('button', { name: /Umbenannt/ }).first()).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
 test('settings window', async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto('/?platform=windows#/settings');

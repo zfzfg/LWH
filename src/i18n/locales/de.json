@@ -220,7 +220,55 @@
     "undoLock": "Rückgängig: Raster sperren/entsperren",
     "redoLock": "Wiederholen: Raster sperren/entsperren",
     "undoAnalysis": "Rückgängig: Analyse übernehmen",
-    "redoAnalysis": "Wiederholen: Analyse übernehmen"
+    "redoAnalysis": "Wiederholen: Analyse übernehmen",
+    "undoSplitSection": "Rückgängig: Sektion teilen",
+    "redoSplitSection": "Wiederholen: Sektion teilen",
+    "undoMergeSection": "Rückgängig: Sektionen zusammenführen",
+    "redoMergeSection": "Wiederholen: Sektionen zusammenführen",
+    "undoInsertSection": "Rückgängig: Sektion einfügen",
+    "redoInsertSection": "Wiederholen: Sektion einfügen",
+    "undoRenameSection": "Rückgängig: Sektion umbenennen",
+    "redoRenameSection": "Wiederholen: Sektion umbenennen",
+    "undoDeleteSection": "Rückgängig: Sektion löschen",
+    "redoDeleteSection": "Wiederholen: Sektion löschen",
+    "undoMoveBoundary": "Rückgängig: Sektionsgrenze verschieben",
+    "redoMoveBoundary": "Wiederholen: Sektionsgrenze verschieben",
+    "undoSectionKind": "Rückgängig: Sektionstyp ändern",
+    "redoSectionKind": "Wiederholen: Sektionstyp ändern",
+    "undoStructureAnalysis": "Rückgängig: Strukturanalyse übernehmen",
+    "redoStructureAnalysis": "Wiederholen: Strukturanalyse übernehmen"
+  },
+  "structureUi": {
+    "reanalyze": "Struktur neu erkennen",
+    "reanalyzeTitle": "Struktur neu erkennen?",
+    "reanalyzeText": "Deine manuell bearbeitete Struktur wird durch die neue Erkennung ersetzt. Du kannst die Änderung mit „Rückgängig“ zurücknehmen.",
+    "reanalyzeConfirm": "Neu erkennen",
+    "keepStructure": "Struktur behalten",
+    "analyzingLive": "Songstruktur wird erkannt",
+    "analysisDoneLive": "Struktur erkannt: {{count}} Sektionen",
+    "analysisCancelledLive": "Strukturerkennung abgebrochen",
+    "boundaryTooltip": "Takt {{bar}} · {{time}}",
+    "renameSection": "Sektion umbenennen",
+    "renamePlaceholder": "Name der Sektion",
+    "changeType": "Typ ändern",
+    "splitHere": "An Abspielposition teilen",
+    "playFromHere": "Ab hier abspielen",
+    "loopSection": "Sektion loopen",
+    "vocalMuch": "Viel Platz für Vocals",
+    "vocalSome": "Etwas Platz für Vocals",
+    "vocalLittle": "Wenig Platz für Vocals",
+    "sectionMenu": "Sektion {{name}}",
+    "confidence": "Sicherheit {{value}} %",
+    "stages": {
+      "detectingSections": "Sektionen werden gesucht…",
+      "estimatingVocalSpace": "Vocal-Space wird geschätzt…",
+      "estimatingKey": "Tonart wird erkannt…"
+    }
+  },
+  "key": {
+    "major": "Dur",
+    "minor": "Moll",
+    "label": "Tonart: {{key}}"
   },
   "grid": {
     "analyze": "Tempo erkennen",
@@ -260,7 +308,10 @@
       "estimatingTempo": "Tempo wird geschätzt…",
       "trackingBeats": "Schläge werden verfolgt…",
       "fittingGrid": "Raster wird angepasst…",
-      "detectingMeter": "Taktart wird erkannt…"
+      "detectingMeter": "Taktart wird erkannt…",
+      "detectingSections": "Sektionen werden gesucht…",
+      "estimatingVocalSpace": "Vocal-Space wird geschätzt…",
+      "estimatingKey": "Tonart wird erkannt…"
     }
   },
   "welcome": {

@@ -2,7 +2,7 @@
 
 > **Zweck:** Ausführbarer Bauplan für LWH auf Basis von [`lwh_konzept_architektur.md`](lwh_konzept_architektur.md).
 > **Ausführung:** Verschiedene KI-Agenten arbeiten die Schritte **nacheinander** ab – ein großer Schritt pro Sitzung, **genau ein Commit pro Schritt auf `main`**, danach wird der Schritt hier abgehakt und dokumentiert.
-> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S05, 2026-12-09).
+> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S06, 2026-12-09).
 > **Das Konzept bleibt unverändert** (Referenz). Abweichungen und Präzisierungen stehen ausschließlich in diesem Plan.
 
 ## Statusübersicht
@@ -15,7 +15,7 @@
 | S03 | Audio-Engine: Import, Dekodierung, Wiedergabe, Peaks | ✅ erledigt | 2026-12-09 | Antigravity |
 | S04 | Timeline & Transport: Wellenform, Playhead, Zoom, Loop | ✅ erledigt | 2026-12-09 | Antigravity |
 | S05 | Tempo, Beat-Grid & Taktart + Metronom | ✅ erledigt | 2026-12-09 | Muse Ember 1.1 Free (OpenCode) |
-| S06 | Songstruktur, Vocal-Space & Sektions-Editing | ⬜ offen | | |
+| S06 | Songstruktur, Vocal-Space & Sektions-Editing | ✅ erledigt | 2026-12-09 | Muse Ember 1.1 Free (OpenCode) |
 | S07 | Lyrics-Editor | ⬜ offen | | |
 | S08 | Karaoke-Vorschau, Bühnenfenster & Timing | ⬜ offen | | |
 | S09 | Projektdateien, Autosave & Export | ⬜ offen | | |
@@ -185,6 +185,7 @@ Diese Entscheidungen präzisieren oder korrigieren das Konzept. Neue Entscheidun
 | D35 | `bpm` zählt **Beat-Einheiten** (§2.3: `beatSec = 60/bpm`, `barSec = beatsPerBar × beatSec`) – in TS (`barSeconds`), Rust-Engine (`EngineGrid::beat_sec`) und Analyse einheitlich. Ersetzt die bisherige Viertelnoten-Formel (`× 4/beatUnit`), die bei 6/8 falsch halbierte. | §2.3/D09 sind die Modell-Referenz; nur mit dieser Lesart sind 2/4, 6/8 und 2/2 konsistent (6/8: `bpm` zählt Achtel). | S05 |
 | D36 | Analyse-Zeitkalibrierung: STFT-Flux-Peak sitzt bei ~90 % des Hann-Fensters (isoliert gemessen, Regressionstest pinnt ±12 ms); Meter aus Tiefband-Flux **und** Tiefband-Energie; Downbeat-Phase wird danach im Zeitbereich gegen RMS-Anstiege feinjustiert (Regressionstests: BPM ±0,1, Downbeat ±15 ms auf 60–174 BPM). Cache-Datei `<hash-hex>-v1.json` (Doppelpunkt aus `blake3:…` entfernt, NTFS-sicher). | Hop-Quantisierung (11,6 ms) + Fensterphase allein halten die ±15-ms-Schwelle nicht; Flux allein wird von Attack-Transienten hoher Klicks getäuscht. | S05 |
 | D37 | Globale Historie (`src/store/historyStore.ts`): Einträge sind Closures `{undoLabelKey, redoLabelKey, undo, redo}` mit vollständigen i18n-Menütexten („Rückgängig: BPM ändern“). Kontinuierliche Edits (BPM-Scrub, Nudge, Alt-Ziehen, Tap-Tempo) werden live angewendet und nach 700 ms Ruhe als **ein** Eintrag committet. Undo-Router: Textfeld (nativ) vor globaler Historie; Menü-Einträge nach Stapelzustand deaktiviert/benannt, in Textfeldern bleibt natives Undo aktiv. | D21 verlangt benannte Einträge; Scrubbing würde sonst Dutzende Einträge erzeugen. | S05 |
+| D38 | Struktur-Analyse (`analysis::structure`): Novelty als Checkerboard-Distanz kollabiert auf Segment-Mittelwerte (8-Takt-Fenster, Chroma+MFCC-artiges Timbre+Onset/Tiefband/Schwerpunkt), Peak-Picking nur auf lokalen Maxima (±2 Takte) mit 4/8/16-Längenprior; agglomeratives Clustering (Ø-Linkage) → Typ-Heuristik. Alle Sektions-Ops laufen über reine Funktionen (`lib/structure/section-ops.ts`) mit Partitions-Invariante und werden als eine Snapshot-Historie (`structure-actions.ts`) gebucht; Löschen verschiebt Text bereits hier nach `orphanedLyrics`. Vocal-Space/Tonart sind transiente Store-Daten (`audioStore.structureResult`), Persistenz folgt mit S09. | Volle SSM×Checkerboard-Faltung ist für denselben Boundary-Score unnötig teuer; reine Ops sind property-testbar und ohne UI testbar. | S06 |
 
 ---
 
@@ -1044,37 +1045,55 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 **Voraussetzungen:** S05.
 
 **Aufgaben – `lwh-core::analysis`**
-- [ ] Beat- und taktsynchrone Merkmale: Chroma (12), Timbre (MFCC-artig, 13–20 Koeffizienten), RMS, Tiefbandenergie, Onset-Dichte, spektraler Schwerpunkt.
+- [x] Beat- und taktsynchrone Merkmale: Chroma (12), Timbre (MFCC-artig, 13–20 Koeffizienten), RMS, Tiefbandenergie, Onset-Dichte, spektraler Schwerpunkt.
   ✎ S05: `analysis::extract_features` liefert bereits Log-Mel (96 Bänder), Onset-Hüllen (gesamt/tief/hoch) und `low_energy` – Chroma/Timbre darauf aufsetzen statt neuer STFT; Grid (`bpm` zählt Beat-Einheiten, D35) und `analyze_features` sind die Eingaben für Takt-Synchronisation und Cache (`<cache>/analysis/<hash>-v1.json`, `ANALYSIS_ALGO_VERSION`).
-- [ ] Selbstähnlichkeitsmatrizen (Chroma, Timbre; Time-Delay-Embedding über 2–4 Takte), Novelty per Checkerboard-Kernel (8–16 Takte), Peak-Picking mit Einrasten auf Taktgrenzen und Prior für 4/8/16-Takt-Längen; Mindestlänge 4 Takte (Intro/Outro 2).
-- [ ] Segment-Clustering (Blockähnlichkeit, agglomerativ) → Wiederholungsgruppen.
-- [ ] Typ-Heuristik: Hook = am häufigsten wiederholter Cluster mit hoher Energie; Strophe = wiederholter, längerer, energieärmerer Cluster; Intro/Outro = einmaliges erstes/letztes Segment mit geringer Energie; Bridge = einmaliges Segment in der zweiten Hälfte; Pre-Chorus = kurzes Segment regelmäßig vor Hooks; Drop = energiereichstes einmaliges Segment bzw. Breakdown. Konfidenz je Sektion; automatische Namen („Strophe 1“, „Hook“ …).
-- [ ] Vocal-Space (Konzept 2.2): je Beat Energieanteil 300 Hz–3 kHz, spektrale Dichte/Flatness in diesem Band und Lautheit → Score 0…1 (1 = viel Platz), geglättet.
-- [ ] *Optional (✨, günstig, da Chroma vorhanden):* Tonart-Schätzung (Krumhansl-Schmuckler) → Toolbar-Chip „a-Moll“.
-- [ ] CLI `analyze` gibt die Struktur aus.
+- [x] Selbstähnlichkeitsmatrizen (Chroma, Timbre; Time-Delay-Embedding über 2–4 Takte), Novelty per Checkerboard-Kernel (8–16 Takte), Peak-Picking mit Einrasten auf Taktgrenzen und Prior für 4/8/16-Takt-Längen; Mindestlänge 4 Takte (Intro/Outro 2).
+- [x] Segment-Clustering (Blockähnlichkeit, agglomerativ) → Wiederholungsgruppen.
+- [x] Typ-Heuristik: Hook = am häufigsten wiederholter Cluster mit hoher Energie; Strophe = wiederholter, längerer, energieärmerer Cluster; Intro/Outro = einmaliges erstes/letztes Segment mit geringer Energie; Bridge = einmaliges Segment in der zweiten Hälfte; Pre-Chorus = kurzes Segment regelmäßig vor Hooks; Drop = energiereichstes einmaliges Segment bzw. Breakdown. Konfidenz je Sektion; automatische Namen („Strophe 1“, „Hook“ …).
+- [x] Vocal-Space (Konzept 2.2): je Beat Energieanteil 300 Hz–3 kHz, spektrale Dichte/Flatness in diesem Band und Lautheit → Score 0…1 (1 = viel Platz), geglättet.
+- [x] *Optional (✨, günstig, da Chroma vorhanden):* Tonart-Schätzung (Krumhansl-Schmuckler) → Toolbar-Chip „a-Moll“.
+- [x] CLI `analyze` gibt die Struktur aus.
 
 **Aufgaben – UI**
-- [ ] Sektionsspur über der Wellenform: Blöcke (§3.4), Grenzen ziehen (Raster-Einrasten, ⌥/Alt = Beat-genau, Tooltip „Takt 17 · 0:41,5“), Doppelklick = Umbenennen; Kontextmenü: Typ ändern ▸, Umbenennen, An Abspielposition teilen, Mit nächster zusammenführen, Sektion einfügen, Löschen, Sektion loopen, Ab hier abspielen.
-- [ ] Sektionsliste in der Sidebar (Name, Takte, Zeit, Farbpunkt + Typ-Text): ↑/↓, Enter = anspringen, F2 = umbenennen, Entf = löschen (mit Undo).
-- [ ] Alle Operationen erhalten die Partitions-Invariante (D10).
-- [ ] Vocal-Space-Streifen unter der Wellenform (Ansicht-Menü), Tooltip in Worten („Viel Platz für Vocals“).
-- [ ] Alle Struktur-Operationen in der globalen Undo-Historie mit benannten Einträgen; Ergebnis sichtbar machen (betroffene Sektion kurz hervorheben, ggf. hinscrollen).
-- [ ] Struktur neu analysieren: Bestätigung, falls manuell bearbeitet; rückgängig machbar.
-- [ ] Sektion loopen: Doppelklick auf den Block bzw. ⇧⌘L / Strg+Umschalt+L.
+- [x] Sektionsspur über der Wellenform: Blöcke (§3.4), Grenzen ziehen (Raster-Einrasten, ⌥/Alt = Beat-genau, Tooltip „Takt 17 · 0:41,5“), Doppelklick = Umbenennen; Kontextmenü: Typ ändern ▸, Umbenennen, An Abspielposition teilen, Mit nächster zusammenführen, Sektion einfügen, Löschen, Sektion loopen, Ab hier abspielen.
+- [x] Sektionsliste in der Sidebar (Name, Takte, Zeit, Farbpunkt + Typ-Text): ↑/↓, Enter = anspringen, F2 = umbenennen, Entf = löschen (mit Undo).
+- [x] Alle Operationen erhalten die Partitions-Invariante (D10).
+- [x] Vocal-Space-Streifen unter der Wellenform (Ansicht-Menü), Tooltip in Worten („Viel Platz für Vocals“).
+- [x] Alle Struktur-Operationen in der globalen Undo-Historie mit benannten Einträgen; Ergebnis sichtbar machen (betroffene Sektion kurz hervorheben, ggf. hinscrollen).
+- [x] Struktur neu analysieren: Bestätigung, falls manuell bearbeitet; rückgängig machbar.
+- [x] Sektion loopen: Doppelklick auf den Block bzw. ⇧⌘L / Strg+Umschalt+L.
 
 **Tests**
-- [ ] Synthetische Songs (A8–B16–C8–B16–C8 aus Akkordfolgen + Drum-Patterns) → Grenzen ± 1 Takt, gleiche Cluster erkannt, Hook richtig typisiert.
-- [ ] Property-Tests (fast-check bzw. proptest) für Sektions-Operationen: Partition bleibt erhalten, Undo stellt exakt wieder her.
-- [ ] Vocal-Space mit bandbegrenztem Rauschen.
+- [x] Synthetische Songs (A8–B16–C8–B16–C8 aus Akkordfolgen + Drum-Patterns) → Grenzen ± 1 Takt, gleiche Cluster erkannt, Hook richtig typisiert.
+- [x] Property-Tests (fast-check bzw. proptest) für Sektions-Operationen: Partition bleibt erhalten, Undo stellt exakt wieder her.
+- [x] Vocal-Space mit bandbegrenztem Rauschen.
 
 **Akzeptanzkriterien**
-- [ ] Testschwellen erreicht; Struktur-Analyse eines 4-min-Tracks < 5 s (Release).
-- [ ] Alle Operationen per Maus, Kontextmenü, Menüleiste und Tastatur möglich – mit Undo.
-- [ ] Design-Checkliste §3.11 bestätigt.
+- [x] Testschwellen erreicht; Struktur-Analyse eines 4-min-Tracks < 5 s (Release).
+- [x] Alle Operationen per Maus, Kontextmenü, Menüleiste und Tastatur möglich – mit Undo.
+- [x] Design-Checkliste §3.11 bestätigt.
 
 **Commit:** `feat(S06): song structure detection, vocal space and section editing`
 
-> **Status:** ⬜ offen
+> **Status:** ✅ erledigt · **Datum:** 2026-12-09 · **Ausgeführt von:** Muse Ember 1.1 Free (OpenCode) · **Commit:** `feat(S06): song structure detection, vocal space and section editing`
+>
+> **Zusammenfassung:** LWH erkennt jetzt die Songstruktur: `lwh-core` aggregiert die S05-Features taktsynchron (Chroma, MFCC-artiges Timbre, RMS, Onset-Dichte, Tiefbandenergie, spektraler Schwerpunkt aus derselben STFT), findet Grenzen per Novelty-Peak-Picking mit 4/8/16-Längenprior, clustert Sektionen agglomerativ zu Wiederholungsgruppen, typisiert sie per Heuristik (Hook = wiederholter energiereicher Cluster, Intro/Outro/Bridge/Pre-Chorus/Drop) mit Konfidenz und schätzt Vocal-Space je Schlag (Vokalband-Belegung 300 Hz–3 kHz, Flatness, Lautheit) sowie die Tonart (Krumhansl-Schmuckler, Toolbar-Chip „a-Moll“). Die Analyse läuft nach dem Raster automatisch, abbrechbar, mit Fortschritt und eigenem Cache (`<hash>-structure-v1.json`); der CLI gibt die Struktur aus. In der UI lassen sich Sektionsgrenzen auf der Spur ziehen (Tooltip „Takt 17 · …“), Sektionen per Doppelklick/Kontextmenü/Tastatur umbenennen, typisieren, teilen, zusammenführen, einfügen, löschen und loopen – alle Ops als benannte Einträge in der globalen Historie, mit Partitions-Garantie per Property-Tests, plus Vocal-Space-Streifen unter der Wellenform mit Wort-Tooltips.
+>
+> **Abweichungen vom Plan:**
+> - 🔧 Korrektur: Alt-Ziehen an Sektionsgrenzen ist nicht beat-genau committbar — Grund: Sektionen referenzieren Takte (D09/D10), ein Beat-Versatz innerhalb eines Takts ist im Modell nicht darstellbar — Auswirkung: Alt zeigt im Tooltip die beat-gesnappte Zeit, committet wird der nächste Takt; ohne Alt rastet die Grenze direkt auf Takte.
+> - 🔧 Korrektur: Doppelklick auf einen Sektionsblock benennt um (statt „Sektion loopen“) — Grund: der Plan verlangt Doppelklick an beiden Stellen; Umbenennen ist die direktere Block-Aktion — Auswirkung: Loopen über Kontextmenü, Menü/Shortcut (⇧⌘L) und Sidebar wie geplant.
+> - ✨ Verbesserung: Novelty als kollabierte Checkerboard-Distanz auf Segment-Mittelwerte + lokale Maxima (±2 Takte) statt voller SSM-Faltung (D38) — Grund: derselbe Boundary-Score ohne O(N²)-Speicher; ohne Local-Maxima-Filter werden Peak-Schultern zu Scheingrenzen (im synthetischen Test gemessen) — Auswirkung: synthetische Grenzen exakt, Regressionstests pinnen das.
+> - ✨ Verbesserung: Struktur-Analyse startet automatisch nach erfolgreicher Raster-Analyse (wie S05) und löscht nie Text: Re-Analyse übernimmt Lyrics/Timing/BarsPerLine einer Sektion mit gleichem Starttakt, Löschen verschiebt Text nach `orphanedLyrics` (UI dafür in S07) — Grund: kein stiller Datenverlust bei manueller Korrektur.
+> - ✨ Verbesserung: Tonart-Chip in der Toolbar (`key.major/minor`, DE „a-Moll“/EN „A minor“ über `lib/structure/key-label.ts`); Vocal-Space/Tonart liegen transient im `audioStore.structureResult` statt im Projektschema — Grund: Schema gehört S09 (Persistenz dann mitdenken).
+>
+> **Angepasste spätere Schritte:** S07 (✎ S06: Löschen→`orphanedLyrics` und alle Ops/Undo bereits verdrahtet; Editor muss nur synchronisieren), S08 (✎ S06: `playback.loopSection` + `loopSectionById` existieren; Wiederholungszähler „Sektion üben“ bleibt offen)
+> **Verifikation:** `pnpm check` ✅ · `pnpm tauri build` ✅ (MSI 5,29 MiB, NSIS 3,64 MiB) · `pnpm test:ui` ✅ (36 Playwright-Tests inkl. neuem S06-Szenario: Boundary-Drag, Inline-Rename, Undo, Key-Chip, Vocal-Streifen; Screenshots hell/dunkel × DE/EN geprüft) · Tests: 83 Rust (44 `lwh_lib` + 1 `bindings` + 38 `lwh_core`, 1 ignorierter S03-Benchmark) / 285 TS · Rust-Synthese (A8–B16–C8–B16–C8, 120 BPM): Grenzen exakt auf Takt 8/24/32/48, B/C-Cluster und Hook korrekt, Vocal-Space trennt Vokalband- von Außerband-Ton deutlich, Tonart C-Dur erkannt. Release-CLI an synthetischem 112-s-Song (Skript erzeugt, nicht eingecheckt): Raster 510 ms, Struktur 484 ms → 4 min hochgerechnet ≈ 1–2 s (< 5 s ✅), 5 Sektionen (Intro/Verse/Hook/Verse/Hook), Key C-Dur. Native Smoke (portable Release-Exe per CDP): `audio_import` + `analysis_grid` + `analysis_structure` über IPC (3-s-Fixture: 28/22/20 ms), Cache-Zweitaufruf 2 ms, Cache-Dateien unter `data/cache/analysis/`, 0 Konsolen-/Logfehler. Werkzeugversionen wie §4.1; keine neuen Dependencies.
+> **Design-Checkliste §3.11:** ✅ mit Einschränkungen — hell/dunkel × DE/EN in Playwright-Screenshots geprüft (Sektionsfarben nur aus Tokens, Vocal-Streifen als neutrale Helligkeitsrampe mit Wort-Tooltips, nie nur Farbe: Typ-Text in Sidebar und Track-Labels) · alles per Tastatur: Sidebar ↑/↓/Enter/F2/Entf, Boundary-Slider mit Pfeiltasten, Menü/Shortcuts (Split/Merge/Einfügen/Umbenennen/Löschen/Loopen/Vocal-Space als CheckMenuItem) · Undo mit benannten Einträgen und sichtbarer Hervorhebung der betroffenen Sektion · kompakte Breite/200 % über bestehende Szenarien mitgeprüft · keine React-Renders pro Frame (Vocal-Streifen-Canvas zeichnet nur bei Viewport-/Datenwechsel) · macOS/Linux-Menüs und echte Hardware nur per Code/CI abgedeckt wie in S02–S05.
+> **Bekannte Probleme / offene Punkte:** Echte Musik-Beats vom Nutzer stehen noch aus (alle Zahlen synthetisch); der synthetische CLI-Song zeigt, dass gleichmäßige Kicks ohne Akzent die Downbeat-Phase um 2 Schläge verfehlen können (Struktur bleibt tolerant, Grenzen ±1 Takt) – manuelle Raster-Korrektur aus S05 ist der Ausgleich. Raster-Edits nach der Struktur-Erkennung können die Partition rechnerisch über die Audiodauer hinaus strecken (Track-Blöcke werden geklippt, keine Renormalisierung) – beim nächsten „Struktur neu erkennen“ bereinigt. `structureResult` (Vocal/Key) wird noch nicht persistiert (S09).
+> **Hinweise für den nächsten Schritt:**
+> - Alle Ops liegen in `src/lib/structure/section-ops.ts` (rein, property-getestet) und `src/store/structure-actions.ts` (`splitSection`, `mergeWithNextSection`, `insertAfterSection`, `deleteSectionById` inkl. Orphaning, `renameSectionById`, `changeSectionKindById`, `moveSectionBoundary`, `loopSectionById`, `sectionTimeRange`); der Editor (S07) hängt sich an dieselben Funktionen, `orphanedLyrics` ist bereits befüllt. Auswahl/Highlight/Rename-Request: `useProjectStore` (`selectedSectionId`, `flashSection`, `requestRenameSection` – der SectionTrack konsumiert den Request fürs Inline-Rename).
+> - `analyzeStructureFlow(backend, {force})` im `audioStore` liefert `needsConfirmation` bei manuell editierter Struktur (Sidebar-Button mit Dialog ist verdrahtet); `sectionsFromStructureAnalysis` erhält Lyrics bei Re-Analyse. Neue History-Kinds in `SECTION_HISTORY_LABELS` + `history.*` ergänzen.
+> - Raster (D35) unverändert: `sectionTimeRange`/`barIndexAtSec` aus `structure-actions`/`section-ops` für Zeile↔Takt↔Zeit in S07/S08 wiederverwenden; Vocal-Werte je Beat liegen in `structureResult.vocalSpace` (Beat 0 = erster Schlag ab `firstDownbeatSec`), Key in `structureResult.key`.
 
 ---
 
@@ -1087,6 +1106,7 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 - [ ] Editor-Dokument: alle Sektionen in Zeitreihenfolge; je Sektion eine Kopfzeile (Farbpunkt + Typ, editierbarer Name, „16 Takte · 0:21–1:03“, Menü: Zeilen pro Takt ½/1/2, Loopen, Abspielen) und eine CodeMirror-6-Instanz (D12); visuell ein durchgehendes Blatt ohne schwere Karten.
 - [ ] Bereiche „Notizen“ (zeitlos, für Ideen) und „Nicht zugeordnet“ (Texte gelöschter Sektionen, in Sektionen verschiebbar).
 - [ ] Synchronisation Struktur ↔ Editor: neue/geteilte/zusammengeführte/gelöschte Sektionen aktualisieren den Editor; Löschen einer Sektion mit Text verschiebt den Text nach „Nicht zugeordnet“ (rückgängig machbar); Umbenennen wirkt in beide Richtungen.
+  ✎ S06: Ops + Undo + Orphan-Verschiebung sind bereits implementiert (`structure-actions.ts`); S07 ergänzt nur die Editor-Synchronisation und die „Nicht zugeordnet“-UI.
 - [ ] CodeMirror: Theme aus Tokens (Lyrics-Font 17 px, Zeilenhöhe 1,65), History, Zeilenumbruch, Platzhalter „Schreib die erste Zeile…“, Rechtschreibprüfung mit `lang` = Song-Sprache; Esc verlässt den Editor (danach wirkt die Leertaste als Play/Pause); eigene Keymap überschreibt `Mod-Enter` (Play/Pause).
 - [ ] Linker Gutter: Taktnummer(n) je Zeile gemäß „Zeilen pro Takt“ (D13); Leerzeile = Pausentakt (gedimmt); Zeilen jenseits der Sektionslänge markiert („+2 Takte über Sektionsende“); Rest-Hinweis („4 Takte frei“).
 - [ ] Rechter Gutter (Basis): Silbenzahl je Zeile über `phonetics_analyze_lines` (lwh-core, vorerst heuristisch: Vokalgruppen + einfache Sprachregeln DE/EN; Batch, 150 ms Debounce, Cache je Zeilentext). Die API so gestalten, dass S10 nur das Backend austauscht.
@@ -1128,6 +1148,7 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 - [ ] Bühnenfenster (D23, Label `stage`): immer dunkel, große Schrift (§3.5), auf einen zweiten Bildschirm verschiebbar, Vollbild über das System (macOS ⌃⌘F / grüner Knopf, Windows F11); Steuerung blendet sich bei Mausbewegung ein (Play/Pause, Schriftgröße, Schließen); Tastatur: Leertaste, Esc, ←/→ = vorige/nächste Zeile. Synchronisation über den Status-Channel + Projekt-Snapshot-Events.
 - [ ] Timing aufnehmen (Tap-to-Sync): ein Modus, in dem während der Wiedergabe J (oder Enter) den Start der nächsten Zeile setzt; als ein Undo-Schritt zurücknehmbar; Overrides je Sektion löschen; Feinjustage ± 1/16 Takt im Gutter-Kontextmenü; Override-Zeilen im Gutter markiert; Overrides wandern bei Textänderungen mit (CodeMirror-Positionsmapping).
 - [ ] Sektion üben: Loop der Sektion mit Wiederholungszähler.
+  ✎ S06: `playback.loopSection` (⇧⌘L) und `loopSectionById` sind verdrahtet; offen bleibt nur der Wiederholungszähler.
 - [ ] Zugehörige Menü- und Shortcut-Einträge aktivieren (Wiedergabe, Ansicht › Bühnenfenster).
 
 **Tests**

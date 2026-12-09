@@ -46,3 +46,26 @@ export function ContextMenuLabel(props: ComponentProps<typeof Primitive.Label>) 
 export function ContextMenuShortcut(props: ComponentProps<'span'>) {
   return <span className={menuShortcutClass} {...props} />;
 }
+
+export const ContextMenuSub = Primitive.Sub;
+
+export function ContextMenuSubTrigger({
+  className,
+  ...props
+}: ComponentProps<typeof Primitive.SubTrigger>) {
+  return <Primitive.SubTrigger className={cn(menuItemClass, className)} {...props} />;
+}
+
+export function ContextMenuSubContent({
+  className,
+  ...props
+}: ComponentProps<typeof Primitive.SubContent>) {
+  return (
+    <Primitive.Portal>
+      <Primitive.SubContent
+        className={cn(menuContentClass, 'lwh-context-menu', className)}
+        {...props}
+      />
+    </Primitive.Portal>
+  );
+}

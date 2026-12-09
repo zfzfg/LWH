@@ -4,6 +4,7 @@ import { ResizeHandle } from '@/components/ui/ResizeHandle';
 import { LyricSheet } from '@/features/editor/LyricSheet';
 import { Inspector } from '@/features/inspector/Inspector';
 import { StructureSidebar } from '@/features/structure/StructureSidebar';
+import { useStructureCommands } from '@/features/structure/useStructureCommands';
 import { Timeline } from '@/features/timeline/Timeline';
 import { TransportBar } from '@/features/transport/TransportBar';
 import { SETTINGS_LIMITS, type PanelLayout } from '@/lib/backend';
@@ -68,6 +69,8 @@ export function Workspace({ project }: { project: Project }) {
     sidebar: false,
     inspector: false,
   });
+
+  useStructureCommands();
 
   const geometry = workspaceGeometry(width, live);
   const sidebarDocked = geometry.sidebar.mode === 'docked';

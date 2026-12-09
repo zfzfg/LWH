@@ -220,7 +220,55 @@
     "undoLock": "Undo: Lock/Unlock Grid",
     "redoLock": "Redo: Lock/Unlock Grid",
     "undoAnalysis": "Undo: Apply Analysis",
-    "redoAnalysis": "Redo: Apply Analysis"
+    "redoAnalysis": "Redo: Apply Analysis",
+    "undoSplitSection": "Undo: Split Section",
+    "redoSplitSection": "Redo: Split Section",
+    "undoMergeSection": "Undo: Merge Sections",
+    "redoMergeSection": "Redo: Merge Sections",
+    "undoInsertSection": "Undo: Insert Section",
+    "redoInsertSection": "Redo: Insert Section",
+    "undoRenameSection": "Undo: Rename Section",
+    "redoRenameSection": "Redo: Rename Section",
+    "undoDeleteSection": "Undo: Delete Section",
+    "redoDeleteSection": "Redo: Delete Section",
+    "undoMoveBoundary": "Undo: Move Section Boundary",
+    "redoMoveBoundary": "Redo: Move Section Boundary",
+    "undoSectionKind": "Undo: Change Section Type",
+    "redoSectionKind": "Redo: Change Section Type",
+    "undoStructureAnalysis": "Undo: Apply Structure Analysis",
+    "redoStructureAnalysis": "Redo: Apply Structure Analysis"
+  },
+  "structureUi": {
+    "reanalyze": "Detect Structure Again",
+    "reanalyzeTitle": "Detect Structure Again?",
+    "reanalyzeText": "Your manually edited structure will be replaced by the new detection. You can undo the change afterwards.",
+    "reanalyzeConfirm": "Detect Again",
+    "keepStructure": "Keep Structure",
+    "analyzingLive": "Detecting song structure",
+    "analysisDoneLive": "Structure detected: {{count}} sections",
+    "analysisCancelledLive": "Structure detection cancelled",
+    "boundaryTooltip": "Bar {{bar}} · {{time}}",
+    "renameSection": "Rename Section",
+    "renamePlaceholder": "Section name",
+    "changeType": "Change Type",
+    "splitHere": "Split at Playhead",
+    "playFromHere": "Play from Here",
+    "loopSection": "Loop Section",
+    "vocalMuch": "Plenty of room for vocals",
+    "vocalSome": "Some room for vocals",
+    "vocalLittle": "Little room for vocals",
+    "sectionMenu": "Section {{name}}",
+    "confidence": "Confidence {{value}} %",
+    "stages": {
+      "detectingSections": "Finding sections…",
+      "estimatingVocalSpace": "Estimating vocal space…",
+      "estimatingKey": "Detecting key…"
+    }
+  },
+  "key": {
+    "major": "major",
+    "minor": "minor",
+    "label": "Key: {{key}}"
   },
   "grid": {
     "analyze": "Detect Tempo",
@@ -260,7 +308,10 @@
       "estimatingTempo": "Estimating tempo…",
       "trackingBeats": "Tracking beats…",
       "fittingGrid": "Fitting grid…",
-      "detectingMeter": "Detecting meter…"
+      "detectingMeter": "Detecting meter…",
+      "detectingSections": "Finding sections…",
+      "estimatingVocalSpace": "Estimating vocal space…",
+      "estimatingKey": "Detecting key…"
     }
   },
   "welcome": {
