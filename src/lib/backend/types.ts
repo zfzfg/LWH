@@ -1,4 +1,10 @@
-import type { Grid, NormalizedAudioImport, ProjectAudio, SectionKind } from '@/lib/project/types';
+import type {
+  Grid,
+  NormalizedAudioImport,
+  ProjectAudio,
+  SectionKind,
+  SongLanguage,
+} from '@/lib/project/types';
 import type { MenuItemSpec } from '@/lib/shortcuts/menu-model';
 import type { CommandId } from '@/lib/shortcuts/registry';
 import type {
@@ -7,6 +13,7 @@ import type {
   AppInfo,
   AudioDeviceInfo,
   ImportProgress,
+  LinePhonetics,
   PanelLayout_Serialize,
   PlaybackState,
   Settings_Serialize,
@@ -26,6 +33,7 @@ export type {
   ImportProgress,
   ImportStage,
   InspectorTab,
+  LinePhonetics,
   PeakLevelInfo,
   PeakPyramidInfo,
   Platform,
@@ -217,6 +225,12 @@ export interface Backend {
   engineSetGrid(grid: Grid | null): Promise<void>;
   /** Enables/disables the metronome and sets its volume (`0..=1`). */
   engineSetMetronome(settings: MetronomeSettings): Promise<void>;
+
+  /**
+   * Syllable counts per line and word (S07 heuristic, S10 lexicon engine –
+   * same signature). Lines are analysed in order.
+   */
+  analyzeLines(language: SongLanguage, lines: string[]): Promise<LinePhonetics[]>;
 
   /** Subscribes to file drag-and-drop lifecycle events over the window. */
   onFileDrop(listener: (event: FileDropEvent) => void): Promise<Unlisten>;

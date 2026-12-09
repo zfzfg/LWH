@@ -104,6 +104,7 @@ export function buildMenuModel(platform: UiPlatform): MenuNode[] {
     cmd('view.lyricsLarger'),
     cmd('view.lyricsSmaller'),
     cmd('view.lyricsActualSize'),
+    cmd('view.followLyrics'),
     sep,
     cmd('view.stageWindow'),
     sep,

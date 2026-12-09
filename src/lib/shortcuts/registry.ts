@@ -154,6 +154,7 @@ export const COMMANDS = {
     since: 'S07',
     keys: { mac: ['Cmd+0'], other: ['Ctrl+0'] },
   },
+  'view.followLyrics': { category: 'view', since: 'S07', toggle: true },
   'view.stageWindow': {
     category: 'view',
     since: 'S08',

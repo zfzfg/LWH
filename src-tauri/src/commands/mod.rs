@@ -3,4 +3,5 @@
 pub mod analysis;
 pub mod app;
 pub mod audio;
+pub mod phonetics;
 pub mod settings;

@@ -2,7 +2,7 @@
 
 > **Zweck:** Ausführbarer Bauplan für LWH auf Basis von [`lwh_konzept_architektur.md`](lwh_konzept_architektur.md).
 > **Ausführung:** Verschiedene KI-Agenten arbeiten die Schritte **nacheinander** ab – ein großer Schritt pro Sitzung, **genau ein Commit pro Schritt auf `main`**, danach wird der Schritt hier abgehakt und dokumentiert.
-> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S06c, 2026-12-09).
+> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S07, 2026-12-09).
 > **Das Konzept bleibt unverändert** (Referenz). Abweichungen und Präzisierungen stehen ausschließlich in diesem Plan.
 
 ## Statusübersicht
@@ -18,7 +18,7 @@
 | S06 | Songstruktur, Vocal-Space & Sektions-Editing | ✅ erledigt | 2026-12-09 | Muse Ember 1.1 Free (OpenCode) |
 | S06b | Tempo-Map: variable BPM-Erkennung (🔧 Korrektur zu D09) | ✅ erledigt | 2026-12-09 | Muse Ember 1.1 Free (OpenCode) |
 | S06c | Review & Qualitätsdurchgang S00–S06b (Tests, Analyse an echten Beats, Fehlerbehebungen) | ✅ erledigt | 2026-12-09 | Claude Opus 5.5 (Claude Code) |
-| S07 | Lyrics-Editor | ⬜ offen | | |
+| S07 | Lyrics-Editor | ✅ erledigt | 2026-12-09 | Claude Opus 5.5 (Claude Code) |
 | S08 | Karaoke-Vorschau, Bühnenfenster & Timing | ⬜ offen | | |
 | S09 | Projektdateien, Autosave & Export | ⬜ offen | | |
 | S10 | Phonetik-Engine & Lexika (DE/EN) | ⬜ offen | | |
@@ -191,6 +191,9 @@ Diese Entscheidungen präzisieren oder korrigieren das Konzept. Neue Entscheidun
 | D39 | **Tempo-Map statt Konstant-Tempo** (ersetzt D09): `Grid.tempoSegments: Vec<TempoSegment{startBar, bpm, startSec}>` (leer = konstant, Abwärtskompatibel zu alten Cache-/Projektständen; Analyse-Cache → `-v2`). Segmente partitionieren die Takte, jedes mit eigenem `startSec` (Downbeat des Starttakts) und eigener gefitteter Phase; Sektionen/Zeilen referenzieren weiter Takte (D10 bleibt). Alle Zeit↔Takt-Umrechnungen laufen piecewise über `Grid::bar_duration_sec/bar_start_sec/beat_time_sec/bar_index_at_sec` (Rust) bzw. `barSecondsAt/barStartSec/barIndexAtSec/beatTimeSec` (`lib/project/types` + `lib/grid/grid-math`); `bpm` des Grids = Tempo des ersten Segments. Manuelles BPM-Setzen (Popover/Tap/×2/÷2) ersetzt die Karte durch ein konstantes Tempo; Nudge/Shift verschiebt alle Segment-Starts. Detektion (`analysis::detect_tempo_segments`): gleitendes 6‑s-Fenster-Tempogramm (1‑s-Hop), Oktav-Äquivalente aufs globale Taktus-Frame gesnappt, Runs > 4,5 % Abweichung über ≥ 2 Fenster, Verifikation per lokalem Grid-Fit + `score_grid_range`-Vorsprung (> 0,07 und > ×1,12), Grenze = nächstes Downbeat-Paar beider Tempi um die geschätzte Wechselzeit, Phase pro Segment per RMS-Anstieg feinjustiert. | An den zwei echten Beats des Nutzers gemessen: beide wechseln das Tempo im Intro („dizzy“ 102→86 BPM ab Takt 5; „it's all my fault“ 85→102 BPM, im globalen Doppel-Taktus 170→202 ab ~7,9 s) — mit Konstant-Raster liefen Taktlinien dort sichtbar weg. Explizite Segment-Starts vermeiden Phasenzwang an der Grenze; leere Liste hält Altbestände lesbar. B01 damit erledigt. | S06b |
 | D40 | **Metrische Ebene wie Musiker zählen:** Liegt der beste Grid-Fit über 160 BPM und wurde das halbe Tempo ebenfalls getrackt, entscheidet der mit √(Tempo-Prior) gewichtete Score (`slower_tactus`; die Parität übernimmt der Halbtempo-Fit). Gewinnt 2/4 bzw. 6/8 (gleicher Takt-Score auf dem Tactus) nicht um mehr als 0,12, gilt 4/4 (`DUPLE_METER_MARGIN`). Die Takt-Phase eines abweichenden Tempo-Segments wird aus den globalen Taktlinien an seiner Grenze abgeleitet (Taktlinie läuft beim Tempowechsel durch), nicht aus `meter.phase` (die nur für den globalen Fit gilt). Analyse-Cache → `-v3`, Struktur-Cache → `-structure-v2`. | An beiden echten Beats gemessen: „it's all my fault“ lief mit 202 statt 101 BPM (Achtel-Gitarren erklären mehr Onsets), „dizzy“ als 2/4 (Kick auf 1 und 3) — Takte waren damit halb so lang wie gezählt („16 Bars“ ≠ 16 Zeilen). Gegen die synthetischen 60–174-BPM-Tests abgesichert (174 bleibt 174). | S06c |
 | D41 | **Sektionen bleiben bei Raster-Änderungen an ihrer Stelle im Audio:** Jede zeitwirksame Raster-Änderung (BPM, ×2/÷2, Taktart, Versatz, Tap, Analyse) verankert die Sektionsgrenzen in der Zeit neu (`requantizeSections`: nächste Taktlinie des neuen Rasters), die Partition endet mit dem Audio (`totalBarsFor`, D10); herausgedrängte Sektionen geben ihren Text an `orphanedLyrics`. Grid + Sektionen bilden **einen** Historien-Eintrag; Live-Läufe (Scrub/Nudge/Alt-Ziehen) verankern immer die Sektionen vom Laufbeginn neu (keine Rundungsdrift). Rein formale Änderungen (Sperren) lassen Sektionen unberührt. | Vorher rutschten taktbasierte Sektionen bei jeder Tempo-/Taktart-Korrektur gegen die Musik und die Partition endete vor oder weit hinter dem Audio (bekanntes Problem aus S06). Für S07 gilt: Zeilen hängen an Takten, Sektionsgrenzen an der Musik. | S06c |
+| D42 | **Editor-Datenfluss:** Der Projekt-Store ist die Quelle der Wahrheit; jede CodeMirror-Instanz schreibt Tippen sofort per `setSectionLyrics` (ohne globalen Historien-Eintrag) durch, Store-Änderungen (Struktur-Undo, „Alle ersetzen“, Text zuordnen) fließen als minimale Transaktion ohne Text-Historie zurück. Text-Undo lebt je Sektion in CodeMirror; der Undo-Router fragt zuerst den fokussierten Editor (`focusedEditor()`), dann native Textfelder, dann die globale Historie. Globale Undo/Redo-Einträge stellen Sektionen über `restoreSectionsKeepingText` wieder her: seit dem Eintrag getippter Text bleibt erhalten, wegfallende bearbeitete Sektionen landen in `orphanedLyrics`. Timeline, Toolbar, Transport, Sidebar und Inspector erhalten über `useStructuralProject` eine Referenz, die sich bei reinen Textänderungen nicht ändert (memo). | Text- und Strukturhistorie sind getrennt (D21); ohne Textschutz hätte ein globales Undo nach dem Tippen Text gelöscht. Ohne strukturellen Snapshot rechnete die Timeline bei jedem Tastendruck neu (Budget §2.5). | S07 |
+| D43 | **Phonetik-API ab S07:** `phonetics_analyze_lines(language, lines) → LinePhonetics[] { syllables, words: [{ start, end, syllables }] }` mit UTF-16-Offsets (direkt auf JS-Strings/CodeMirror-Positionen anwendbar). Backend hinter dem Trait `lwh_core::phonetics::PhoneticBackend`; S07 liefert `HeuristicBackend` (Vokalgruppen + DE/EN-Regeln), der Browser-Demo nutzt einen TS-Port; beide werden gegen `crates/lwh-core/tests/fixtures/syllables.json` getestet. Frontend: `SyllableService` (150-ms-Debounce, Batch, LRU 5000 je Sprache+Text). | S10 tauscht nur das Backend; Wort-Silben stehen S08 (Wort-Timing) und S11 (Flow) schon zur Verfügung. | S07 |
+| D44 | **Editor-Tastatur:** CodeMirror-Standardbindungen werden um alle App-Kürzel bereinigt, die die Registry für Textfelder beansprucht (abgeleitet, nicht von Hand gepflegt; Test je Plattform) – u. a. Mod-Enter (Play/Pause), Strg+Alt+↑/↓ (Sektion), Alt+←/→ (Takt), Mod-/, Mod-L, Strg+Umschalt+K. Ausnahme macOS: ⌥←/⌥→ bleiben im Text Wortsprung. ↑ in der ersten / ↓ in der letzten sichtbaren Zeile wechselt die Sektion (Spalte bleibt), Esc verlässt den Editor. Gutter: „9“, „9½“ (zweite Zeile bei ½ Takt), „9–10“ (2 Takte je Zeile), Überlauf „+n“. | Statt einzelner Overrides bleibt die Registry die eine Quelle (D30); macOS-Textkonvention (HIG `keyboards.md`). | S07 |
 
 ---
 
@@ -1204,37 +1207,63 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 **Voraussetzungen:** S06.
 
 **Aufgaben**
-- [ ] Editor-Dokument: alle Sektionen in Zeitreihenfolge; je Sektion eine Kopfzeile (Farbpunkt + Typ, editierbarer Name, „16 Takte · 0:21–1:03“, Menü: Zeilen pro Takt ½/1/2, Loopen, Abspielen) und eine CodeMirror-6-Instanz (D12); visuell ein durchgehendes Blatt ohne schwere Karten.
-- [ ] Bereiche „Notizen“ (zeitlos, für Ideen) und „Nicht zugeordnet“ (Texte gelöschter Sektionen, in Sektionen verschiebbar).
-- [ ] Synchronisation Struktur ↔ Editor: neue/geteilte/zusammengeführte/gelöschte Sektionen aktualisieren den Editor; Löschen einer Sektion mit Text verschiebt den Text nach „Nicht zugeordnet“ (rückgängig machbar); Umbenennen wirkt in beide Richtungen.
+- [x] Editor-Dokument: alle Sektionen in Zeitreihenfolge; je Sektion eine Kopfzeile (Farbpunkt + Typ, editierbarer Name, „16 Takte · 0:21–1:03“, Menü: Zeilen pro Takt ½/1/2, Loopen, Abspielen) und eine CodeMirror-6-Instanz (D12); visuell ein durchgehendes Blatt ohne schwere Karten.
+- [x] Bereiche „Notizen“ (zeitlos, für Ideen) und „Nicht zugeordnet“ (Texte gelöschter Sektionen, in Sektionen verschiebbar).
+- [x] Synchronisation Struktur ↔ Editor: neue/geteilte/zusammengeführte/gelöschte Sektionen aktualisieren den Editor; Löschen einer Sektion mit Text verschiebt den Text nach „Nicht zugeordnet“ (rückgängig machbar); Umbenennen wirkt in beide Richtungen.
   ✎ S06: Ops + Undo + Orphan-Verschiebung sind bereits implementiert (`structure-actions.ts`); S07 ergänzt nur die Editor-Synchronisation und die „Nicht zugeordnet“-UI.
   ✎ S06b: Das Raster kann eine Tempo-Map sein (`grid.tempoSegments`, D39): Zeilenzeiten ausschließlich über `grid-math`/`barStartSec` ableiten (piecewise), nie mit konstanter Barlänge rechnen.
   ✎ S06c: Raster-Änderungen verankern Sektionen in der Zeit neu (D41, `requantizeSections` in `grid-actions`); der Editor muss danach nur neu rendern — Zeilen bleiben an ihren Takten der Sektion. Sektionsköpfe nach dem Muster der Sidebar-Zeile (Name + Takte, Typ + Zeitbereich ohne Umbruch).
-- [ ] CodeMirror: Theme aus Tokens (Lyrics-Font 17 px, Zeilenhöhe 1,65), History, Zeilenumbruch, Platzhalter „Schreib die erste Zeile…“, Rechtschreibprüfung mit `lang` = Song-Sprache; Esc verlässt den Editor (danach wirkt die Leertaste als Play/Pause); eigene Keymap überschreibt `Mod-Enter` (Play/Pause).
-- [ ] Linker Gutter: Taktnummer(n) je Zeile gemäß „Zeilen pro Takt“ (D13); Leerzeile = Pausentakt (gedimmt); Zeilen jenseits der Sektionslänge markiert („+2 Takte über Sektionsende“); Rest-Hinweis („4 Takte frei“).
-- [ ] Rechter Gutter (Basis): Silbenzahl je Zeile über `phonetics_analyze_lines` (lwh-core, vorerst heuristisch: Vokalgruppen + einfache Sprachregeln DE/EN; Batch, 150 ms Debounce, Cache je Zeilentext). Die API so gestalten, dass S10 nur das Backend austauscht.
-- [ ] Wiedergabe ↔ Editor: die gerade gespielte Zeile ist im Gutter markiert (ink-Balken); optionales „Mitlaufen“ (aus, solange getippt wird; Cursor und Fokus werden nie verschoben); Klick auf eine Taktnummer = Seek zum Zeilenanfang.
-- [ ] Timeline ↔ Editor: Klick auf einen Sektionsblock scrollt zur Sektion (§3.7); Fokus im Editor hebt die Sektion in der Timeline hervor.
-- [ ] Tastatur: ↓ in der letzten Zeile → nächste Sektion, ↑ in der ersten → vorige; Sektionssprung laut §3.8.
-- [ ] Suchen & Ersetzen über alle Sektionen (Weitersuchen, Ersetzen, Alle ersetzen) im Bearbeiten-Menü.
-- [ ] Undo-Router: Fokus in einem Editor → dessen History, sonst globale Historie (D21).
-- [ ] Song-Info (Inspector oder Projekt-Popover): Titel, Interpret, Song-Sprache (DE/EN), Stimmung, Thema, Stichwörter.
-- [ ] Lyrics-Schriftgröße per ⌘/Strg + = / − / 0 (14–32 px), gespeichert.
+- [x] CodeMirror: Theme aus Tokens (Lyrics-Font 17 px, Zeilenhöhe 1,65), History, Zeilenumbruch, Platzhalter „Schreib die erste Zeile…“, Rechtschreibprüfung mit `lang` = Song-Sprache; Esc verlässt den Editor (danach wirkt die Leertaste als Play/Pause); eigene Keymap überschreibt `Mod-Enter` (Play/Pause).
+- [x] Linker Gutter: Taktnummer(n) je Zeile gemäß „Zeilen pro Takt“ (D13); Leerzeile = Pausentakt (gedimmt); Zeilen jenseits der Sektionslänge markiert („+2 Takte über Sektionsende“); Rest-Hinweis („4 Takte frei“).
+- [x] Rechter Gutter (Basis): Silbenzahl je Zeile über `phonetics_analyze_lines` (lwh-core, vorerst heuristisch: Vokalgruppen + einfache Sprachregeln DE/EN; Batch, 150 ms Debounce, Cache je Zeilentext). Die API so gestalten, dass S10 nur das Backend austauscht.
+- [x] Wiedergabe ↔ Editor: die gerade gespielte Zeile ist im Gutter markiert (ink-Balken); optionales „Mitlaufen“ (aus, solange getippt wird; Cursor und Fokus werden nie verschoben); Klick auf eine Taktnummer = Seek zum Zeilenanfang.
+- [x] Timeline ↔ Editor: Klick auf einen Sektionsblock scrollt zur Sektion (§3.7); Fokus im Editor hebt die Sektion in der Timeline hervor.
+- [x] Tastatur: ↓ in der letzten Zeile → nächste Sektion, ↑ in der ersten → vorige; Sektionssprung laut §3.8.
+- [x] Suchen & Ersetzen über alle Sektionen (Weitersuchen, Ersetzen, Alle ersetzen) im Bearbeiten-Menü.
+- [x] Undo-Router: Fokus in einem Editor → dessen History, sonst globale Historie (D21).
+- [x] Song-Info (Inspector oder Projekt-Popover): Titel, Interpret, Song-Sprache (DE/EN), Stimmung, Thema, Stichwörter.
+- [x] Lyrics-Schriftgröße per ⌘/Strg + = / − / 0 (14–32 px), gespeichert.
   ✎ S02: Einstellung `editorFontSize` und Regler im Einstellungsbereich „Editor“ existieren; das schreibgeschützte `LyricSheet` (`src/features/editor/`) wird durch CodeMirror ersetzt (Gutter-Logik `sheet-lines.ts` wiederverwendbar). `isTextEntry` erkennt `contenteditable` – Einzeltasten-Kürzel wirken in CodeMirror also nicht. Befehle `view.lyrics*`, `edit.find/replace`, `structure.previous/nextSection` sind registriert und warten auf Handler.
 
 **Tests**
-- [ ] Zeile ↔ Takt ↔ Zeit (Unit- und Property-Tests mit allen `barsPerLine`-Varianten, Overflow, Pausentakten).
-- [ ] Struktur-Synchronisation (Sektion löschen → Text in „Nicht zugeordnet“, Undo).
-- [ ] Komponententests: Umbenennen, Navigation zwischen Sektionen, Suchen/Ersetzen.
+- [x] Zeile ↔ Takt ↔ Zeit (Unit- und Property-Tests mit allen `barsPerLine`-Varianten, Overflow, Pausentakten).
+- [x] Struktur-Synchronisation (Sektion löschen → Text in „Nicht zugeordnet“, Undo).
+- [x] Komponententests: Umbenennen, Navigation zwischen Sektionen, Suchen/Ersetzen.
 
 **Akzeptanzkriterien**
-- [ ] Schreiben fühlt sich an wie ein guter Texteditor (Tastendruck → Paint < 16 ms, Analyse asynchron).
-- [ ] Taktnummern stimmen in allen Modi; Overflow sichtbar; die gespielte Zeile ist korrekt markiert.
-- [ ] Alle Texte DE/EN; Design-Checkliste §3.11 bestätigt.
+- [x] Schreiben fühlt sich an wie ein guter Texteditor (Tastendruck → Paint < 16 ms, Analyse asynchron).
+- [x] Taktnummern stimmen in allen Modi; Overflow sichtbar; die gespielte Zeile ist korrekt markiert.
+- [x] Alle Texte DE/EN; Design-Checkliste §3.11 bestätigt.
 
 **Commit:** `feat(S07): bar-aware lyrics editor bound to song sections`
 
-> **Status:** ⬜ offen
+> **Status:** ✅ erledigt · **Datum:** 2026-12-09 · **Ausgeführt von:** Claude Opus 5.5 (Claude Code) · **Commit:** `feat(S07): bar-aware lyrics editor bound to song sections`
+>
+> **Zusammenfassung:** Das Lyric-Sheet ist jetzt ein echter Editor: je Sektion eine CodeMirror-6-Instanz auf einem durchgehenden Blatt mit Kopfzeile (Farbpunkt, per Klick umbenennbarer Name, Typ, „16 Takte · 0:21–1:03“, Menü mit Zeilen pro Takt ½/1/2, Loopen, Ab hier abspielen), linkem Takt-Gutter (Pausentakte gedimmt plus „Pausentakt“-Hinweis in der Zeile, Überlauf „+1“, Klick = Seek zum Zeilenanfang, ink-Balken an der gespielten Zeile), Silbenzahl am rechten Rand (Rust-Heuristik über `phonetics_analyze_lines`, asynchron) und „n Takte frei“ bzw. „+n Takte über Sektionsende“ (Icon + Text). Darunter „Nicht zugeordnet“ (Text gelöschter Sektionen, in Sektionen verschiebbar oder verwerfbar, mit Undo); Notizen sind in der Sidebar editierbar. Dazu Suchen & Ersetzen über alle Sektionen (Groß/klein, ganze Wörter, Weitersuchen, Ersetzen, Alle ersetzen), Sektionssprung per ↑/↓ an den Rändern und ⌥⌘↑/↓ bzw. Strg+Alt+↑/↓, Undo-Router Editor → Textfeld → global, Lyrics-Schriftgröße per ⌘/Strg + = − 0, „Lyrics mitlaufen lassen“ (Ansicht-Menü) und ein Song-Info-Popover am Projekttitel (Titel, Interpret, Song-Sprache, Stimmung, Thema, Stichwörter; die Song-Sprache steuert Silben und Rechtschreibprüfung). Zwei Datenverlust-Fehler aus S05/S06 sind behoben (siehe Abweichungen).
+>
+> **Abweichungen vom Plan:**
+> - 🔧 Korrektur: Globales Undo/Redo (Struktur, Raster, Strukturanalyse) stellte komplette Sektions-Snapshots wieder her und hätte danach getippten Text gelöscht (z. B. Sektion teilen → in der zweiten Hälfte schreiben → Rückgängig) — Grund: mit dem Editor entsteht Text zwischen globalen Einträgen — Auswirkung: `restoreSectionsKeepingText` (D42) in allen Undo/Redo-Pfaden; Regressionstests (Split, Merge, Raster, Analyse) scheitern ohne den Fix.
+> - 🔧 Korrektur: „Struktur neu erkennen“ verwarf den Text aller alten Sektionen, deren Starttakt in der neuen Struktur nicht vorkam — Grund: `sectionsFromStructureAnalysis` übernimmt Text nur bei gleichem Starttakt — Auswirkung: dieser Text wandert jetzt nach „Nicht zugeordnet“ (rückgängig machbar), Regressionstest.
+> - 🔧 Korrektur: Mod-Enter & Co. werden nicht per eigener Bindung „überschrieben“, sondern aus der CodeMirror-Keymap gefiltert (D44) — Grund: so greift der globale Befehl samt Menü und Dedupe unverändert; dabei fielen weitere Konflikte auf (Strg+Alt+↑/↓ = addCursorAbove, Strg+L, Strg+/, Strg+Umschalt+K, Alt+←/→) — Auswirkung: `editor-keymap.test.ts` hält Registry und Editor konfliktfrei.
+> - ✨ Verbesserung: Song-Info als Popover am Projekttitel in der Toolbar („Nachtlicht ▾“, §3.3) statt im Inspector — Grund: der Inspector gehört Vorschau/Reime/KI; der Titel ist der natürliche Ort für Projekt-Metadaten — Auswirkung: der Titel ist ein Button (der e2e-Test „grid popover“ klickt für den Fokuswechsel jetzt einen ruhigen Text).
+> - ✨ Verbesserung: „Notizen“ als editierbares Feld in der Sidebar (Layout §3.3), „Nicht zugeordnet“ unter dem Blatt und nur sichtbar, wenn Text existiert — Grund: ruhiges Blatt; Notizen sind zeitlos.
+> - ✨ Verbesserung: „Ersetzen“ bucht in die Text-Historie der betroffenen Sektion, „Alle ersetzen“ ist **ein** globaler Eintrag („Rückgängig: Alle ersetzen“); Treffer werden in allen Sektionen markiert, der aktuelle wird ausgewählt und ohne Fokuswechsel ins Bild gescrollt — Grund: über mehrere Editoren verteilte Undo-Schritte wären für „Alle ersetzen“ unbedienbar.
+> - ✨ Verbesserung: Rust liefert neben der Zeilensumme die Silben je Wort mit UTF-16-Offsets (D43) — Grund: S08 (Wort-Wipe) und S11 (Flow, Reime) brauchen Wortpositionen — Auswirkung: die Signatur bleibt bis S10 stabil.
+> - ✨ Verbesserung: „Mitlaufen“ als Ansicht-Befehl `view.followLyrics` (Häkchen, Sitzungszustand, Standard an); scrollt nur, wenn die gespielte Zeile das Bild verlässt, und pausiert 2 s nach jedem Tastendruck; Cursor und Fokus bleiben unberührt.
+> - ✨ Verbesserung: „Ab hier abspielen“ im Sektionsmenü startet die Wiedergabe (`playFrom`), nicht nur einen Seek — Grund: das Verb hält, was es verspricht (ausdrückliche Aktion, kein Autoplay).
+> - ✨ Verbesserung: Leistung — Timeline, Toolbar, Transport, Sidebar und Inspector rendern beim Tippen nicht neu (D42). Messung (Playwright, 200-Zeilen-Sektion, 40 Tastendrücke): Produktions-Build Eingabeverarbeitung 2–3 ms, Tastendruck → nächster Frame max. 14 ms, keine Long Tasks; Dev-Build ≈ 8 ms.
+> - ⏩ Verschoben: Timing-Overrides wandern bei Textänderungen mit → S08 (dort bereits Aufgabe). Takt-/Silben-Infos für Screenreader zeilenweise ansagen (der Gutter ist wie bei CodeMirror üblich `aria-hidden`, die Infos stehen nur im `title`) → B19.
+>
+> **Angepasste spätere Schritte:** S08 (✎ S07: Zeilenzeiten/aktive Zeile, Wort-Silben, Editor-Registry), S09 (✎ S07: Notizen, Song-Info und `orphanedLyrics` werden bereits bearbeitet), S10 (✎ S07: API, Trait, Fixture), S11 (✎ S07: Dekorations-Plugin und rechter Rand)
+> **Verifikation:** `pnpm check` ✅ (Vitest 32 Dateien / **349 Tests**, cargo test **99 Rust** = 46 `lwh_lib` + 1 `bindings` + 52 `lwh_core`, 1 ignorierter S03-Benchmark, clippy/fmt, `vite build`) · `pnpm test:ui` ✅ (**40** Szenarien inkl. neuem Editor-Szenario: Tippen, Pausentakt, Silben, Esc → Leertaste spielt, Strg+F, Song-Info; Screenshots hell/dunkel × DE/EN, kompakt 980 px und 200 % angesehen) · `pnpm tauri build` ✅ (MSI 5,41 MiB, NSIS 3,75 MiB) · die vier Datenverlust-Regressionstests wurden gegen den alten Code laufen gelassen und scheitern dort alle · Native Smoke (`pnpm tauri dev` + CDP): Demo-Projekt, Tippen im Intro → Silbenzahl „6“ aus dem Rust-Command, `phonetics_analyze_lines` direkt per IPC, Strg+Z (echte Tastatur) nimmt den Text in CodeMirror zurück, 0 Konsolen-Fehler/-Warnungen, keine Panics im Log. Werkzeugversionen wie §4.1; neu: `@codemirror/state` 6.7.6, `@codemirror/view` 6.44.2, `@codemirror/commands` 6.11.2 (MIT).
+> **Design-Checkliste §3.11:** ✅ mit Einschränkungen — hell/dunkel × DE/EN in Screenshots · nur Token-Farben (Gutter text-2/text-3, Überlauf `warning` + Icon + Text, gespielte Zeile `ink`, Treffer `ink-wash`/`selection`) · alles per Tastatur (Editor, Kopfzeilen-Name als Button, Sektionsmenü, Suchleiste mit Enter/Umschalt+Enter/Esc, Sektionssprünge, Song-Info), Befehle in Registry und Menü (`view.followLyrics` neu; Suchen/Ersetzen, Lyrics-Größe an den Grenzen deaktiviert) · Zustände: Hover (Gutter-Zahlen nur bei feinem Zeiger), Pressed (`lwh-press`), Disabled, Empty („Schreib die erste Zeile…“, leeres Projekt), Error (Silben-Fehler werden still wiederholt; Seek/Play-Fehler als Toast) · keine neuen Animationen (Tastaturaktionen sofort, Mitlaufen springt, Sektion anspringen behält 280 ms bzw. Reduced Motion) · keine React-Renders pro Frame und pro Tastendruck nur in der betroffenen Sektion (gespielte Zeile per CodeMirror-Effekt) · kompakt/200 % geprüft · Review mit `/emil-design-eng` (keine Animation auf Tastaturaktionen; Hover hinter die Media-Query gelegt) und den `/apple-design`-Regeln aus §3 (Fokus wird nie ungefragt verschoben, Feedback im Interface statt Alerts, deaktiviert statt versteckt). macOS/Linux weiterhin nur per Code/CI.
+> **Bekannte Probleme / offene Punkte:** Die Silben-Heuristik irrt bei manchen Wörtern (z. B. „Linie“, „geehrt“, „Beat“ im deutschen Text, englische Hiatus-Fälle wie „create“) — S10 ersetzt sie. Die Rechtschreibprüfung ist die des Webviews mit `lang` = Song-Sprache; ob ein deutsches Wörterbuch vorhanden ist, hängt von den installierten Systemsprachen ab. „Mitlaufen“ wird nicht gespeichert (B20). Der TS-Port der Heuristik landet wie der übrige Demo-Code im Produktions-Bundle (B18).
+> **Hinweise für den nächsten Schritt:**
+> - Zeile ↔ Takt ↔ Zeit nur über `src/lib/editor/line-timing.ts` (`lineStartSec` mit Override, `barPositionSec`/`barPositionAt` piecewise, `activeLineAt`, `sectionLineSlots`, `sectionCoverage`); S08 baut die Timing-Engine darauf auf (Zeilenende = nächster Zeilenstart bzw. Sektionsende).
+> - Editoren sind über `src/features/editor/cm/editor-registry.ts` erreichbar (`editorFor`, `focusedEditor`, `focusSectionEditor`, `onEditorsChanged`); Zustand fließt per `setLineContext` (`section-extensions.ts`) hinein – dort liegen auch Gutter, Zeilen-Dekorationen (`data-syl`, `data-rest`, Suchmarken) und das Theme. S11 ergänzt Reim-Marken im selben Dekorations-Plugin.
+> - Nie aus einem CodeMirror-Update-Listener synchron in einen Editor dispatchen (Store-Abonnenten über `queueMicrotask` entkoppeln, siehe `playing-line.ts`).
+> - Wort-Silben: `syllableServiceFor(backend).peek(lang, text)?.words` (UTF-16-Offsets) – für den Wort-Wipe in S08.
+> - Neue globale Text-Aktionen über `applySectionEdit(kind, sections, { structural: false })` buchen (Label in `SECTION_HISTORY_LABELS` + `history.*` DE/EN).
 
 ---
 
@@ -1245,6 +1274,7 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 
 **Aufgaben**
 - [ ] Timing-Engine (reines TS, getestet): Start/Ende je Zeile aus Raster, `barsPerLine` und Overrides; Wort-Timings innerhalb der Zeile proportional zu den Silben (Phonetik-API); `activeLineAt(t)` per Binärsuche.
+  ✎ S07: `lib/editor/line-timing.ts` hat `lineStartSec` (Override vor Raster), `activeLineAt` (linear) und die piecewise Bar-Position; Wort-Silben mit UTF-16-Offsets liefert `phonetics_analyze_lines` bzw. `SyllableService.peek(...).words`. Die gespielte Zeile im Editor-Gutter (`playing-line.ts`) auf die neue Engine umstellen.
 - [ ] Vorschau (Inspector-Tab): Sektionsname, „Takt 5 / 16“, Schlag-Punkte, vorige Zeile (gedimmt), aktuelle Zeile groß mit Wort-Wipe, nächste 2–3 Zeilen; Pausen als „· · ·  Pause · 2 Takte“; Auto-Scroll per `translateY` (§3.7).
 - [ ] Wipe: zwei übereinanderliegende Kopien der Zeile, die obere per `clip-path: inset(…)` direkt aus dem rAF-Loop am DOM-Element gesteuert (kein React-State); noch zu singender Text am hellsten (§3.4).
 - [ ] Einzähler: 1 oder 2 Takte (Einstellung + Transport-Schalter); die Engine spielt im Pre-Roll Klicks und startet das Audio dann exakt an der Zielposition; visueller Countdown.
@@ -1277,6 +1307,7 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 
 **Aufgaben – Projektdateien**
 - [ ] Schema `.lwh` v1 in `lwh-core::project` (D14): serde, `format: "lwh-project"`, `schemaVersion`, Inhalt laut §2.3, optional UI-Zustand; Validierung mit hilfreichen Fehlern; Migrationsgerüst inkl. vorbereitetem Testfall v1 → v2.
+  ✎ S07: Notizen, Song-Info (inkl. Song-Sprache) und `orphanedLyrics` werden im Frontend bereits bearbeitet; `meta.modifiedAt` ändert sich bei jeder Bearbeitung (Basis für den Geändert-Status).
   ✎ S03: Grundstrukturen nach §2.3 (`Project`, `ProjectMeta`, `ProjectAudio`, `Grid`, `Section`, …) liegen bereits in `crates/lwh-core/src/project.rs` vor; S09 ergänzt `format`, Validierung und Migrationsgerüst.
 - [ ] Neu, Öffnen, Sichern, Sichern unter – atomar (temp + fsync + rename); Standardort beim ersten Sichern: Ordner der Audiodatei.
 - [ ] Geändert-Status im Fenstertitel (macOS „Name — Bearbeitet“, Windows/Linux „Name* – LWH“); Schließen/Beenden mit ungesicherten Änderungen → Dialog „Änderungen an „Name“ sichern?“ [Sichern] [Nicht sichern] [Abbrechen] (Close-Event des Fensters und `ExitRequested` bei ⌘Q).
@@ -1316,6 +1347,7 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 
 **Aufgaben**
 - [ ] Architektur `lwh-core::phonetics`: Trait `PhoneticBackend`; `WordPhonetics { phonemes, syllables[{ phonemes, stress }], source: Lexicon | Rules | User }`; einheitliches IPA-basiertes Phoneminventar; Vokalklassen für unreine Reime.
+  ✎ S07: Trait `PhoneticBackend` (`word_syllables`, `analyze_line(s)`), `LinePhonetics`/`WordSyllables` (UTF-16-Offsets), `tokenize_words` und `HeuristicBackend` existieren; `phonetics_analyze_lines` (`src-tauri/src/commands/phonetics.rs`) nur auf das neue Backend umstellen. Fixture `tests/fixtures/syllables.json` (auch vom TS-Demo-Port genutzt) erweitern statt ersetzen.
 - [ ] Tokenisierung (unicode-segmentation): Apostrophe und Kontraktionen („gonna“, „'cause“, „hab's“, „nich'“), Bindestriche, Zahlen → Wörter (DE/EN bis 9999 + Jahreszahlen), Ad-libs in Klammern `(yeah)` als solche markiert (Option „Ad-libs nicht mitzählen“).
 - [ ] EN: CMUdict (ARPAbet → IPA, Betonung) + Regel-Fallback für unbekannte Wörter (Vokalgruppen mit Ausnahmen: stummes e, -ed, -es, -le).
 - [ ] DE: regelbasierte G2P (sch, ch [ç/x], ck, ph, qu, sp/st, v, w, z, ß, ie, ei/ai, eu/äu, au; Doppelvokal/Dehnungs-h → lang, Doppelkonsonant → kurz; Auslautverhärtung; -ig; -er/-en als ɐ/ə; unbetonte Präfixe be-/ge-/ver-/zer-/er-/ent-/emp-; betonte Lehnwort-Suffixe -ion/-ieren/-ität/-ie/-ur/-ant/-ent/-ist; Komposita-Heuristik); optional ein Lexikon aus Wiktionary-IPA (CC BY-SA – Lizenzpflichten beachten).
@@ -1349,6 +1381,7 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 **Aufgaben**
 - [ ] Reimanalyse je Sektion (Rust): Endreime → Reimschema-Buchstaben (A, B, C … in Reihenfolge des Auftretens); mehrsilbige Reime über die Vokalfolgen der letzten 2–5 Silben, auch über Wortgrenzen (silbengenaue Spannen); Binnenreime (Fenster ± 2 Zeilen); Stoppwort-Filter für Einsilber außerhalb des Zeilenendes.
 - [ ] Hervorhebung (CodeMirror-Mark-Decorations) im Textmarker-Stil nach §3.4: hell = Multiply-Unterlegung, dunkel = Markerfarbe als Text + 16 %-Unterlegung; leicht unregelmäßige, abgerundete „Marker“-Kanten; stabile Farbvergabe (eine Gruppe behält beim Tippen ihre Farbe); Reihenfolge laut §3.4; über 8 Gruppen → Unterstreichungsvarianten; Marker-Reveal laut §3.7.
+  ✎ S07: Dekorationen entstehen in `buildDecorations` (`features/editor/cm/section-extensions.ts`) aus `LineContext`; die Silbenzahl sitzt als `::after` am rechten Zeilenrand (`.cm-line` hat 3,25 rem Innenabstand rechts) – Reimbuchstabe/Flow-Meter dort ergänzen.
 - [ ] Modi (Ansicht-Menü, Editor-Leiste, Shortcut): Aus · Endreime · Alle Reime · Vokale (Vokalfolge/Betonung einblenden). Hover über ein Reimwort hebt die ganze Gruppe hervor.
 - [ ] Rechter Gutter: Reimschema-Buchstabe (farbiger Chip **mit** Buchstabe), Silbenzahl, Flow-Meter.
 - [ ] Flow-Meter (Konzept 2.3): Dichte = Silben / (Takte der Zeile × Schläge pro Takt); Ziel je Projekt („Entspannt ≈ 2/Schlag“, „Normal ≈ 3“, „Double-Time ≈ 4+“); Mini-Balken; Warnungen über 4,5 Silben/Schlag („sehr dicht“) bzw. über 7 Silben/s („kaum rappbar“, einstellbar), Hinweis unter 1/Schlag; Tooltip mit Zahlen („14 Silben · 3,5 pro Schlag · 5,4/s bei 92 BPM · +2 ggü. voriger Zeile“). Warnungen immer mit Icon + Text.
@@ -1529,6 +1562,8 @@ KIs ergänzen hier Ideen, die sie nicht umgesetzt haben (mit Quelle „aus S0x�
 | B16 | Intro im eigenen Tempo (erstes Tempo-Segment) bei der Struktur-Typisierung als „Intro“ vorschlagen; Struktur-Grenze an Tempo-Segment-Grenzen einrasten | aus S06c |
 | B17 | 6/8 von 2/4 unterscheiden (ternäre Unterteilung im Onset-Muster prüfen) — derzeit gleicher Tactus-Score, 6/8 wird nie gewählt | aus S06c |
 | B18 | MockBackend/Demo-Daten per dynamischem Import aus dem Produktions-Bundle halten (≈ 0,73 MB gesamt) | aus S06c |
+| B19 | Screenreader: Takt, Pausentakt, Überlauf und Silbenzahl der Cursorzeile ansagen (Live-Region oder `aria-describedby`), statt nur `title` am `aria-hidden`-Gutter | aus S07 |
+| B20 | „Lyrics mitlaufen lassen“ und Suchoptionen speichern (Einstellungen bzw. Projekt-UI-Zustand, S09) | aus S07 |
 
 ---
 

@@ -8,13 +8,14 @@ import { AUDIO_PICKER_EXTENSIONS } from '@/lib/audio/formats';
 import { platformFromUserAgent } from '@/lib/platform';
 import type { MenuItemSpec } from '@/lib/shortcuts/menu-model';
 import type { CommandId } from '@/lib/shortcuts/registry';
-import type { Grid } from '@/lib/project/types';
+import type { Grid, SongLanguage } from '@/lib/project/types';
 import {
   commands,
   type AnalysisProgress,
   type AudioImportResult_Serialize,
   type GridAnalysis as BindingsGridAnalysis,
   type ImportProgress,
+  type LinePhonetics,
   type PlaybackStatus as BindingsPlaybackStatus,
   type StructureAnalysis as BindingsStructureAnalysis,
 } from './bindings';
@@ -279,6 +280,10 @@ export class TauriBackend implements Backend {
 
   async engineSetMetronome(settings: MetronomeSettings): Promise<void> {
     await commands.engineSetMetronome({ enabled: settings.enabled, volume: settings.volume });
+  }
+
+  analyzeLines(language: SongLanguage, lines: string[]): Promise<LinePhonetics[]> {
+    return commands.phoneticsAnalyzeLines(language, lines);
   }
 
   onFileDrop(listener: (event: FileDropEvent) => void): Promise<Unlisten> {

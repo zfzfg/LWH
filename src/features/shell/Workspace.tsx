@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ResizeHandle } from '@/components/ui/ResizeHandle';
-import { LyricSheet } from '@/features/editor/LyricSheet';
+import { LyricsEditor } from '@/features/editor/LyricsEditor';
+import { useEditorCommands } from '@/features/editor/useEditorCommands';
 import { Inspector } from '@/features/inspector/Inspector';
 import { StructureSidebar } from '@/features/structure/StructureSidebar';
 import { useStructureCommands } from '@/features/structure/useStructureCommands';
@@ -12,8 +13,17 @@ import type { Project } from '@/lib/project/types';
 import { useCommand } from '@/lib/shortcuts/command-bus';
 import { updateSettings, useSetting } from '@/store/settingsStore';
 import { workspaceGeometry } from './layout';
+import { useStructuralProject } from './structural-project';
 import { Toolbar } from './Toolbar';
 import { useViewportWidth } from './useViewportWidth';
+
+// Typing changes only lyrics: these keep their render (and canvas) while the
+// structural project reference stays the same (S07).
+const MemoToolbar = memo(Toolbar);
+const MemoTimeline = memo(Timeline);
+const MemoTransportBar = memo(TransportBar);
+const MemoStructureSidebar = memo(StructureSidebar);
+const MemoInspector = memo(Inspector);
 
 /** A side panel floating over the editor in compact windows. Esc closes it. */
 function OverlayPanel({
@@ -71,6 +81,8 @@ export function Workspace({ project }: { project: Project }) {
   });
 
   useStructureCommands();
+  useEditorCommands();
+  const structural = useStructuralProject(project);
 
   const geometry = workspaceGeometry(width, live);
   const sidebarDocked = geometry.sidebar.mode === 'docked';
@@ -100,13 +112,17 @@ export function Workspace({ project }: { project: Project }) {
     { labelKey: inspectorShown ? 'commands.view.hideInspector' : 'commands.view.showInspector' },
   );
 
-  const sidebar = <StructureSidebar project={project} />;
-  const inspector = <Inspector />;
+  const sidebar = <MemoStructureSidebar project={structural} />;
+  const inspector = <MemoInspector />;
 
   return (
     <div className="flex h-full flex-col bg-window">
-      <Toolbar project={project} sidebarShown={sidebarShown} inspectorShown={inspectorShown} />
-      <Timeline key={project.id} project={project} height={live.timelineHeight} />
+      <MemoToolbar
+        project={structural}
+        sidebarShown={sidebarShown}
+        inspectorShown={inspectorShown}
+      />
+      <MemoTimeline key={project.id} project={structural} height={live.timelineHeight} />
       <ResizeHandle
         orientation="horizontal"
         label={t('shell.resizeTimeline')}
@@ -121,7 +137,7 @@ export function Workspace({ project }: { project: Project }) {
           persist({ timelineHeight });
         }}
       />
-      <TransportBar project={project} />
+      <MemoTransportBar project={structural} />
 
       <div className="relative flex min-h-0 flex-1">
         {sidebarDocked && sidebarShown && (
@@ -147,7 +163,7 @@ export function Workspace({ project }: { project: Project }) {
         )}
 
         <main className="min-w-0 flex-1">
-          <LyricSheet project={project} />
+          <LyricsEditor project={project} />
         </main>
 
         {inspectorDocked && inspectorShown && (

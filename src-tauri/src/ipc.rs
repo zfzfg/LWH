@@ -40,6 +40,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::analysis::analysis_cancel,
             commands::analysis::engine_set_grid,
             commands::analysis::engine_set_metronome,
+            commands::phonetics::phonetics_analyze_lines,
         ])
         .typ::<CommandError>()
         // Payload of the `settings://changed` event.

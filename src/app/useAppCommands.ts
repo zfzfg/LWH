@@ -1,4 +1,6 @@
+import { redo as editorRedo, undo as editorUndo } from '@codemirror/commands';
 import { useEffect, useState } from 'react';
+import { focusedEditor } from '@/features/editor/cm/editor-registry';
 import type { Backend } from '@/lib/backend';
 import { focusedTextEntry, pasteIntoFocused, runEditAction } from '@/lib/edit-commands';
 import { usePlatform } from '@/lib/platform';
@@ -36,13 +38,16 @@ export function useAppCommands(backend: Backend, openShortcuts: () => void): voi
   useCommand('app.quit', () => backend.quit());
   useCommand('file.closeWindow', () => backend.closeWindow(), { enabled: mac });
 
-  // Undo/redo router (D21): focused text entry first (native/editor history),
-  // otherwise the global history. Menu items name the action and are disabled
-  // when their stack is empty (and no text field owns the key).
+  // Undo/redo router (D21): a focused section editor uses its CodeMirror
+  // history (S07), another text field its native history, everything else
+  // the global history. Menu items name the action and are disabled when
+  // their stack is empty (and no text field owns the key).
   useCommand(
     'edit.undo',
     () => {
-      if (focusedTextEntry()) runEditAction('undo');
+      const editor = focusedEditor();
+      if (editor) editorUndo(editor.view);
+      else if (focusedTextEntry()) runEditAction('undo');
       else useHistoryStore.getState().undo();
     },
     { enabled: canUndo || textFocused, labelKey: undoLabelKey ?? topUndoLabelKey() },
@@ -50,7 +55,9 @@ export function useAppCommands(backend: Backend, openShortcuts: () => void): voi
   useCommand(
     'edit.redo',
     () => {
-      if (focusedTextEntry()) runEditAction('redo');
+      const editor = focusedEditor();
+      if (editor) editorRedo(editor.view);
+      else if (focusedTextEntry()) runEditAction('redo');
       else useHistoryStore.getState().redo();
     },
     { enabled: canRedo || textFocused, labelKey: redoLabelKey ?? topRedoLabelKey() },

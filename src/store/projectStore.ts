@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Grid, OrphanedLyric, Project, Section } from '@/lib/project/types';
+import type { Grid, OrphanedLyric, Project, ProjectMeta, Section } from '@/lib/project/types';
 import { useHistoryStore } from './historyStore';
 
 interface ProjectState {
@@ -19,6 +19,15 @@ interface ProjectState {
   setGrid: (grid: Grid | null) => void;
   /** Replaces sections (and optionally orphaned lyrics) after an edit. */
   setSections: (sections: Section[], orphanedLyrics?: OrphanedLyric[]) => void;
+  /**
+   * Replaces one section's lyrics (S07 editor). No history entry: text undo
+   * lives in the section's CodeMirror history (D21).
+   */
+  setSectionLyrics: (sectionId: string, lyrics: string) => void;
+  /** Replaces the free notes (sidebar). */
+  setNotes: (notes: string) => void;
+  /** Replaces project metadata (song info, S07). */
+  setMeta: (meta: ProjectMeta) => void;
   setSelectedSection: (sectionId: string | null) => void;
   /** Highlights a section for ~1.2 s (no animation loop, just a ring). */
   flashSection: (sectionId: string | null) => void;
@@ -92,6 +101,43 @@ export const useProjectStore = create<ProjectState>((set) => ({
         : s,
     );
   },
+  setSectionLyrics: (sectionId, lyrics) => {
+    set((s) => {
+      if (!s.project) return s;
+      const index = s.project.sections.findIndex((sec) => sec.id === sectionId);
+      const current = s.project.sections[index];
+      if (!current || current.lyrics === lyrics) return s;
+      const sections = s.project.sections.slice();
+      sections[index] = { ...current, lyrics };
+      return {
+        project: {
+          ...s.project,
+          sections,
+          meta: { ...s.project.meta, modifiedAt: new Date().toISOString() },
+        },
+      };
+    });
+  },
+  setNotes: (notes) => {
+    set((s) =>
+      s.project && s.project.notes !== notes
+        ? {
+            project: {
+              ...s.project,
+              notes,
+              meta: { ...s.project.meta, modifiedAt: new Date().toISOString() },
+            },
+          }
+        : s,
+    );
+  },
+  setMeta: (meta) => {
+    set((s) =>
+      s.project
+        ? { project: { ...s.project, meta: { ...meta, modifiedAt: new Date().toISOString() } } }
+        : s,
+    );
+  },
   setSelectedSection: (sectionId) => {
     set({ selectedSectionId: sectionId });
   },
@@ -114,3 +160,41 @@ export const useProjectStore = create<ProjectState>((set) => ({
     set({ sectionsManuallyEdited: edited });
   },
 }));
+
+/**
+ * Restores a sections snapshot from the global history without losing text
+ * typed since the edit being undone/redone (S07). Text undo lives in the
+ * editors, so a structural undo must not roll lyrics back:
+ * - a section whose lyrics differ from `expected` (the state the history
+ *   entry left behind) keeps its current lyrics;
+ * - a section that disappears with the restore but was edited since moves
+ *   its text to the orphaned lyrics instead of dropping it.
+ */
+export function restoreSectionsKeepingText(
+  target: readonly Section[],
+  targetOrphans: readonly OrphanedLyric[],
+  expected: readonly Section[],
+): void {
+  const current = useProjectStore.getState().project?.sections ?? [];
+  const expectedById = new Map(expected.map((s) => [s.id, s.lyrics]));
+  const edited = new Map<string, Section>();
+  for (const section of current) {
+    const before = expectedById.get(section.id);
+    if (before === undefined ? section.lyrics !== '' : before !== section.lyrics) {
+      edited.set(section.id, section);
+    }
+  }
+  const targetIds = new Set(target.map((s) => s.id));
+  const sections = target.map((s) => ({
+    ...s,
+    lyrics: edited.get(s.id)?.lyrics ?? s.lyrics,
+    timing: s.timing.map((t) => ({ ...t })),
+  }));
+  const removedAt = new Date().toISOString();
+  const rescued = [...edited.values()]
+    .filter((s) => !targetIds.has(s.id) && s.lyrics.trim() !== '')
+    .map((s) => ({ fromSectionName: s.name, text: s.lyrics, removedAt }));
+  useProjectStore
+    .getState()
+    .setSections(sections, [...targetOrphans.map((o) => ({ ...o })), ...rescued]);
+}

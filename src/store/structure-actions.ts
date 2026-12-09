@@ -13,7 +13,7 @@ import {
 } from '@/lib/structure/section-ops';
 import { setLoopRange } from './audioStore';
 import { useHistoryStore, type HistoryEntry } from './historyStore';
-import { useProjectStore } from './projectStore';
+import { restoreSectionsKeepingText, useProjectStore } from './projectStore';
 
 /** i18n label pairs for section edits (complete menu texts, see HistoryEntry). */
 export const SECTION_HISTORY_LABELS = {
@@ -24,6 +24,10 @@ export const SECTION_HISTORY_LABELS = {
   delete: { undo: 'history.undoDeleteSection', redo: 'history.redoDeleteSection' },
   moveBoundary: { undo: 'history.undoMoveBoundary', redo: 'history.redoMoveBoundary' },
   kind: { undo: 'history.undoSectionKind', redo: 'history.redoSectionKind' },
+  barsPerLine: { undo: 'history.undoBarsPerLine', redo: 'history.redoBarsPerLine' },
+  assignOrphan: { undo: 'history.undoAssignOrphan', redo: 'history.redoAssignOrphan' },
+  discardOrphan: { undo: 'history.undoDiscardOrphan', redo: 'history.redoDiscardOrphan' },
+  replaceAll: { undo: 'history.undoReplaceAll', redo: 'history.redoReplaceAll' },
 } as const;
 
 export type SectionHistoryKind = keyof typeof SECTION_HISTORY_LABELS;
@@ -47,6 +51,12 @@ function restore(snap: SectionsSnapshot): void {
     snap.sections.map((s) => ({ ...s, timing: s.timing.map((t) => ({ ...t })) })),
     snap.orphanedLyrics.map((o) => ({ ...o })),
   );
+  useProjectStore.getState().setSectionsManuallyEdited(snap.sectionsManuallyEdited);
+}
+
+/** Undo/redo restore that keeps text typed since (see `restoreSectionsKeepingText`). */
+function restoreFromHistory(snap: SectionsSnapshot, expected: SectionsSnapshot): void {
+  restoreSectionsKeepingText(snap.sections, snap.orphanedLyrics, expected.sections);
   useProjectStore.getState().setSectionsManuallyEdited(snap.sectionsManuallyEdited);
 }
 
@@ -74,6 +84,8 @@ export function applySectionEdit(
     orphanedLyrics?: OrphanedLyric[];
     highlightSectionId?: string | null;
     selectSectionId?: string | null;
+    /** `false` for text-only edits (keeps the "structure edited" flag). */
+    structural?: boolean;
   } = {},
 ): boolean {
   const project = useProjectStore.getState().project;
@@ -82,7 +94,7 @@ export function applySectionEdit(
   const after: SectionsSnapshot = {
     sections: nextSections.map((s) => ({ ...s, timing: s.timing.map((t) => ({ ...t })) })),
     orphanedLyrics: (options.orphanedLyrics ?? project.orphanedLyrics).map((o) => ({ ...o })),
-    sectionsManuallyEdited: true,
+    sectionsManuallyEdited: options.structural === false ? before.sectionsManuallyEdited : true,
   };
   restore(after);
   if (options.selectSectionId !== undefined) {
@@ -97,10 +109,10 @@ export function applySectionEdit(
     undoLabelKey: labels.undo,
     redoLabelKey: labels.redo,
     undo: () => {
-      restore(before);
+      restoreFromHistory(before, after);
     },
     redo: () => {
-      restore(after);
+      restoreFromHistory(after, before);
     },
   };
   useHistoryStore.getState().push(entry);

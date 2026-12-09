@@ -21,7 +21,7 @@ import { createProjectFromAudioImport, type Section, type SongLanguage } from '@
 import { defaultSectionName, makeEmptySection } from '@/lib/structure/section-ops';
 import { useHistoryStore } from './historyStore';
 import { applyGrid, gridFromAnalysis, syncGridToEngine } from './grid-actions';
-import { useProjectStore } from './projectStore';
+import { restoreSectionsKeepingText, useProjectStore } from './projectStore';
 
 export type ImportPhase = 'idle' | 'loading' | 'error';
 
@@ -281,6 +281,18 @@ export async function seekAudio(backend: Backend, positionSec: number): Promise<
   }
 }
 
+/** Seeks to `positionSec` and starts playback (explicit „Ab hier abspielen“, S07). */
+export async function playFrom(backend: Backend, positionSec: number): Promise<void> {
+  await seekAudio(backend, positionSec);
+  if (useAudioStore.getState().playbackState === 'playing') return;
+  try {
+    await backend.playbackPlay();
+  } catch (error) {
+    backend.log('error', `play failed: ${errorForLog(error)}`);
+    toast.error(describeError(error));
+  }
+}
+
 /** Updates loop UI state and `AudioClock` immediately without sending IPC yet (used while dragging). */
 export function previewLoopRange(loopRange: LoopRange): void {
   audioClock.setLoop(loopRange);
@@ -447,7 +459,17 @@ export function applyStructureAnalysis(
     structureResult: useAudioStore.getState().structureResult,
   };
   const nextSections = sectionsFromStructureAnalysis(result, project.sections);
-  useProjectStore.getState().setSections(nextSections);
+  // Text of sections without a counterpart in the new structure is kept as
+  // orphaned lyrics (S07) instead of disappearing with the old section.
+  const keptIds = new Set(nextSections.map((s) => s.id));
+  const removedAt = new Date().toISOString();
+  const nextOrphans = [
+    ...project.orphanedLyrics,
+    ...project.sections
+      .filter((s) => !keptIds.has(s.id) && s.lyrics.trim() !== '')
+      .map((s) => ({ fromSectionName: s.name, text: s.lyrics, removedAt })),
+  ];
+  useProjectStore.getState().setSections(nextSections, nextOrphans);
   useProjectStore.getState().setSectionsManuallyEdited(false);
   useAudioStore.setState({ structureResult: result });
   useProjectStore.getState().flashSection(nextSections[0]?.id ?? null);
@@ -457,13 +479,13 @@ export function applyStructureAnalysis(
       undoLabelKey: 'history.undoStructureAnalysis',
       redoLabelKey: 'history.redoStructureAnalysis',
       undo: () => {
-        useProjectStore.getState().setSections(before.sections, before.orphanedLyrics);
+        restoreSectionsKeepingText(before.sections, before.orphanedLyrics, nextSections);
         useProjectStore.getState().setSectionsManuallyEdited(before.manuallyEdited);
         // Vocal space and key belong to the analysis being undone (S06c).
         useAudioStore.setState({ structureResult: before.structureResult });
       },
       redo: () => {
-        useProjectStore.getState().setSections(nextSections);
+        restoreSectionsKeepingText(nextSections, nextOrphans, before.sections);
         useProjectStore.getState().setSectionsManuallyEdited(false);
         useAudioStore.setState({ structureResult: result });
       },

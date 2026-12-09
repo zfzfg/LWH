@@ -75,6 +75,13 @@ export const commands = {
 	engineSetGrid: (grid: Grid_Deserialize | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("engine_set_grid", { grid }, options),
 	/** Enables/disables the metronome and sets its volume. */
 	engineSetMetronome: (settings: MetronomeSettings, options?: InvokeOptions) => __TAURI_INVOKE<null>("engine_set_metronome", { settings }, options),
+	/**
+	 * Syllable counts (per line and per word) for a batch of lyric lines.
+	 * 
+	 * The signature is stable across S07 → S10: only the backend behind it
+	 * changes from the heuristic to the lexicon engine.
+	 */
+	phoneticsAnalyzeLines: (language: SongLanguage, lines: string[], options?: InvokeOptions) => __TAURI_INVOKE<LinePhonetics[]>("phonetics_analyze_lines", { language, lines }, options),
 };
 
 /** Built-in Tauri events */
@@ -512,6 +519,14 @@ export type KeyMode =
 "major" | 
 /**  Minor key. */
 "minor";
+
+/**  Phonetic summary of one lyric line. */
+export type LinePhonetics = {
+	/**  Total syllables of the line (sum over `words`). */
+	syllables: number,
+	/**  Words in reading order with their syllable counts. */
+	words: WordSyllables[],
+};
 
 /**  Manual timing override for a single lyric line (tap-to-sync, S08). */
 export type LineTiming = {
@@ -991,6 +1006,21 @@ export type UiLanguageSetting =
 "de" | 
 /**  English. */
 "en";
+
+/**
+ *  Syllable information of one word inside a line.
+ * 
+ *  Offsets are UTF-16 code units, so the frontend can slice JavaScript strings
+ *  (and CodeMirror positions) directly with them.
+ */
+export type WordSyllables = {
+	/**  Start offset of the word in the line (UTF-16 code units, inclusive). */
+	start: number,
+	/**  End offset of the word in the line (UTF-16 code units, exclusive). */
+	end: number,
+	/**  Number of syllables of the word (≥ 1). */
+	syllables: number,
+};
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

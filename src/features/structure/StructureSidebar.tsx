@@ -299,6 +299,28 @@ function SectionRow({
 }
 
 /**
+ * Free notes (plan S07: „Notizen“ – ideas without a bar). Grows with its
+ * text; native text undo applies while it has focus.
+ */
+function NotesField() {
+  const { t } = useTranslation();
+  const notes = useProjectStore((s) => s.project?.notes ?? '');
+  return (
+    <textarea
+      value={notes}
+      aria-labelledby="sidebar-notes"
+      placeholder={t('shell.sidebar.notesEmpty')}
+      rows={4}
+      spellCheck
+      className="field-sizing-content min-h-20 w-full resize-none rounded-control border border-transparent bg-transparent px-2 py-1 font-lyrics text-footnote text-fg-1 placeholder:text-fg-3 hover:border-line focus-visible:border-line-strong focus-visible:bg-raised focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-ink"
+      onChange={(event) => {
+        useProjectStore.getState().setNotes(event.target.value);
+      }}
+    />
+  );
+}
+
+/**
  * Structure sidebar (plan §3.3, S06): section list with colour dot, type,
  * bars and time range; keyboard ↑/↓ + Enter/F2/Entf, inline rename,
  * context menu, and structure re-analysis (with confirmation when the
@@ -377,9 +399,7 @@ export function StructureSidebar({ project }: { project: Project }) {
             >
               {t('shell.sidebar.notes')}
             </h2>
-            <p className="lwh-selectable px-2 text-footnote whitespace-pre-wrap text-fg-2">
-              {project.notes || t('shell.sidebar.notesEmpty')}
-            </p>
+            <NotesField />
           </section>
         </div>
       </ScrollArea>

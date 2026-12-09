@@ -5,7 +5,7 @@ import type { Grid, OrphanedLyric, Project, Section } from '@/lib/project/types'
 import { requantizeSections } from '@/lib/structure/section-ops';
 import { toast } from '@/components/ui/Toaster';
 import { translate } from '@/i18n';
-import { useProjectStore } from './projectStore';
+import { restoreSectionsKeepingText, useProjectStore } from './projectStore';
 import { useHistoryStore, type HistoryEntry } from './historyStore';
 
 /** i18n label pairs for grid edits (complete menu texts, see HistoryEntry). */
@@ -84,6 +84,11 @@ function restoreSections(state: SectionsState): void {
   useProjectStore.getState().setSections(state.sections, state.orphanedLyrics);
 }
 
+/** Undo/redo: restore sections but keep text typed since (S07). */
+function restoreSectionsFromHistory(state: SectionsState, expected: SectionsState): void {
+  restoreSectionsKeepingText(state.sections, state.orphanedLyrics, expected.sections);
+}
+
 /**
  * Replaces the project grid, syncs the engine and records the edit on the
  * global history (plan D21). Sections follow the music (S06c, see
@@ -115,12 +120,12 @@ export function applyGrid(
       redoLabelKey: labels.redo,
       undo: () => {
         useProjectStore.getState().setGrid(prev);
-        if (sectionsAfter) restoreSections(sectionsBefore);
+        if (sectionsAfter) restoreSectionsFromHistory(sectionsBefore, sectionsAfter);
         syncGridToEngine(backend, prev);
       },
       redo: () => {
         useProjectStore.getState().setGrid(next);
-        if (sectionsAfter) restoreSections(sectionsAfter);
+        if (sectionsAfter) restoreSectionsFromHistory(sectionsAfter, sectionsBefore);
         syncGridToEngine(backend, next);
       },
     };
@@ -191,12 +196,16 @@ export function commitLiveGridEdit(
     redoLabelKey: labels.redo,
     undo: () => {
       useProjectStore.getState().setGrid(prev);
-      if (sectionsBefore) restoreSections(sectionsBefore);
+      if (sectionsBefore && sectionsAfter) {
+        restoreSectionsFromHistory(sectionsBefore, sectionsAfter);
+      }
       syncGridToEngine(backend, prev);
     },
     redo: () => {
       useProjectStore.getState().setGrid(current);
-      if (sectionsAfter) restoreSections(sectionsAfter);
+      if (sectionsAfter && sectionsBefore) {
+        restoreSectionsFromHistory(sectionsAfter, sectionsBefore);
+      }
       syncGridToEngine(backend, current);
     },
   });
@@ -264,12 +273,16 @@ function flushTapTempo(): void {
     redoLabelKey: labels.redo,
     undo: () => {
       useProjectStore.getState().setGrid(origin);
-      if (sectionsAfter && sectionsBefore) restoreSections(sectionsBefore);
+      if (sectionsAfter && sectionsBefore) {
+        restoreSectionsFromHistory(sectionsBefore, sectionsAfter);
+      }
       syncGridToEngine(backend, origin);
     },
     redo: () => {
       useProjectStore.getState().setGrid(next);
-      if (sectionsAfter) restoreSections(sectionsAfter);
+      if (sectionsAfter && sectionsBefore) {
+        restoreSectionsFromHistory(sectionsAfter, sectionsBefore);
+      }
       syncGridToEngine(backend, next);
     },
   });

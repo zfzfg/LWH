@@ -82,7 +82,8 @@
       "lyricsSmaller": "Lyrics kleiner",
       "lyricsActualSize": "Lyrics in Standardgröße",
       "stageWindow": "Bühnenfenster",
-      "fullscreen": "Vollbild"
+      "fullscreen": "Vollbild",
+      "followLyrics": "Lyrics mitlaufen lassen"
     },
     "playback": {
       "playPause": "Wiedergabe/Pause",
@@ -194,11 +195,45 @@
     },
     "editor": {
       "label": "Lyrics",
-      "sectionMeta": "{{bars}} · {{start}}–{{end}}",
-      "emptySection": "Noch kein Text in dieser Sektion.",
-      "emptyProject": "Beat importiert. Drück auf Abspielen – Tempo-Erkennung und Lyrics-Editor folgen als Nächstes.",
+      "emptyProject": "Beat importiert. Sobald Tempo und Struktur erkannt sind, erscheinen hier die Sektionen zum Schreiben.",
       "barNumber": "Takt {{bar}}",
-      "restBar": "Pausentakt"
+      "restBar": "Pausentakt",
+      "placeholder": "Schreib die erste Zeile…",
+      "sectionText": "Text von {{name}}",
+      "sectionMenu": "Optionen für {{name}}",
+      "syllables_one": "{{count}} Silbe",
+      "syllables_other": "{{count}} Silben",
+      "overflowBars_one": "+{{value}} Takt über Sektionsende",
+      "overflowBars_other": "+{{value}} Takte über Sektionsende",
+      "freeBars_one": "{{value}} Takt frei",
+      "freeBars_other": "{{value}} Takte frei",
+      "barsPerLine": "Zeilen pro Takt",
+      "barsPerLineHalf": "2 Zeilen pro Takt",
+      "barsPerLineOne": "1 Zeile pro Takt",
+      "barsPerLineTwo": "1 Zeile pro 2 Takte",
+      "orphaned": {
+        "title": "Nicht zugeordnet",
+        "hint": "Text aus gelöschten Sektionen. Verschieb ihn in eine Sektion oder verwirf ihn.",
+        "from": "Aus „{{name}}“ · {{date}}",
+        "moveTo": "In Sektion verschieben",
+        "discard": "Text verwerfen"
+      },
+      "find": {
+        "label": "Suchen und Ersetzen",
+        "search": "Suchen",
+        "replaceWith": "Ersetzen durch",
+        "replace": "Ersetzen",
+        "replaceAll": "Alle ersetzen",
+        "previous": "Vorheriger Treffer",
+        "next": "Nächster Treffer",
+        "close": "Suche schließen",
+        "caseSensitive": "Groß-/Kleinschreibung beachten",
+        "wholeWord": "Nur ganze Wörter",
+        "noMatches": "Keine Treffer",
+        "position": "{{current}} von {{total}}",
+        "replacedCount_one": "{{count}} Treffer ersetzt",
+        "replacedCount_other": "{{count}} Treffer ersetzt"
+      }
     },
     "resizeSidebar": "Breite der Seitenleiste",
     "resizeInspector": "Breite des Inspektors",
@@ -236,7 +271,17 @@
     "undoSectionKind": "Rückgängig: Sektionstyp ändern",
     "redoSectionKind": "Wiederholen: Sektionstyp ändern",
     "undoStructureAnalysis": "Rückgängig: Strukturanalyse übernehmen",
-    "redoStructureAnalysis": "Wiederholen: Strukturanalyse übernehmen"
+    "redoStructureAnalysis": "Wiederholen: Strukturanalyse übernehmen",
+    "undoBarsPerLine": "Rückgängig: Zeilen pro Takt ändern",
+    "redoBarsPerLine": "Wiederholen: Zeilen pro Takt ändern",
+    "undoAssignOrphan": "Rückgängig: Text zuordnen",
+    "redoAssignOrphan": "Wiederholen: Text zuordnen",
+    "undoDiscardOrphan": "Rückgängig: Text verwerfen",
+    "redoDiscardOrphan": "Wiederholen: Text verwerfen",
+    "undoReplaceAll": "Rückgängig: Alle ersetzen",
+    "redoReplaceAll": "Wiederholen: Alle ersetzen",
+    "undoSongInfo": "Rückgängig: Song-Info ändern",
+    "redoSongInfo": "Wiederholen: Song-Info ändern"
   },
   "structureUi": {
     "reanalyze": "Struktur neu erkennen",
@@ -431,5 +476,21 @@
     "boundaryText": "Lade die Oberfläche neu. Tritt der Fehler wieder auf, hilft das Protokoll bei der Suche.",
     "reload": "Oberfläche neu laden",
     "openLogs": "Protokollordner öffnen"
+  },
+  "songInfo": {
+    "open": "Song-Info bearbeiten",
+    "heading": "Song-Info",
+    "title": "Titel",
+    "artist": "Interpret",
+    "songLanguage": "Song-Sprache",
+    "languageHint": "Steuert Silben, Reime und Rechtschreibprüfung – unabhängig von der Sprache der Oberfläche.",
+    "languageDe": "Deutsch",
+    "languageEn": "Englisch",
+    "mood": "Stimmung",
+    "moodPlaceholder": "z. B. nachdenklich",
+    "theme": "Thema",
+    "themePlaceholder": "z. B. Stadt bei Nacht",
+    "keywords": "Stichwörter",
+    "keywordsPlaceholder": "Mit Komma trennen"
   }
 }

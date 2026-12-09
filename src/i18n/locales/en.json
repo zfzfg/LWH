@@ -82,7 +82,8 @@
       "lyricsSmaller": "Smaller Lyrics",
       "lyricsActualSize": "Default Lyrics Size",
       "stageWindow": "Stage Window",
-      "fullscreen": "Full Screen"
+      "fullscreen": "Full Screen",
+      "followLyrics": "Follow Playback in Lyrics"
     },
     "playback": {
       "playPause": "Play/Pause",
@@ -194,11 +195,45 @@
     },
     "editor": {
       "label": "Lyrics",
-      "sectionMeta": "{{bars}} · {{start}}–{{end}}",
-      "emptySection": "No lyrics in this section yet.",
-      "emptyProject": "Beat imported. Press Play to listen — tempo detection and editing follow next.",
+      "emptyProject": "Beat imported. Once tempo and structure are detected, the sections to write in appear here.",
       "barNumber": "Bar {{bar}}",
-      "restBar": "Rest bar"
+      "restBar": "Rest bar",
+      "placeholder": "Write the first line…",
+      "sectionText": "Lyrics of {{name}}",
+      "sectionMenu": "Options for {{name}}",
+      "syllables_one": "{{count}} syllable",
+      "syllables_other": "{{count}} syllables",
+      "overflowBars_one": "+{{value}} bar past the section end",
+      "overflowBars_other": "+{{value}} bars past the section end",
+      "freeBars_one": "{{value}} bar left",
+      "freeBars_other": "{{value}} bars left",
+      "barsPerLine": "Lines per Bar",
+      "barsPerLineHalf": "2 Lines per Bar",
+      "barsPerLineOne": "1 Line per Bar",
+      "barsPerLineTwo": "1 Line per 2 Bars",
+      "orphaned": {
+        "title": "Unassigned",
+        "hint": "Lyrics from deleted sections. Move them into a section or discard them.",
+        "from": "From “{{name}}” · {{date}}",
+        "moveTo": "Move to Section",
+        "discard": "Discard Lyrics"
+      },
+      "find": {
+        "label": "Find and Replace",
+        "search": "Find",
+        "replaceWith": "Replace With",
+        "replace": "Replace",
+        "replaceAll": "Replace All",
+        "previous": "Previous Match",
+        "next": "Next Match",
+        "close": "Close Find",
+        "caseSensitive": "Match Case",
+        "wholeWord": "Whole Words Only",
+        "noMatches": "No matches",
+        "position": "{{current}} of {{total}}",
+        "replacedCount_one": "Replaced {{count}} match",
+        "replacedCount_other": "Replaced {{count}} matches"
+      }
     },
     "resizeSidebar": "Sidebar width",
     "resizeInspector": "Inspector width",
@@ -236,7 +271,17 @@
     "undoSectionKind": "Undo: Change Section Type",
     "redoSectionKind": "Redo: Change Section Type",
     "undoStructureAnalysis": "Undo: Apply Structure Analysis",
-    "redoStructureAnalysis": "Redo: Apply Structure Analysis"
+    "redoStructureAnalysis": "Redo: Apply Structure Analysis",
+    "undoBarsPerLine": "Undo: Change Lines per Bar",
+    "redoBarsPerLine": "Redo: Change Lines per Bar",
+    "undoAssignOrphan": "Undo: Assign Lyrics",
+    "redoAssignOrphan": "Redo: Assign Lyrics",
+    "undoDiscardOrphan": "Undo: Discard Lyrics",
+    "redoDiscardOrphan": "Redo: Discard Lyrics",
+    "undoReplaceAll": "Undo: Replace All",
+    "redoReplaceAll": "Redo: Replace All",
+    "undoSongInfo": "Undo: Change Song Info",
+    "redoSongInfo": "Redo: Change Song Info"
   },
   "structureUi": {
     "reanalyze": "Detect Structure Again",
@@ -431,5 +476,21 @@
     "boundaryText": "Reload the interface. If the problem comes back, the log helps to find it.",
     "reload": "Reload Interface",
     "openLogs": "Open Log Folder"
+  },
+  "songInfo": {
+    "open": "Edit Song Info",
+    "heading": "Song Info",
+    "title": "Title",
+    "artist": "Artist",
+    "songLanguage": "Song Language",
+    "languageHint": "Drives syllables, rhymes and spell checking – independent of the interface language.",
+    "languageDe": "German",
+    "languageEn": "English",
+    "mood": "Mood",
+    "moodPlaceholder": "e.g. reflective",
+    "theme": "Theme",
+    "themePlaceholder": "e.g. city at night",
+    "keywords": "Keywords",
+    "keywordsPlaceholder": "Separate with commas"
   }
 }

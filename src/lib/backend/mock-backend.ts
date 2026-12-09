@@ -6,7 +6,9 @@ import type { MenuItemSpec } from '@/lib/shortcuts/menu-model';
 import type { CommandId } from '@/lib/shortcuts/registry';
 import { DEFAULT_SETTINGS, SETTINGS_LIMITS, clamp } from './defaults';
 import { beatTimeSec } from '@/lib/grid/grid-math';
-import { barStartSec, type Grid } from '@/lib/project/types';
+import { barStartSec, type Grid, type SongLanguage } from '@/lib/project/types';
+import { analyzeLineHeuristic } from '@/lib/phonetics/heuristic-syllables';
+import type { LinePhonetics } from './bindings';
 import type {
   AnalysisProgress,
   AppFolder,
@@ -790,6 +792,11 @@ export class MockBackend implements Backend {
   /** Test helper: metronome settings last pushed to the mock engine. */
   getMockMetronome(): MetronomeSettings {
     return { ...this.metronomeSettings };
+  }
+
+  analyzeLines(language: SongLanguage, lines: string[]): Promise<LinePhonetics[]> {
+    this.calls.push(`analyzeLines:${language}:${String(lines.length)}`);
+    return Promise.resolve(lines.map((line) => analyzeLineHeuristic(language, line)));
   }
 
   onFileDrop(listener: (event: FileDropEvent) => void): Promise<Unlisten> {

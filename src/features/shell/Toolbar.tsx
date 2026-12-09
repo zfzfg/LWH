@@ -2,6 +2,7 @@ import { AudioWaveform, PanelLeft, PanelRight, Upload } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
+import { SongInfoPopover } from '@/features/editor/SongInfoPopover';
 import { GridPopover } from '@/features/grid/GridPopover';
 import { useOptionalBackend } from '@/lib/backend';
 import { usePlatform } from '@/lib/platform';
@@ -52,8 +53,8 @@ export function Toolbar({ project, sidebarShown, inspectorShown }: ToolbarProps)
         pressed={sidebarShown}
         onClick={() => executeCommand('view.toggleSidebar', 'ui')}
       />
-      <h1 data-tauri-drag-region className="min-w-0 truncate px-1 text-body font-semibold">
-        {project.meta.title}
+      <h1 className="flex min-w-0 text-body font-semibold">
+        <SongInfoPopover project={project} />
       </h1>
 
       <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center justify-center gap-2">

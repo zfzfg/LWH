@@ -111,8 +111,9 @@ test('grid popover and metronome toggle', async ({ page }) => {
   await page.screenshot(shot('grid-popover'));
   await page.keyboard.press('Escape');
 
-  // K toggles the metronome (focus outside text fields/controls first).
-  await page.getByRole('heading', { name: 'Nachtlicht', level: 1 }).click();
+  // K toggles the metronome (focus outside text fields/controls first; the
+  // project title is a button since S07, so click the quiet inspector text).
+  await page.getByText(/Karaoke|karaoke/).click();
   await page.keyboard.press('k');
   await expect(page.getByRole('button', { name: /Metronome|Metronom/ })).toHaveAttribute(
     'aria-pressed',
@@ -172,5 +173,38 @@ test('settings window', async ({ page }) => {
   await page.getByRole('tab').nth(2).click();
   await expect(page.getByRole('combobox')).toBeVisible();
   await page.screenshot(shot('settings-audio'));
+  expect(errors).toEqual([]);
+});
+
+test('lyrics editor: typing, bar gutter, find and song info (S07)', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('/?demo=1&platform=windows');
+  const intro = page.locator('[data-section-editor] .cm-content').first();
+  await intro.click();
+  await page.keyboard.type('Erste Zeile im Intro');
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('nach einem Pausentakt');
+  // Bars 1–3 are used, the empty line is a rest bar, the count arrives async.
+  await expect(page.getByText(/1 (Takt frei|bar left)/)).toBeVisible();
+  await expect(intro.locator('.cm-line[data-syl]').first()).toHaveAttribute('data-syl', '7');
+  await page.screenshot(shot('editor'));
+
+  // Esc leaves the editor; the space bar then plays.
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: /^(Pause)$/ })).toBeVisible();
+  await page.keyboard.press('Space');
+
+  await page.keyboard.press('Control+f');
+  await page.keyboard.type('nachtlicht');
+  await expect(page.getByText(/1 (von|of) 2/)).toBeVisible();
+  await page.screenshot(shot('editor-find'));
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: /Song-Info|Song Info/ }).click();
+  await expect(page.getByRole('radio', { name: /Deutsch|German/ })).toBeVisible();
+  await page.screenshot(shot('song-info'));
+  await page.keyboard.press('Escape');
   expect(errors).toEqual([]);
 });
