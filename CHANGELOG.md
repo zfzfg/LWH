@@ -9,6 +9,8 @@ wird beim Release zu den Release-Notes auf GitHub und im Update-Hinweis der App
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-10
+
 Erste veröffentlichte Version – zusammengefasst aus den Bauschritten S00–S15
 (Details: `lwh_umsetzungsplan.md`, `docs/archive/lwh_umsetzungsplan.md`).
 
