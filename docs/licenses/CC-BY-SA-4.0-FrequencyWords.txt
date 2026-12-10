@@ -1,0 +1,13 @@
+FrequencyWords – word frequency lists from OpenSubtitles 2018
+Source: https://github.com/hermitdave/FrequencyWords (commit 525f9b560de45753a5ea01069454e72e9aa541c6)
+Copyright (c) 2016 Hermit Dave
+
+The repository's code is MIT-licensed; its content (the frequency lists) is
+licensed under the Creative Commons Attribution-ShareAlike 4.0 International
+License (CC BY-SA 4.0): https://creativecommons.org/licenses/by-sa/4.0/
+
+LWH uses normalized excerpts (word lists without counts) as separate data
+files: crates/lwh-core/data/phonetics/en_freq.txt and de_freq.txt. These
+derived files are distributed under the same license (CC BY-SA 4.0). Changes:
+lowercased, filtered to letters (and apostrophes for English), counts removed,
+duplicates removed; see tools/lexicon/build.py.

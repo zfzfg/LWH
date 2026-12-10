@@ -453,7 +453,9 @@
     "editor": {
       "fontSize": "Lyrics-Schriftgröße",
       "preview": "Neonlicht im Regen, die Stadt atmet leise",
-      "comingSoon": "Rechtschreibprüfung und weitere Editor-Optionen folgen mit dem Lyrics-Editor."
+      "countAdlibs": "Ad-libs mitzählen",
+      "countAdlibsHint": "Wörter in Klammern wie „(yeah)“ zählen bei den Silben mit. Ausgeschaltet zählt nur der Haupttext.",
+      "comingSoon": "Reime und Flow-Anzeige folgen mit der Reim-Analyse."
     },
     "audio": {
       "outputDevice": "Ausgabegerät",
@@ -542,7 +544,7 @@
     "pass": "Durchgang {{pass}}",
     "noGrid": "Die Vorschau braucht ein Taktraster. Lass den Beat analysieren oder stell das Tempo im Raster ein.",
     "noLyrics": "Schreib Text in eine Sektion – hier läuft er dann mit dem Beat mit.",
-    "pauseDots": "· · ·\u2002",
+    "pauseDots": "· · · ",
     "pause_one": "Pause · {{value}} Takt",
     "pause_other": "Pause · {{value}} Takte"
   },

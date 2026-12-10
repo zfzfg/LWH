@@ -287,17 +287,20 @@ mod tests {
                     WordSyllables {
                         start: 0,
                         end: 9,
-                        syllables: 3
+                        syllables: 3,
+                        adlib: false
                     },
                     WordSyllables {
                         start: 10,
                         end: 12,
-                        syllables: 1
+                        syllables: 1,
+                        adlib: false
                     },
                     WordSyllables {
                         start: 13,
                         end: 18,
-                        syllables: 2
+                        syllables: 2,
+                        adlib: false
                     },
                 ],
             }

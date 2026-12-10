@@ -9,7 +9,8 @@ import { renderMockTextExport } from '@/lib/export/text-export';
 import { beatTimeSec, countInSeconds } from '@/lib/grid/grid-math';
 import { barStartSec, type Grid, type Project, type SongLanguage } from '@/lib/project/types';
 import { analyzeLineHeuristic } from '@/lib/phonetics/heuristic-syllables';
-import type { LinePhonetics } from './bindings';
+import { demoPhoneticsWord, demoRhymes } from '@/lib/phonetics/demo-phonetics';
+import type { LinePhonetics, RhymeQuery, UserLexiconEntry, WordPhonetics } from './bindings';
 import type {
   AnalysisProgress,
   AppFolder,
@@ -34,6 +35,7 @@ import type {
   ProjectOpenResult,
   RecentProjectEntry,
   RecoveryEntry,
+  RhymeSuggestion,
   Settings,
   StructureAnalysis,
   SettingsPatch,
@@ -196,6 +198,7 @@ export function applySettingsPatch(settings: Settings, patch: SettingsPatch): Se
       patch.stageTextScale ?? settings.stageTextScale,
       SETTINGS_LIMITS.stageTextScale,
     ),
+    countAdlibs: patch.countAdlibs ?? settings.countAdlibs,
     panelLayout: {
       ...layout,
       sidebarWidth: clamp(layout.sidebarWidth, SETTINGS_LIMITS.sidebarWidth),
@@ -309,6 +312,10 @@ export class MockBackend implements Backend {
   private readonly stageChannel: BroadcastChannel | null;
   private readonly stageListeners = new Set<(snapshot: StageSnapshot) => void>();
   private readonly stageRequestListeners = new Set<() => void>();
+  private readonly userLexicon: Record<SongLanguage, Map<string, UserLexiconEntry>> = {
+    de: new Map(),
+    en: new Map(),
+  };
   private readonly persist: boolean;
   private pickedAudioFile: string | null;
   private readonly customImport?: MockBackendOptions['onImportAudio'];
@@ -1007,6 +1014,43 @@ export class MockBackend implements Backend {
   analyzeLines(language: SongLanguage, lines: string[]): Promise<LinePhonetics[]> {
     this.calls.push(`analyzeLines:${language}:${String(lines.length)}`);
     return Promise.resolve(lines.map((line) => analyzeLineHeuristic(language, line)));
+  }
+
+  phoneticsWord(language: SongLanguage, word: string): Promise<WordPhonetics | null> {
+    this.calls.push(`phoneticsWord:${language}:${word}`);
+    const user = this.userLexicon[language].get(word.trim().toLowerCase());
+    return Promise.resolve(demoPhoneticsWord(language, word, user));
+  }
+
+  rhymesFind(language: SongLanguage, word: string, query: RhymeQuery): Promise<RhymeSuggestion[]> {
+    this.calls.push(`rhymesFind:${language}:${word}`);
+    return Promise.resolve(demoRhymes(language, word, query));
+  }
+
+  private sortedLexicon(language: SongLanguage): UserLexiconEntry[] {
+    return [...this.userLexicon[language].values()].sort((a, b) =>
+      a.word.toLowerCase().localeCompare(b.word.toLowerCase()),
+    );
+  }
+
+  userLexiconList(language: SongLanguage): Promise<UserLexiconEntry[]> {
+    return Promise.resolve(this.sortedLexicon(language));
+  }
+
+  userLexiconSet(language: SongLanguage, entry: UserLexiconEntry): Promise<UserLexiconEntry[]> {
+    const word = entry.word.trim();
+    if (!word || (entry.ipa == null && entry.syllables == null)) {
+      return Promise.reject(
+        commandError('invalidArgument', 'user lexicon: give a pronunciation or a syllable count'),
+      );
+    }
+    this.userLexicon[language].set(word.toLowerCase(), { ...entry, word });
+    return Promise.resolve(this.sortedLexicon(language));
+  }
+
+  userLexiconRemove(language: SongLanguage, word: string): Promise<UserLexiconEntry[]> {
+    this.userLexicon[language].delete(word.trim().toLowerCase());
+    return Promise.resolve(this.sortedLexicon(language));
   }
 
   onFileDrop(listener: (event: FileDropEvent) => void): Promise<Unlisten> {

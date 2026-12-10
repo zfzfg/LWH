@@ -163,6 +163,8 @@ pub struct Settings {
     pub count_in_bars: u32,
     /// Text size of the stage window in percent, 60–160 (S08).
     pub stage_text_scale: u32,
+    /// Count ad-libs in parentheses in syllable totals and flow (S10).
+    pub count_adlibs: bool,
     /// Main window bounds; managed by Rust only (not part of the IPC type).
     #[specta(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -184,6 +186,7 @@ impl Default for Settings {
             count_in_enabled: false,
             count_in_bars: 1,
             stage_text_scale: 100,
+            count_adlibs: true,
             window_state: None,
         }
     }
@@ -227,6 +230,9 @@ pub struct SettingsPatch {
     /// New stage text scale in percent (clamped to 60–160).
     #[specta(optional)]
     pub stage_text_scale: Option<u32>,
+    /// Count ad-libs on/off.
+    #[specta(optional)]
+    pub count_adlibs: Option<bool>,
 }
 
 fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
@@ -296,6 +302,9 @@ impl Settings {
         }
         if let Some(v) = patch.stage_text_scale {
             next.stage_text_scale = v;
+        }
+        if let Some(v) = patch.count_adlibs {
+            next.count_adlibs = v;
         }
         next.normalized()
     }

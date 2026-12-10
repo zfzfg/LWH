@@ -61,6 +61,20 @@ describe('settings window', () => {
     expect(backend.calls).toContain('openFolder:logs');
   });
 
+  it('toggles counting ad-libs in the Editor pane (S10)', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({ window: 'settings', settings: { settingsPane: 'editor' } }),
+    );
+    const toggle = screen.getByRole('switch', { name: 'Count Ad-Libs' });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(toggle).toHaveAccessibleDescription(/parentheses/);
+    await user.click(toggle);
+    await waitFor(async () => {
+      expect((await backend.getSettings()).countAdlibs).toBe(false);
+    });
+  });
+
   it('closes with Escape', async () => {
     const user = userEvent.setup();
     const backend = await renderSettings();

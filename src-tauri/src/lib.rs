@@ -118,6 +118,7 @@ fn setup<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error
         log::warn!("could not apply saved audio volume at startup: {err}");
     }
     let recents = RecentStore::load(paths.recent_projects_file());
+    load_phonetics(&paths);
     let pending = find_project_arg(std::env::args());
 
     app.manage(AppState {
@@ -135,6 +136,26 @@ fn setup<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error
 
     windows::create_main_window(app)?;
     Ok(())
+}
+
+/// Loads the user pronunciation dictionary and warms the lexica and rhyme
+/// indexes on a background thread, so the first editor analysis and rhyme
+/// search do not pay for it (plan S10).
+fn load_phonetics(paths: &AppPaths) {
+    let engine = lwh_core::phonetics::engine();
+    if let Err(err) = lwh_core::phonetics::load_user_lexicon(engine, &paths.user_lexicon_file()) {
+        log::warn!("user lexicon unreadable, starting without it: {err}");
+    }
+    let spawned = std::thread::Builder::new()
+        .name("phonetics-warmup".into())
+        .spawn(|| {
+            let start = std::time::Instant::now();
+            lwh_core::phonetics::engine().warm_up();
+            log::debug!("phonetics lexica ready in {:?}", start.elapsed());
+        });
+    if let Err(err) = spawned {
+        log::warn!("could not start phonetics warm-up: {err}");
+    }
 }
 
 fn dispatch_invoke(

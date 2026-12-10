@@ -85,6 +85,11 @@ impl AppPaths {
         self.config.join("settings.json")
     }
 
+    /// Path of the user pronunciation dictionary (S10).
+    pub fn user_lexicon_file(&self) -> PathBuf {
+        self.data.join("user-lexicon.json")
+    }
+
     /// Path of the recent-projects list (S09).
     pub fn recent_projects_file(&self) -> PathBuf {
         self.config.join("recent-projects.json")

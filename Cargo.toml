@@ -44,6 +44,8 @@ rtrb = "0.4"
 rustfft = "6.4"
 realfft = "3.5"
 num-complex = "0.4"
+# Phonetics (S10)
+lru = "0.19"
 
 # Dev
 tempfile = "3"

@@ -4,8 +4,8 @@ import type { LinePhonetics, SongLanguage, WordSyllables } from '@/lib/backend/b
  * TypeScript port of `lwh_core::phonetics::heuristic` for the browser demo
  * (`MockBackend`). The desktop app always uses the Rust implementation; both
  * are tested against `crates/lwh-core/tests/fixtures/syllables.json` so they
- * stay equivalent. S10 replaces the Rust side with lexica; this port stays a
- * rough demo stand-in.
+ * stay equivalent. Since S10 the Rust side uses lexica (CMUdict, German G2P);
+ * this port stays the rough demo stand-in and the shared fixture its contract.
  */
 
 const APOSTROPHES = new Set(["'", '’', '‘', '`']);
@@ -130,12 +130,34 @@ export function countWordSyllables(language: SongLanguage, word: string): number
   return Math.max(1, language === 'de' ? german(letters) : english(letters));
 }
 
+/** Parenthesis depth before every UTF-16 offset of `line` (ad-libs, S10). */
+function parenDepths(line: string): number[] {
+  const depths: number[] = [];
+  let depth = 0;
+  for (const c of line) {
+    // One entry per UTF-16 unit of the character (surrogate pairs take two).
+    depths.push(...Array.from({ length: c.length }, () => depth));
+    if (c === '(') depth += 1;
+    else if (c === ')') depth = Math.max(0, depth - 1);
+  }
+  depths.push(depth);
+  return depths;
+}
+
 /** Line analysis with the same shape as the `phonetics_analyze_lines` command. */
 export function analyzeLineHeuristic(language: SongLanguage, line: string): LinePhonetics {
+  const depths = parenDepths(line);
   const words: WordSyllables[] = tokenizeWords(line).map((token) => ({
     start: token.start,
     end: token.end,
     syllables: countWordSyllables(language, token.text),
+    adlib: (depths[token.start] ?? 0) > 0,
   }));
   return { syllables: words.reduce((sum, w) => sum + w.syllables, 0), words };
+}
+
+/** Syllables of a line, optionally without ad-libs in parentheses (S10). */
+export function lineSyllables(phonetics: LinePhonetics, countAdlibs: boolean): number {
+  if (countAdlibs) return phonetics.syllables;
+  return phonetics.words.reduce((sum, w) => sum + (w.adlib ? 0 : w.syllables), 0);
 }

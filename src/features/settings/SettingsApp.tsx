@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Select } from '@/components/ui/Select';
 import { Slider } from '@/components/ui/Slider';
+import { Switch } from '@/components/ui/Switch';
 import { detectUiLanguage } from '@/i18n';
 import {
   SETTINGS_LIMITS,
@@ -166,6 +167,7 @@ function GeneralPane() {
 function EditorPane() {
   const { t } = useTranslation();
   const size = useSetting('editorFontSize');
+  const countAdlibs = useSetting('countAdlibs');
   const [dragSize, setDragSize] = useState<number | null>(null);
   const live = dragSize ?? size;
   const { save, error } = useSave();
@@ -199,6 +201,21 @@ function EditorPane() {
         >
           {t('settings.editor.preview')}
         </p>
+      </Row>
+      <Row label={t('settings.editor.countAdlibs')} htmlFor="settings-count-adlibs">
+        <div className="flex flex-col gap-1 pt-1">
+          <Switch
+            id="settings-count-adlibs"
+            checked={countAdlibs}
+            aria-describedby="settings-count-adlibs-hint"
+            onCheckedChange={(checked) => {
+              save({ countAdlibs: checked });
+            }}
+          />
+          <p id="settings-count-adlibs-hint" className="max-w-80 text-footnote text-fg-2">
+            {t('settings.editor.countAdlibsHint')}
+          </p>
+        </div>
       </Row>
       <ComingSoon text={t('settings.editor.comingSoon')} />
       <SaveError message={error} />

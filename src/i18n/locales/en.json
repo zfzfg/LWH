@@ -453,7 +453,9 @@
     "editor": {
       "fontSize": "Lyrics Font Size",
       "preview": "Neon light in the rain, the city breathes slow",
-      "comingSoon": "Spell checking and more editor options arrive with the lyrics editor."
+      "countAdlibs": "Count Ad-Libs",
+      "countAdlibsHint": "Words in parentheses like “(yeah)” count toward syllables. Turn off to count only the main lyrics.",
+      "comingSoon": "Rhymes and the flow meter arrive with rhyme analysis."
     },
     "audio": {
       "outputDevice": "Output Device",
@@ -542,7 +544,7 @@
     "pass": "Pass {{pass}}",
     "noGrid": "The preview needs a bar grid. Analyze the beat or set the tempo in the grid.",
     "noLyrics": "Write lyrics into a section – they will run along with the beat here.",
-    "pauseDots": "· · ·\u2002",
+    "pauseDots": "· · · ",
     "pause_one": "Rest · {{value}} bar",
     "pause_other": "Rest · {{value}} bars"
   },

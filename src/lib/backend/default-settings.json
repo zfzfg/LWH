@@ -17,5 +17,6 @@
   "audioVolume": 100,
   "countInEnabled": false,
   "countInBars": 1,
-  "stageTextScale": 100
+  "stageTextScale": 100,
+  "countAdlibs": true
 }

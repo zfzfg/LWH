@@ -17,6 +17,9 @@ import {
   type ImportProgress,
   type LinePhonetics,
   type PlaybackStatus as BindingsPlaybackStatus,
+  type RhymeQuery,
+  type UserLexiconEntry,
+  type WordPhonetics,
   type Project_Serialize as BindingsProject,
   type ProjectOpenResult_Serialize as BindingsProjectOpenResult,
   type StructureAnalysis as BindingsStructureAnalysis,
@@ -41,6 +44,7 @@ import type {
   ProjectOpenResult,
   RecentProjectEntry,
   RecoveryEntry,
+  RhymeSuggestion,
   Settings,
   SettingsPatch,
   StageSnapshot,
@@ -437,6 +441,39 @@ export class TauriBackend implements Backend {
 
   analyzeLines(language: SongLanguage, lines: string[]): Promise<LinePhonetics[]> {
     return commands.phoneticsAnalyzeLines(language, lines);
+  }
+
+  phoneticsWord(language: SongLanguage, word: string): Promise<WordPhonetics | null> {
+    return commands.phoneticsWord(language, word);
+  }
+
+  async rhymesFind(
+    language: SongLanguage,
+    word: string,
+    query: RhymeQuery,
+  ): Promise<RhymeSuggestion[]> {
+    const results = await commands.rhymesFind(language, word, query);
+    return results.map((r) => ({
+      word: r.word,
+      kind: r.kind,
+      score: r.score ?? 0,
+      rankScore: r.rankScore ?? 0,
+      syllables: r.syllables,
+      matchedSyllables: r.matchedSyllables,
+      frequencyRank: r.frequencyRank ?? null,
+    }));
+  }
+
+  userLexiconList(language: SongLanguage): Promise<UserLexiconEntry[]> {
+    return commands.userLexiconList(language);
+  }
+
+  userLexiconSet(language: SongLanguage, entry: UserLexiconEntry): Promise<UserLexiconEntry[]> {
+    return commands.userLexiconSet(language, entry);
+  }
+
+  userLexiconRemove(language: SongLanguage, word: string): Promise<UserLexiconEntry[]> {
+    return commands.userLexiconRemove(language, word);
   }
 
   onFileDrop(listener: (event: FileDropEvent) => void): Promise<Unlisten> {

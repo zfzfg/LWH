@@ -14,3 +14,16 @@ LWH bündelt die folgenden Daten und Schriften. Software-Abhängigkeiten (npm, C
 Die WOFF2-Schriften werden über die npm-Pakete eingebunden (`src/styles/index.css`) und von Vite ins App-Bundle kopiert – kein CDN. Für den PDF-Export (S09) werden die statischen TTF-Dateien unter `src/assets/fonts/` gebündelt.
 
 Copyright 2020–2024 The Atkinson Hyperlegible Next Project Authors bzw. The Atkinson Hyperlegible Mono Project Authors (Braille Institute of America).
+
+## Phonetik-Daten (S10)
+
+Erzeugt mit `python tools/lexicon/build.py` aus festen Commits (reproduzierbar, `--check` prüft die eingecheckten Dateien) nach `crates/lwh-core/data/phonetics/` und zur Build-Zeit in `lwh-core` eingebettet.
+
+| Daten                                                                | Datei(en)                          | Lizenz                                                         | Quelle (Commit)                                             | Abgerufen  | Lizenztext                                                                  |
+| -------------------------------------------------------------------- | ---------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------- | ---------- | --------------------------------------------------------------------------- |
+| CMU Pronouncing Dictionary (erste Aussprache je Wort)                | `en_cmudict.tsv`                   | BSD-artig (2 Klauseln, Carnegie Mellon University)             | <https://github.com/cmusphinx/cmudict> (`74790861`)         | 2026-12-10 | [BSD-CMUdict.txt](licenses/BSD-CMUdict.txt)                                 |
+| FrequencyWords (OpenSubtitles 2018), Wortlisten EN/DE ohne Zählwerte | `en_freq.txt`, `de_freq.txt`       | CC BY-SA 4.0 (abgeleitete Datendateien unter derselben Lizenz) | <https://github.com/hermitdave/FrequencyWords> (`525f9b56`) | 2026-12-10 | [CC-BY-SA-4.0-FrequencyWords.txt](licenses/CC-BY-SA-4.0-FrequencyWords.txt) |
+| Trennmuster Deutsch, reformierte Rechtschreibung (hyph-de-1996)      | `hyph_de_1996.pat`                 | MIT                                                            | <https://github.com/hyphenation/tex-hyphen> (`5684c0f5`)    | 2026-12-10 | [MIT-hyph-de-1996.txt](licenses/MIT-hyph-de-1996.txt)                       |
+| Trennmuster Amerikanisches Englisch (hyph-en-us)                     | `hyph_en_us.pat`, `hyph_en_us.hyp` | freie Weitergabe mit Hinweis (Gerard D.C. Kuiken)              | <https://github.com/hyphenation/tex-hyphen> (`5684c0f5`)    | 2026-12-10 | [Notice-hyph-en-us.txt](licenses/Notice-hyph-en-us.txt)                     |
+
+`de_lexicon.tsv` (deutsche Lehnwörter und Ausnahmen) ist eigene LWH-Datenarbeit und keine Drittanbieter-Quelle. Keine GPL-Daten (D15).

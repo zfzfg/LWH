@@ -5,6 +5,7 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useOptionalBackend } from '@/lib/backend';
 import { lineStartSec } from '@/lib/editor/line-timing';
+import { lineSyllables } from '@/lib/phonetics/heuristic-syllables';
 import { syllableServiceFor } from '@/lib/phonetics/syllable-service';
 import { usePlatform } from '@/lib/platform';
 import type { Section, SongLanguage } from '@/lib/project/types';
@@ -17,6 +18,7 @@ import {
 } from '@/components/ui/DropdownMenu';
 import { playFrom, seekAudio } from '@/store/audioStore';
 import { useProjectStore } from '@/store/projectStore';
+import { useSetting } from '@/store/settingsStore';
 import { nudgeLineTiming, removeLineOverride } from '@/store/timing-actions';
 import { mapTimingThroughChanges } from './cm/timing-follow';
 import { editorKeymap } from './cm/editor-keymap';
@@ -87,6 +89,7 @@ export const SectionEditor = memo(function SectionEditor({
 }: SectionEditorProps) {
   const { t, i18n } = useTranslation();
   const backend = useOptionalBackend();
+  const countAdlibs = useSetting('countAdlibs');
   const platform = usePlatform();
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
@@ -270,14 +273,17 @@ export const SectionEditor = memo(function SectionEditor({
     const push = () => {
       view.dispatch({
         effects: setLineContext.of({
-          syllablesOf: (text) => service.peek(songLanguage, text)?.syllables,
+          syllablesOf: (text) => {
+            const phonetics = service.peek(songLanguage, text);
+            return phonetics && lineSyllables(phonetics, countAdlibs);
+          },
         }),
       });
     };
     push();
     const unsubscribe = service.subscribe(push);
     return unsubscribe;
-  }, [backend, songLanguage]);
+  }, [backend, songLanguage, countAdlibs]);
 
   useEffect(() => {
     if (!backend) return;

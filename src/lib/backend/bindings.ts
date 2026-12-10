@@ -86,10 +86,23 @@ export const commands = {
 	/**
 	 * Syllable counts (per line and per word) for a batch of lyric lines.
 	 * 
-	 * The signature is stable across S07 → S10: only the backend behind it
-	 * changes from the heuristic to the lexicon engine.
+	 * The signature is stable since S07; S10 swapped the heuristic for the
+	 * lexicon engine and added the `adlib` flag per word.
 	 */
 	phoneticsAnalyzeLines: (language: SongLanguage, lines: string[], options?: InvokeOptions) => __TAURI_INVOKE<LinePhonetics[]>("phonetics_analyze_lines", { language, lines }, options),
+	/**
+	 * Phonetic details of one word: IPA, syllables with stress, hyphenation,
+	 * rhyme key and source (lexicon, rules, user dictionary).
+	 */
+	phoneticsWord: (language: SongLanguage, word: string, options?: InvokeOptions) => __TAURI_INVOKE<WordPhonetics | null>("phonetics_word", { language, word }, options),
+	/** Rhyme suggestions for `word`, best first (score weighted by frequency). */
+	rhymesFind: (language: SongLanguage, word: string, query: RhymeQuery_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<RhymeCandidate_Serialize[]>("rhymes_find", { language, word, query }, options),
+	/** The user dictionary of `language`, sorted by word. */
+	userLexiconList: (language: SongLanguage, options?: InvokeOptions) => __TAURI_INVOKE<UserLexiconEntry_Serialize[]>("user_lexicon_list", { language }, options),
+	/** Adds or replaces a user dictionary entry and saves the dictionary. */
+	userLexiconSet: (language: SongLanguage, entry: UserLexiconEntry_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<UserLexiconEntry_Serialize[]>("user_lexicon_set", { language, entry }, options),
+	/** Removes a user dictionary entry (case-insensitive) and saves the dictionary. */
+	userLexiconRemove: (language: SongLanguage, word: string, options?: InvokeOptions) => __TAURI_INVOKE<UserLexiconEntry_Serialize[]>("user_lexicon_remove", { language, word }, options),
 	/**
 	 * Saves `project` atomically as a `.lwh` JSON file at `path`, updates recents,
 	 * clears the recovery snapshot and clears the dirty flag.
@@ -730,6 +743,23 @@ export type PeakPyramidInfo = {
 	levels: PeakLevelInfo[],
 };
 
+/**  Where a pronunciation came from. */
+export type PhoneticSource = 
+/**  CMUdict or the LWH German lexicon. */
+"lexicon" | 
+/**  Grapheme-to-phoneme rules. */
+"rules" | 
+/**  The user dictionary. */
+"user";
+
+/**  One syllable of a word. */
+export type PhoneticSyllable = {
+	/**  IPA phonemes of the syllable. */
+	phonemes: string[],
+	/**  Stress of the syllable. */
+	stress: Stress,
+};
+
 /**  Operating system the app runs on. */
 export type Platform = 
 /**  Windows 10/11. */
@@ -1039,6 +1069,87 @@ export type RecoveryEntry_Serialize = {
 	savedAt: string,
 };
 
+/**  One rhyme suggestion. */
+export type RhymeCandidate = RhymeCandidate_Serialize | RhymeCandidate_Deserialize;
+
+/**  One rhyme suggestion. */
+export type RhymeCandidate_Deserialize = {
+	/**  The candidate word (lowercase, as in the word list). */
+	word: string,
+	/**  Kind of rhyme with the query. */
+	kind: RhymeKind,
+	/**  Rhyme strength 0…1. */
+	score: number | null,
+	/**
+	 *  Ranking value within a kind: score weighted by word frequency
+	 *  (results are ordered perfect → slant → assonance, then by this value).
+	 */
+	rankScore: number | null,
+	/**  Syllables of the candidate. */
+	syllables: number,
+	/**  Trailing syllables whose vowels agree with the query. */
+	matchedSyllables: number,
+	/**  Frequency rank (1 = most common), if known. */
+	frequencyRank?: number | null,
+};
+
+/**  One rhyme suggestion. */
+export type RhymeCandidate_Serialize = {
+	/**  The candidate word (lowercase, as in the word list). */
+	word: string,
+	/**  Kind of rhyme with the query. */
+	kind: RhymeKind,
+	/**  Rhyme strength 0…1. */
+	score: number | null,
+	/**
+	 *  Ranking value within a kind: score weighted by word frequency
+	 *  (results are ordered perfect → slant → assonance, then by this value).
+	 */
+	rankScore: number | null,
+	/**  Syllables of the candidate. */
+	syllables: number,
+	/**  Trailing syllables whose vowels agree with the query. */
+	matchedSyllables: number,
+	/**  Frequency rank (1 = most common), if known. */
+	frequencyRank?: number | null,
+};
+
+/**  Kind of a rhyme between two words. */
+export type RhymeKind = 
+/**  Same pronunciation (not a rhyme in the useful sense). */
+"identical" | 
+/**  Identical from the last stressed vowel on. */
+"perfect" | 
+/**  Same vowels and similar consonants (impure rhyme). */
+"slant" | 
+/**  Same vowels only. */
+"assonance" | 
+/**  No rhyme. */
+"none";
+
+/**  Options of a rhyme search. */
+export type RhymeQuery = RhymeQuery_Serialize | RhymeQuery_Deserialize;
+
+/**  Options of a rhyme search. */
+export type RhymeQuery_Deserialize = {
+	/**  Kinds to include (empty = perfect, slant and assonance). */
+	kinds: RhymeKind[],
+	/**  Only candidates with this many syllables. */
+	syllables?: number | null,
+	/**  Most results (default 50, at most [`MAX_RHYME_LIMIT`]). */
+	limit?: number | null,
+};
+
+/**  Options of a rhyme search. */
+export type RhymeQuery_Serialize = {
+	/**  Kinds to include (empty = perfect, slant and assonance). */
+	kinds: RhymeKind[],
+	/**  Only candidates with this many syllables. */
+	syllables?: number | null,
+	/**  Most results (default 50, at most [`MAX_RHYME_LIMIT`]). */
+	limit?: number | null,
+};
+
 /**  A structural section of the song, coupled to bars and lyrics. */
 export type Section = {
 	/**  Stable unique section identifier. */
@@ -1119,6 +1230,8 @@ export type SettingsPatch_Deserialize = {
 	countInBars?: number | null,
 	/**  New stage text scale in percent (clamped to 60–160). */
 	stageTextScale?: number | null,
+	/**  Count ad-libs on/off. */
+	countAdlibs?: boolean | null,
 };
 
 /**  A partial update from the frontend; `None` fields stay unchanged. */
@@ -1145,6 +1258,8 @@ export type SettingsPatch_Serialize = {
 	countInBars?: number | null,
 	/**  New stage text scale in percent (clamped to 60–160). */
 	stageTextScale?: number | null,
+	/**  Count ad-libs on/off. */
+	countAdlibs?: boolean | null,
 };
 
 /**  All persisted settings. */
@@ -1173,6 +1288,8 @@ export type Settings_Deserialize = {
 	countInBars?: number,
 	/**  Text size of the stage window in percent, 60–160 (S08). */
 	stageTextScale?: number,
+	/**  Count ad-libs in parentheses in syllable totals and flow (S10). */
+	countAdlibs?: boolean,
 };
 
 /**  All persisted settings. */
@@ -1201,6 +1318,8 @@ export type Settings_Serialize = {
 	countInBars: number,
 	/**  Text size of the stage window in percent, 60–160 (S08). */
 	stageTextScale: number,
+	/**  Count ad-libs in parentheses in syllable totals and flow (S10). */
+	countAdlibs: boolean,
 };
 
 /**  Song language used for phonetics and spell checking (plan §2.5). */
@@ -1209,6 +1328,15 @@ export type SongLanguage =
 "de" | 
 /**  English. */
 "en";
+
+/**  Stress of a syllable. */
+export type Stress = 
+/**  Unstressed. */
+"none" | 
+/**  Primary stress. */
+"primary" | 
+/**  Secondary stress. */
+"secondary";
 
 /**  Result of the structure analysis (plan S06). */
 export type StructureAnalysis = StructureAnalysis_Serialize | StructureAnalysis_Deserialize;
@@ -1291,6 +1419,51 @@ export type UiLanguageSetting =
 /**  English. */
 "en";
 
+/**  An entry of the user dictionary: a pronunciation and/or a syllable count. */
+export type UserLexiconEntry = UserLexiconEntry_Serialize | UserLexiconEntry_Deserialize;
+
+/**  An entry of the user dictionary: a pronunciation and/or a syllable count. */
+export type UserLexiconEntry_Deserialize = {
+	/**  The word (matched case-insensitively). */
+	word: string,
+	/**  IPA pronunciation (`ˈ` or `'` for stress, `.` between syllables). */
+	ipa?: string | null,
+	/**  Syllable count override. */
+	syllables?: number | null,
+};
+
+/**  An entry of the user dictionary: a pronunciation and/or a syllable count. */
+export type UserLexiconEntry_Serialize = {
+	/**  The word (matched case-insensitively). */
+	word: string,
+	/**  IPA pronunciation (`ˈ` or `'` for stress, `.` between syllables). */
+	ipa?: string | null,
+	/**  Syllable count override. */
+	syllables?: number | null,
+};
+
+/**  Full phonetic description of a word (`phonetics_word`). */
+export type WordPhonetics = {
+	/**  The word as asked. */
+	word: string,
+	/**  IPA phonemes. */
+	phonemes: string[],
+	/**  Syllables with stress. */
+	syllables: PhoneticSyllable[],
+	/**  Syllable count used for flow (may differ from `syllables` for user entries). */
+	syllableCount: number,
+	/**  Where the pronunciation came from. */
+	source: PhoneticSource,
+	/**  IPA transcription with dots and stress marks („ˈreː.ɡən“). */
+	ipa: string,
+	/**  Display hyphenation („Re“, „gen“). */
+	hyphenation: string[],
+	/**  Perfect-rhyme key: IPA from the last stressed vowel on. */
+	rhymeKey: string,
+	/**  Vowel class per syllable (assonance pattern). */
+	vowels: string[],
+};
+
 /**
  *  Syllable information of one word inside a line.
  * 
@@ -1304,6 +1477,8 @@ export type WordSyllables = {
 	end: number,
 	/**  Number of syllables of the word (≥ 1). */
 	syllables: number,
+	/**  The word is an ad-lib (inside parentheses); flow counts may skip it. */
+	adlib: boolean,
 };
 
 /* Tauri Specta runtime */

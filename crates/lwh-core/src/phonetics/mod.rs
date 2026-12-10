@@ -1,18 +1,37 @@
 //! Tokenizing, grapheme-to-phoneme conversion, lexica, syllables and rhymes (plan D15).
 //!
-//! S07 ships the syllable basics: a [`PhoneticBackend`] trait, the line/word
-//! result types the editor gutter consumes, and a heuristic backend (vowel
-//! groups plus a few language rules for German and English). S10 adds the
-//! lexicon-based engine behind the same trait and the same IPC signature, so
-//! the frontend does not change; S11 adds rhymes.
+//! S07 shipped the syllable basics: the [`PhoneticBackend`] trait, the
+//! line/word result types the editor gutter consumes and a heuristic backend
+//! (kept as the reference of the browser demo's TypeScript port). S10 adds the
+//! offline engine ([`PhoneticEngine`], global via [`engine()`]): CMUdict for
+//! English, rule-based G2P plus a hand-written lexicon for German, a user
+//! dictionary, Liang hyphenation for display and rhyme keys/scores
+//! ([`rhyme_score`]). S11 builds the rhyme highlighting on top.
 
+pub mod de;
+pub mod en;
+mod engine;
 mod heuristic;
+pub mod hyphenate;
+pub mod inventory;
+pub mod lexicon;
+pub mod numbers;
+pub mod rhyme;
+pub mod syllabify;
+pub mod tokenize;
 
 use serde::{Deserialize, Serialize};
 
 use crate::project::SongLanguage;
 
+pub use engine::{
+    MAX_RHYME_LIMIT, MAX_WORD_LEN, PhoneticEngine, PhoneticSource, PhoneticSyllable,
+    RhymeCandidate, RhymeQuery, UserLexiconEntry, WordPhonetics, engine, load_user_lexicon,
+    remove_user_entry, save_user_lexicon, upsert_user_entry, validate_user_entry,
+};
 pub use heuristic::{HeuristicBackend, count_word_syllables, tokenize_words};
+pub use inventory::Stress;
+pub use rhyme::{RhymeKind, RhymeScore, rhyme_score};
 
 /// Most lines a single analysis request may carry (guards the IPC boundary).
 pub const MAX_LINES_PER_REQUEST: usize = 10_000;
@@ -31,6 +50,8 @@ pub struct WordSyllables {
     pub end: u32,
     /// Number of syllables of the word (≥ 1).
     pub syllables: u32,
+    /// The word is an ad-lib (inside parentheses); flow counts may skip it.
+    pub adlib: bool,
 }
 
 /// Phonetic summary of one lyric line.
@@ -57,6 +78,7 @@ pub trait PhoneticBackend {
                 start: token.start,
                 end: token.end,
                 syllables: self.word_syllables(language, token.text),
+                adlib: false,
             })
             .collect();
         LinePhonetics {

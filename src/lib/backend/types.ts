@@ -22,9 +22,13 @@ import type {
   ProjectAudioStatus,
   RecentProjectEntry,
   RecoveryEntry,
+  RhymeKind,
+  RhymeQuery,
   Settings_Serialize,
   SettingsPatch_Deserialize,
   SystemAppearance_Serialize,
+  UserLexiconEntry,
+  WordPhonetics,
 } from './bindings';
 
 export type {
@@ -48,11 +52,35 @@ export type {
   Platform,
   PlaybackState,
   ProjectAudioStatus,
+  PhoneticSource,
+  PhoneticSyllable,
   RecentProjectEntry,
   RecoveryEntry,
+  RhymeKind,
+  RhymeQuery,
   SettingsPane,
+  Stress,
   UiLanguageSetting,
+  UserLexiconEntry,
+  WordPhonetics,
 } from './bindings';
+
+/** One rhyme suggestion of `rhymesFind` (non-null numbers, S10). */
+export interface RhymeSuggestion {
+  /** Candidate word (lowercase, as in the word list). */
+  word: string;
+  kind: RhymeKind;
+  /** Rhyme strength 0…1. */
+  score: number;
+  /** Ranking value: score weighted by word frequency. */
+  rankScore: number;
+  /** Syllables of the candidate. */
+  syllables: number;
+  /** Trailing syllables whose vowels agree with the query. */
+  matchedSyllables: number;
+  /** Frequency rank (1 = most common) or `null`. */
+  frequencyRank: number | null;
+}
 
 /** One constant-tempo stretch of a variable-tempo grid (non-null floats, S06b). */
 export interface TempoSegment {
@@ -285,9 +313,19 @@ export interface Backend {
 
   /**
    * Syllable counts per line and word (S07 heuristic, S10 lexicon engine –
-   * same signature). Lines are analysed in order.
+   * same signature; words carry an `adlib` flag). Lines are analysed in order.
    */
   analyzeLines(language: SongLanguage, lines: string[]): Promise<LinePhonetics[]>;
+  /** Phonetic details of one word (IPA, syllables, hyphenation, rhyme key; S10). */
+  phoneticsWord(language: SongLanguage, word: string): Promise<WordPhonetics | null>;
+  /** Rhyme suggestions for a word, best first (S10). */
+  rhymesFind(language: SongLanguage, word: string, query: RhymeQuery): Promise<RhymeSuggestion[]>;
+  /** User pronunciation dictionary of a song language, sorted by word (S10). */
+  userLexiconList(language: SongLanguage): Promise<UserLexiconEntry[]>;
+  /** Adds or replaces a user dictionary entry; returns the new list. */
+  userLexiconSet(language: SongLanguage, entry: UserLexiconEntry): Promise<UserLexiconEntry[]>;
+  /** Removes a user dictionary entry (case-insensitive); returns the new list. */
+  userLexiconRemove(language: SongLanguage, word: string): Promise<UserLexiconEntry[]>;
 
   /** Subscribes to file drag-and-drop lifecycle events over the window. */
   onFileDrop(listener: (event: FileDropEvent) => void): Promise<Unlisten>;

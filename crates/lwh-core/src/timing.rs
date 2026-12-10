@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use crate::phonetics::{HeuristicBackend, PhoneticBackend};
+use crate::phonetics::{PhoneticBackend, engine};
 use crate::project::{Grid, Section, SongLanguage};
 
 /// One timed lyric line (or rest bar) of a song.
@@ -153,12 +153,12 @@ pub fn build_timing_map(grid: &Grid, sections: &[Section]) -> Vec<TimedLine> {
 }
 
 /// Splits `line` into timed words proportional to each word's syllable count
-/// using the current [`PhoneticBackend`].
+/// using the phonetics engine (S10; same counts as the editor gutter).
 pub fn timed_words_for_line(line: &TimedLine, language: SongLanguage) -> Vec<TimedWord> {
     if line.text.trim().is_empty() {
         return Vec::new();
     }
-    let backend = HeuristicBackend;
+    let backend = engine();
     let phonetics = backend.analyze_line(language, &line.text);
     if phonetics.words.is_empty() {
         return Vec::new();
