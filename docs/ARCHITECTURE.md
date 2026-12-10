@@ -1,11 +1,12 @@
 # LWH – Architecture (Ist-Stand)
 
-This document describes the architecture as built (S00–S16). The design
-intent lives in [`lwh_konzept_architektur.md`](../lwh_konzept_architektur.md);
-the step-by-step build record with measurements lives in
-[`lwh_umsetzungsplan.md`](../lwh_umsetzungsplan.md) and its archive under
-[`docs/archive/`](archive/). Decisions are numbered D01–D64 there; this file
-summarizes the resulting system, it does not re-decide anything.
+This document describes the architecture as built (v1.0.0, steps S00–S16
+all completed). The design intent lives in the archived concept
+[`lwh_konzept_architektur.md`](archive/lwh_konzept_architektur.md); the
+step-by-step build record with measurements lives in the archived
+implementation plans under [`docs/archive/`](archive/).
+Decisions are numbered D01–D64 there; this file summarizes the resulting
+system, it does not re-decide anything.
 
 ## Overview
 

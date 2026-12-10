@@ -1,157 +1,186 @@
 # LWH – Lyrics Write Helper
 
-Desktop-App zum Schreiben von Songtexten auf einem Beat: Beat importieren,
-Tempo, Takt-Raster und Songstruktur erkennen, Lyrics taktgenau schreiben,
-Reime und Silben sehen, Karaoke-Vorschau zum laufenden Beat, eigene Stimme
-als Scratch-Take über den Beat aufnehmen. Offline nutzbar, KI optional mit
-eigenem Schlüssel. Für Windows, macOS und Linux.
+[![Release](https://img.shields.io/github/v/release/zfzfg/LWH)](https://github.com/zfzfg/LWH/releases)
+[![License: MIT](https://img.shields.io/github/license/zfzfg/LWH)](LICENSE)
+![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
 
-![Arbeitsfläche](docs/screenshots/workspace-dark-de.png)
+A desktop app for writing song lyrics on top of a beat: import a beat, let
+LWH detect tempo, bar grid and song structure, write lyrics bar by bar, see
+rhymes and syllables, preview everything in karaoke mode to the running
+beat, and record your own voice as a scratch take over the beat. Works
+offline; AI assistance is optional and uses your own API key. For Windows,
+macOS and Linux.
 
-> **Stand:** Version 1.0.0 – alle Funktionen (Audio, Analyse, Editor, Reime,
-> Karaoke/Bühne, Takes, KI, Exporte, Updates, Portable) sind umgesetzt und
-> getestet. Details zum Bauverlauf: [Umsetzungsplan](lwh_umsetzungsplan.md).
+![LWH workspace](docs/screenshots/workspace-dark-de.png)
 
-## Funktionen
+> **Status:** v1.0.0 – all features (audio, analysis, editor, rhymes,
+> karaoke/stage, takes, AI, export, updates, portable mode) are implemented
+> and tested.
 
-- **Beat importieren:** MP3, WAV, FLAC, AAC/M4A, OGG/Opus u. a. per Dialog
-  oder Drag & Drop; die Originaldatei bleibt unverändert; Wiedergabe mit
-  Loop, Lautstärke und Geräteauswahl.
-- **Tempo, Takt und Struktur:** automatische BPM-, Beat- und Taktart-
-  Erkennung inklusive Tempowechseln (Tempo-Map), ×2/÷2 und Tap-Tempo,
-  Metronom mit Einzähler; Songstruktur-Erkennung, Vocal-Space-Empfehlung
-  und Tonart; alles von Hand korrigierbar mit Rückgängig. Optional
-  präzisere Analyse mit _Beat This!_-Modellen (auf Klick herunterladen,
-  Windows/macOS Apple Silicon/Linux; Intel-Mac ohne ML).
-- **Lyric-Sheet, das den Takt kennt:** ein Editor je Sektion, Zeile = Takt
-  (½ · 1 · 2 Takte je Zeile), Pausentakte, Silbenzähler und Flow-Meter,
-  Suchen/Ersetzen, Song-Infos und Notizen. Sektionstypen (Name, Farbe,
-  Takte pro Zeile) sind in den Einstellungen anpassbar.
-- **Reime als Textmarker:** End- und Binnenreime farbig mit Schema-
-  Buchstaben, Vokalmodus, Reime-Tab mit Vorschlägen und Synonymen (Deutsch
-  und Englisch, offline), eigenes Aussprache-Wörterbuch.
-- **Karaoke & Bühne:** Karaoke-Vorschau mit Wort-Wipe, Tap-to-Sync und
-  Timing-Aufnahme für Zeilenzeiten, dunkles Bühnenfenster für den zweiten
-  Bildschirm.
-- **Scratch-Takes:** Stimme über den Beat aufnehmen (auch im Loop), Takes
-  anhören, mischen, benennen und löschen; automatischer Latenzausgleich.
-- **KI-Assistent (optional, eigener Schlüssel):** nächste Zeile,
-  Vervollständigung, Umschreibung, Reime im Kontext und freie Anfragen –
-  mit Kontext aus Takten, Silben, Betonung und Reimschema. Schlüssel im
-  Schlüsselbund des Systems; nichts wird automatisch eingefügt; ohne KI
-  voll nutzbar. Anbieter u. a. OpenAI, Anthropic, Google Gemini, Z.ai,
-  Experiential Labs, Muse (Meta), Ollama lokal.
-- **Projekte:** `.lwh` (Text) und `.lwhz` (Paket mit Audio und Takes),
-  Autosave mit Wiederherstellung, „Zuletzt geöffnet“, Export als TXT,
-  Markdown, LRC und PDF.
-- **Updates:** signierte Updates mit Hinweis unter der Werkzeugleiste,
-  Änderungsliste seit der installierten Version, Download mit Fortschritt;
-  portable Versionen bekommen den Link zur neuen ZIP. Abschaltbar.
-- **Bedienung:** Deutsch und Englisch, hell/dunkel nach System,
-  Oberflächengröße 100–200 %, vollständig per Tastatur bedienbar,
-  Screenreader-freundliche Statusansagen, natives Menü, Onboarding-Tipps
-  ohne Tour. Die komplette Anleitung steht in der App unter Hilfe →
-  „LWH-Hilfe“ ([DE](docs/USER_GUIDE.de.md) / [EN](docs/USER_GUIDE.en.md)).
+[Features](#features) · [Download and installation](#download-and-installation) ·
+[Build from source](#build-from-source) · [Repository structure](#repository-structure) ·
+[Scripts](#scripts) · [Documentation](#documentation) · [Privacy](#privacy)
 
-## Installation
+## Features
 
-Aus den [Releases](https://github.com/zfzfg/LWH/releases): Installer für
-Windows (NSIS und MSI), macOS (DMG) und Linux (AppImage, deb) – oder die
-**portable Windows-ZIP**: entpacken, `lwh.exe` starten, fertig. Die portable
-Version speichert alles im Ordner `data/` neben der Exe (Einstellungen,
-Cache, Modelle) und eignet sich auch für den USB-Stick; Details in der
-Anleitung (Abschnitt „Portabel nutzen“). Ohne Codesignatur-Zertifikat
-warnen SmartScreen/Gatekeeper ggf. beim ersten Start („Weitere Infos“ →
-„Trotzdem ausführen“ / „Öffnen“).
+- **Import a beat:** MP3, WAV, FLAC, AAC/M4A, OGG/Opus and more, via file
+  dialog or drag & drop. Your original file is never modified. Playback with
+  loop, volume and output-device selection.
+- **Tempo, meter and structure:** automatic BPM, beat and meter detection,
+  including tempo changes (tempo map), ×2/÷2 correction and tap tempo,
+  metronome with count-in; song-structure detection, vocal-space
+  recommendation and key detection – everything correctable by hand, with
+  undo. Optional, more precise analysis with _Beat This!_ models (downloaded
+  on click, verified by SHA-256; Windows, macOS Apple Silicon and Linux –
+  Intel Macs use the built-in analysis).
+- **A lyric sheet that knows the meter:** one editor per section, one line
+  per bar (½ · 1 · 2 bars per line), rest bars, syllable counter and flow
+  meter, find & replace, song info and notes. Section types (name, color,
+  bars per line) are customizable in the settings.
+- **Rhymes as text highlights:** end rhymes and internal rhymes in color
+  with scheme letters, vowel mode, a Rhymes tab with suggestions and
+  synonyms (German and English, fully offline), and your own pronunciation
+  dictionary.
+- **Karaoke & stage:** karaoke preview with word-by-word wipe, tap-to-sync
+  and timing recording for line times, plus a dark stage window for the
+  second screen.
+- **Scratch takes:** record your voice over the beat (in a loop, too),
+  listen back, mix, name and delete takes – with automatic latency
+  compensation.
+- **AI assistant (optional, bring your own key):** next line, completion,
+  rewrite, rhymes in context and free-form requests – with context from
+  bars, syllables, stress and rhyme scheme. Keys stay in your operating
+  system's keychain, nothing is ever inserted automatically, and LWH is
+  fully usable without AI. Providers include OpenAI, Anthropic, Google
+  Gemini, Z.ai, Experiential Labs, Muse (Meta) and local Ollama.
+- **Projects:** `.lwh` (text) and `.lwhz` (bundle with audio and takes),
+  autosave with recovery, recent projects, export as TXT, Markdown, LRC
+  and PDF.
+- **Updates:** signed updates with a notice in the toolbar, changelog since
+  your installed version, download with progress; portable installs get the
+  link to the new ZIP. Can be turned off.
+- **Accessible by default:** German and English UI, light/dark following
+  the system, UI size 100–200 %, fully keyboard-operable, screen-reader
+  friendly status announcements, native menu, onboarding tips without a
+  modal tour. The complete manual is available in the app under Help →
+  “LWH Help”
+  ([EN](docs/USER_GUIDE.en.md) / [DE](docs/USER_GUIDE.de.md)).
 
-## Aus dem Quellcode bauen
+## Download and installation
 
-Voraussetzungen: Node.js ≥ 24 + pnpm 12, Rust stable (siehe
-`rust-toolchain.toml`), je Betriebssystem die
-[Tauri-Voraussetzungen](https://v2.tauri.app/start/prerequisites/)
-(Windows: C++ Build Tools + WebView2; Linux u. a. `libwebkit2gtk-4.1-dev
-libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
-libasound2-dev`).
+From the [releases page](https://github.com/zfzfg/LWH/releases):
+
+| Platform | Downloads                                                                |
+| -------- | ------------------------------------------------------------------------ |
+| Windows  | NSIS installer, MSI installer, portable ZIP (no installation)            |
+| macOS    | DMG for Apple Silicon and Intel (Intel builds use the built-in analysis) |
+| Linux    | AppImage, .deb                                                           |
+
+The **portable Windows ZIP** needs no installation: unzip it, start
+`lwh.exe`, done. It stores everything in a `data/` folder next to the
+executable (settings, cache, models) and also works from a USB stick – see
+the user guide for details. Without a code-signing certificate,
+SmartScreen/Gatekeeper may warn on first launch (“More info” → “Run
+anyway” / “Open”).
+
+## Build from source
+
+Prerequisites: Node.js ≥ 24 + pnpm 12, Rust stable (see
+`rust-toolchain.toml`), and the
+[Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) for your
+operating system (Windows: C++ Build Tools + WebView2; Linux includes
+`libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev
+librsvg2-dev libasound2-dev`).
 
 ```sh
 pnpm install
-pnpm tauri dev   # Desktop-App mit Hot Reload (erste Rust-Kompilierung: Minuten)
+pnpm tauri dev   # desktop app with hot reload (first Rust build takes minutes)
 ```
 
-Für signierte Update-Artefakte braucht der Release-Build
-`TAURI_SIGNING_PRIVATE_KEY` (Inhalt oder Pfad zum Schlüssel) und
-`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` – ohne privaten Schlüssel einfach
-lokal ohne Updater-Artefakte bauen und testen (Entwicklung, Smoke-Tests),
-Details in
-[docs/RELEASING.md](docs/RELEASING.md).
+Signed update artifacts need `TAURI_SIGNING_PRIVATE_KEY` (key content or
+path) and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` in the release build. Without
+a private key, just build locally without updater artifacts for development
+and smoke tests – details in [`docs/RELEASING.md`](docs/RELEASING.md).
 
-`pnpm dev` startet nur das Frontend unter <http://localhost:1420> im
-Browser-Demo-Modus (`MockBackend`, keine nativen Funktionen) – praktisch
-für UI-Arbeit, Tests und Screenshots:
+`pnpm dev` starts only the frontend at <http://localhost:1420> in browser
+demo mode (`MockBackend`, no native features) – handy for UI work, tests and
+screenshots:
 
-- <http://localhost:1420/?demo=1> öffnet das Demo-Projekt,
-- `?demo=worst` zeigt Worst-Case-Daten (lange Namen, Emoji/CJK/RTL),
-- `?platform=macos|windows|linux` simuliert die Plattform,
-- `?update=available|none|error|notConfigured` und `&portable=1`
-  simulieren Update-Zustände,
-- `#/settings` zeigt das Einstellungsfenster als zweiten Tab.
+- <http://localhost:1420/?demo=1> opens the demo project,
+- `?demo=worst` shows worst-case data (long names, emoji/CJK/RTL text),
+- `?platform=macos|windows|linux` simulates the platform,
+- `?update=available|none|error|notConfigured` and `&portable=1` simulate
+  update states,
+- `#/settings` shows the settings window as a second tab.
 
-## Aufbau
+## Repository structure
 
-| Ordner                                     | Inhalt                                                                                  |
-| ------------------------------------------ | --------------------------------------------------------------------------------------- |
-| [`src/`](src/)                             | Frontend: React 19, TypeScript, Vite, Tailwind CSS v4                                   |
-| [`src/features/`](src/features/)           | Shell, Editor, Timeline, Inspektor, Karaoke, Einstellungen, Updates, Hilfe …            |
-| [`src/components/ui/`](src/components/ui/) | Basiskomponenten (Radix/shadcn-Stil) auf den LWH-Tokens                                 |
-| [`src/lib/backend/`](src/lib/backend/)     | einzige Verbindung zur nativen Seite (`TauriBackend`) bzw. Browser-Demo (`MockBackend`) |
-| [`src/lib/shortcuts/`](src/lib/shortcuts/) | Befehls- und Tastenkürzel-Registry, natives Menü                                        |
-| [`src-tauri/`](src-tauri/)                 | Tauri-v2-App-Shell in Rust (Commands, Audio-Engine, KI, Updater)                        |
-| [`crates/lwh-core/`](crates/lwh-core/)     | reine Logik ohne Tauri: Audio, Analyse, Phonetik, Projektschema, Timing, Export         |
-| [`docs/`](docs/)                           | Benutzeranleitungen, Architektur, Releasing, Drittanbieter                              |
-| [`.github/workflows/`](.github/workflows/) | CI und Release-Pipeline                                                                 |
-
-Konzept: [`lwh_konzept_architektur.md`](lwh_konzept_architektur.md) ·
-Architektur-Ist-Stand: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) ·
-Bauplan, Entscheidungen und Fortschritt: [`lwh_umsetzungsplan.md`](lwh_umsetzungsplan.md) ·
-Hinweise für KI-Agenten: [`AGENTS.md`](AGENTS.md).
+| Path                                       | Contents                                                                                    |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| [`src/`](src/)                             | Frontend: React 19, TypeScript, Vite, Tailwind CSS v4                                       |
+| [`src/features/`](src/features/)           | Shell, editor, timeline, inspector, karaoke, settings, updates, help …                      |
+| [`src/components/ui/`](src/components/ui/) | Base components (Radix/shadcn style) built on the LWH tokens                                |
+| [`src/lib/backend/`](src/lib/backend/)     | The only connection to the native side (`TauriBackend`) or the browser demo (`MockBackend`) |
+| [`src/lib/shortcuts/`](src/lib/shortcuts/) | Command and shortcut registry, native menu                                                  |
+| [`src-tauri/`](src-tauri/)                 | Tauri v2 app shell in Rust (commands, audio engine, AI, updater)                            |
+| [`crates/lwh-core/`](crates/lwh-core/)     | Pure logic without Tauri: audio, analysis, phonetics, project schema, timing, export        |
+| [`docs/`](docs/)                           | User guides, architecture, releasing, third-party notices                                   |
+| [`docs/archive/`](docs/archive/)           | Historical record: original concept and the completed implementation plan (S00–S16)         |
+| [`.github/workflows/`](.github/workflows/) | CI and release pipeline                                                                     |
 
 ## Scripts
 
-| Script                          | Zweck                                                                          |
+| Script                          | Purpose                                                                        |
 | ------------------------------- | ------------------------------------------------------------------------------ |
-| `pnpm dev`                      | Vite-Dev-Server (Browser-Demo)                                                 |
-| `pnpm tauri dev`                | Desktop-App im Entwicklungsmodus                                               |
-| `pnpm tauri build`              | Release-Build mit Installern und Updater-Artefakten (`target/release/bundle/`) |
-| `pnpm build`                    | Typprüfung + Frontend-Build nach `dist/`                                       |
-| `pnpm check`                    | **alle Quality-Gates**: Format, Lint, Typen, Tests (TS + Rust), Clippy, Build  |
-| `pnpm check:rust:no-ml`         | Rust-Checks ohne ML-Feature                                                    |
+| `pnpm dev`                      | Vite dev server (browser demo)                                                 |
+| `pnpm tauri dev`                | Desktop app in development mode                                                |
+| `pnpm tauri build`              | Release build with installers and updater artifacts (`target/release/bundle/`) |
+| `pnpm build`                    | Type check + frontend build to `dist/`                                         |
+| `pnpm check`                    | **All quality gates**: format, lint, types, tests (TS + Rust), Clippy, build   |
+| `pnpm check:rust:no-ml`         | Rust checks without the ML feature                                             |
 | `pnpm test` / `pnpm test:watch` | Vitest                                                                         |
-| `pnpm test:ui`                  | Playwright gegen den Browser-Demo-Modus (Screenshots hell/dunkel × DE/EN)      |
-| `pnpm test:ui:review`           | Volle UI-Review-Matrix mit Overflow-Detektor (S14e1/S16)                       |
-| `pnpm test:ai:live`             | Live-KI-Test gegen echte Anbieter (nur lokal, Schlüssel nur in-memory)         |
-| `pnpm bindings`                 | TypeScript-Bindings für die IPC aus Rust neu erzeugen                          |
-| `pnpm release:version <x.y.z>`  | Version setzen (package.json → Cargo, CHANGELOG), lokaler Commit + Tag         |
-| `pnpm release:portable`         | portable Windows-ZIP aus dem Release-Build packen                              |
-| `pnpm notices`                  | Drittanbieter-Inventar in `docs/THIRD_PARTY_NOTICES.md` neu erzeugen           |
+| `pnpm test:ui`                  | Playwright against the browser demo (screenshots light/dark × DE/EN)           |
+| `pnpm test:ui:review`           | Full UI review matrix with overflow detector                                   |
+| `pnpm test:ai:live`             | Live AI test against real providers (local only, keys in memory only)          |
+| `pnpm bindings`                 | Regenerate the TypeScript bindings for the IPC from Rust                       |
+| `pnpm release:version <x.y.z>`  | Set the version (`package.json` → Cargo, CHANGELOG), local commit + tag        |
+| `pnpm release:portable`         | Pack the portable Windows ZIP from the release build                           |
+| `pnpm notices`                  | Regenerate the third-party inventory in `docs/THIRD_PARTY_NOTICES.md`          |
 
-## Typisierte IPC
+## Typed IPC
 
-Commands werden in Rust mit `#[tauri::command]` geschrieben und in
-[`src-tauri/src/ipc.rs`](src-tauri/src/ipc.rs) registriert. tauri-specta
-erzeugt daraus [`src/lib/backend/bindings.ts`](src/lib/backend/bindings.ts)
-(eingecheckt, nicht von Hand bearbeiten). Nach jeder Änderung an Commands
-oder IPC-Typen `pnpm bindings` ausführen – `cargo test` schlägt fehl,
-solange die Datei veraltet ist.
+Commands are written in Rust with `#[tauri::command]` and registered in
+[`src-tauri/src/ipc.rs`](src-tauri/src/ipc.rs). tauri-specta generates
+[`src/lib/backend/bindings.ts`](src/lib/backend/bindings.ts) from them
+(checked in – do not edit by hand). Run `pnpm bindings` after every change
+to commands or IPC types – `cargo test` fails while the file is stale.
 
-## Datenschutz
+## Documentation
 
-Keine Telemetrie. Das Netz wird nur für ausdrückliche KI-Anfragen,
-Modell-Downloads auf Klick und die abschaltbare Update-Prüfung genutzt –
-immer aus dem Rust-Teil, nie aus der Oberfläche. KI-Schlüssel liegen im
-Schlüsselbund des Betriebssystems (portabel nur per Opt-in neben LWH).
-Details: Benutzeranleitung, Abschnitt „KI-Assistent“.
+- User guide: [English](docs/USER_GUIDE.en.md) · [Deutsch](docs/USER_GUIDE.de.md)
+  (also bundled in the app under Help → “LWH Help”)
+- Architecture (as built): [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- Releasing: [`docs/RELEASING.md`](docs/RELEASING.md)
+- Third-party licenses: [`docs/THIRD_PARTY_NOTICES.md`](docs/THIRD_PARTY_NOTICES.md)
+- Agent guide: [`AGENTS.md`](AGENTS.md)
+- History: the original concept
+  [`docs/archive/lwh_konzept_architektur.md`](docs/archive/lwh_konzept_architektur.md)
+  and the completed implementation plan (steps S00–S16,
+  [v2](docs/archive/lwh_umsetzungsplan-v2.md) /
+  [v1](docs/archive/lwh_umsetzungsplan-v1.md)) are archived under
+  [`docs/archive/`](docs/archive/) as a historical record. They are no
+  longer maintained; the code and the documents above are the source of
+  truth.
 
-## Lizenz
+## Privacy
 
-[MIT](LICENSE) © 2026 Collin Lerche (zfzfg). Schriften, Daten und
-Bibliotheken anderer: [THIRD_PARTY_NOTICES](docs/THIRD_PARTY_NOTICES.md).
+No telemetry. The network is used only for explicit AI requests, model
+downloads on click and the (opt-out) update check – always from the Rust
+side, never from the UI. AI keys are stored in the operating system's
+keychain (in portable mode only via explicit opt-in next to LWH). Details:
+user guide, “AI Assistant” section.
+
+## License
+
+[MIT](LICENSE) © 2026 Collin Lerche (zfzfg). Fonts, data and libraries by
+others: [THIRD_PARTY_NOTICES](docs/THIRD_PARTY_NOTICES.md).

@@ -1,9 +1,11 @@
 # LWH (Lyrics Write Helper) – Umsetzungsplan
 
+> **Archiviert (2026-12-10):** Dieser Plan ist mit S16 vollständig abgeschlossen (v1.0.0) und ins Archiv verschoben worden. Er ist ein historischer Stand – **nicht mehr fortzuschreiben**. Verbindlich für weitere Arbeit ist [`AGENTS.md`](../../AGENTS.md); die gebaute Architektur steht in [`docs/ARCHITECTURE.md`](../ARCHITECTURE.md). Entscheidungen (D01–D64, §1) und Backlog (§6) unten bleiben Referenz zum Nachschlagen.
+
 > **Zweck:** Ausführbarer Bauplan für LWH auf Basis von [`lwh_konzept_architektur.md`](lwh_konzept_architektur.md).
 > **Ausführung:** Verschiedene KI-Agenten arbeiten die Schritte **nacheinander** ab – ein großer Schritt pro Sitzung, **genau ein Commit pro Schritt auf `main`**, danach wird der Schritt hier abgehakt und dokumentiert.
 > **Stand:** Plan v2.0 · kompakte Neufassung vom 2026-12-10, fortgeschrieben bis S15 (D63) · wird von jedem Schritt fortgeschrieben.
-> **Archiv:** Plan v1.0 mit allen Aufgaben, Erledigt-Blöcken, Messwerten und Begründungen von S00–S14c liegt **unverändert** unter [`docs/archive/lwh_umsetzungsplan.md`](docs/archive/lwh_umsetzungsplan.md). Die Datei ist ein historischer Stand: **nie bearbeiten, kürzen oder umformatieren** (sie ist deshalb in `.prettierignore`). Nachschlagen per Suche nach `### S0x` bzw. `| D4x |`.
+> **Archiv:** Plan v1.0 mit allen Aufgaben, Erledigt-Blöcken, Messwerten und Begründungen von S00–S14c liegt **unverändert** unter [`lwh_umsetzungsplan-v1.md`](lwh_umsetzungsplan-v1.md). Die Datei ist ein historischer Stand: **nie bearbeiten, kürzen oder umformatieren** (sie ist deshalb in `.prettierignore`). Nachschlagen per Suche nach `### S0x` bzw. `| D4x |`.
 > **Das Konzept bleibt unverändert** (Referenz). Abweichungen und Präzisierungen stehen ausschließlich in diesem Plan.
 
 ## Statusübersicht

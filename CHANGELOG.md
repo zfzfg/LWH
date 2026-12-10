@@ -9,6 +9,15 @@ wird beim Release zu den Release-Notes auf GitHub und im Update-Hinweis der App
 
 ## [Unreleased]
 
+### Geändert
+
+- **Plan archiviert:** Der Umsetzungsplan ist mit S16 vollständig
+  abgeschlossen und wurde zusammen mit dem Softwarekonzept ins Archiv
+  verschoben (`docs/archive/lwh_umsetzungsplan-v2.md` bzw.
+  `lwh_konzept_architektur.md`; Plan v1 als `lwh_umsetzungsplan-v1.md`).
+  Maßgeblich für weitere Arbeit sind `AGENTS.md` und
+  `docs/ARCHITECTURE.md`. Die `README.md` wurde auf Englisch überarbeitet.
+
 ## [1.0.0] - 2026-12-10
 
 Erste stabile Version – Abschlussprüfung (S16) über dem Stand von 0.1.0:
@@ -49,7 +58,7 @@ Version als 1.0.0 markiert.
 ## [0.1.0] - 2026-12-10
 
 Erste veröffentlichte Version – zusammengefasst aus den Bauschritten S00–S15
-(Details: `lwh_umsetzungsplan.md`, `docs/archive/lwh_umsetzungsplan.md`).
+(Details: `docs/archive/lwh_umsetzungsplan-v2.md`, `docs/archive/lwh_umsetzungsplan-v1.md`).
 
 ### Neu
 

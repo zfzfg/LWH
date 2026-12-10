@@ -6,11 +6,7 @@ coverage/
 src-tauri/gen/
 src/lib/backend/bindings.ts
 
-# Plan and concept are maintained by hand (German typography, wide tables)
-lwh_umsetzungsplan.md
-lwh_konzept_architektur.md
-
-# Archived plan versions are frozen historical records – never reformat
+# Archived plan versions and concept are frozen historical records – never reformat
 docs/archive/
 
 # Generated reference data (tools/ml/make_frontend_fixture.py)
