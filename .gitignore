@@ -52,3 +52,7 @@ desktop.ini
 .claude/settings.local.json
 Projekt-Statistik.cmd
 projekt-statistik.ps1
+
+# Developer secrets (real API keys) – only *.example templates are versioned
+env/api-keys.env
+env/*.env

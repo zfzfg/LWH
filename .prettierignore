@@ -10,5 +10,8 @@ src/lib/backend/bindings.ts
 lwh_umsetzungsplan.md
 lwh_konzept_architektur.md
 
+# Archived plan versions are frozen historical records – never reformat
+docs/archive/
+
 # Generated reference data (tools/ml/make_frontend_fixture.py)
 crates/lwh-core/tests/fixtures/beat_this/
