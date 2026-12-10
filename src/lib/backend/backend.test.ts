@@ -177,6 +177,33 @@ describe('MockBackend', () => {
     sub.unlisten();
   });
 
+  it('uses the ML analyser only when enabled, supported and installed (S14)', async () => {
+    const backend = new MockBackend({ mlDownloadStepMs: 0 });
+    await backend.importAudio('/music/beat.wav');
+    expect((await backend.analyzeGrid()).method).toBe('dsp');
+    await backend.updateSettings({ mlAnalysisEnabled: true, mlModelVariant: 'final0' });
+    // Enabled but not installed → unchanged DSP behaviour.
+    expect((await backend.analyzeGrid()).method).toBe('dsp');
+    const progress: number[] = [];
+    await backend.mlInstallModel('final0', (p) => progress.push(p.receivedBytes));
+    expect(progress[0]).toBe(0);
+    expect(progress.at(-1)).toBe(83_164_295);
+    expect((await backend.analyzeGrid()).method).toBe('final0');
+    await backend.updateSettings({ mlModelVariant: 'small0' });
+    expect((await backend.analyzeGrid()).method).toBe('dsp');
+    await backend.mlRemoveModel('final0');
+    await backend.updateSettings({ mlModelVariant: 'final0' });
+    expect((await backend.analyzeGrid()).method).toBe('dsp');
+
+    const unsupported = new MockBackend({ mlSupported: false, mlInstalled: ['small0'] });
+    await unsupported.importAudio('/music/beat.wav');
+    await unsupported.updateSettings({ mlAnalysisEnabled: true });
+    expect((await unsupported.analyzeGrid()).method).toBe('dsp');
+    await expect(unsupported.mlInstallModel('final0')).rejects.toMatchObject({
+      code: 'mlUnavailable',
+    });
+  });
+
   it('supports device selection and device-lost pause notifications', async () => {
     const backend = new MockBackend();
     await backend.importAudio('/music/beat.wav');

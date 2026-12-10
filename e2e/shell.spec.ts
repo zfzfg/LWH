@@ -176,6 +176,34 @@ test('settings window', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('precise analysis (ML) section: download, progress, choice (S14)', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('/?platform=windows#/settings');
+  await page.setViewportSize({ width: 680, height: 900 });
+  await page.getByRole('tab').nth(2).click();
+  const heading = page.getByRole('heading', { name: /Präzise Analyse|Precise Analysis/ });
+  await heading.scrollIntoViewIfNeeded();
+  const toggle = page.getByRole('switch', {
+    name: /Präzise Analyse verwenden|Use Precise Analysis/,
+  });
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await page.screenshot(shot('settings-ml'));
+  await page.getByRole('button', { name: /(Laden|Download) \(83[,.]2 MB\)/ }).click();
+  await expect(page.getByRole('progressbar').first()).toBeVisible();
+  await page.screenshot(shot('settings-ml-downloading'));
+  await expect(page.getByRole('button', { name: /Entfernen|Remove/ })).toBeVisible({
+    timeout: 5000,
+  });
+  await toggle.click();
+  await page.getByRole('radio', { name: /final0/ }).click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+  await page.screenshot(shot('settings-ml-installed'));
+  // Leave the demo storage clean for the other scenarios.
+  await page.getByRole('button', { name: /Entfernen|Remove/ }).click();
+  await toggle.click();
+  expect(errors).toEqual([]);
+});
+
 test('lyrics editor: typing, bar gutter, find and song info (S07)', async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto('/?demo=1&platform=windows');

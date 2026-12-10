@@ -9,3 +9,6 @@ src/lib/backend/bindings.ts
 # Plan and concept are maintained by hand (German typography, wide tables)
 lwh_umsetzungsplan.md
 lwh_konzept_architektur.md
+
+# Generated reference data (tools/ml/make_frontend_fixture.py)
+crates/lwh-core/tests/fixtures/beat_this/

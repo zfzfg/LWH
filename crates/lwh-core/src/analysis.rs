@@ -17,7 +17,10 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Error, Result};
 
+pub mod beat_this;
 pub mod structure;
+
+pub use beat_this::{AnalysisMethod, MlModelVariant};
 
 /// STFT window size in samples.
 pub const FFT_SIZE: usize = 2048;
@@ -105,6 +108,10 @@ pub struct GridAnalysis {
     /// (S06b); empty = one constant tempo at `bpm`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tempo_segments: Vec<crate::project::TempoSegment>,
+    /// Analyser that produced this grid (S14); caches written before S14
+    /// deserialize as `dsp`.
+    #[serde(default)]
+    pub method: AnalysisMethod,
 }
 
 impl GridAnalysis {
@@ -1928,6 +1935,14 @@ pub fn analyze_grid(
 ) -> Result<GridAnalysis> {
     let features = extract_features(samples, sample_rate, cancel, on_progress)?;
     let mut analysis = analyze_features(&features, cancel, on_progress)?;
+    refine_grid_phases(samples, sample_rate, &mut analysis);
+    Ok(analysis)
+}
+
+/// Time-domain phase refinement of a fitted grid (S05/S06b): aligns the
+/// first downbeat (or each tempo segment's start) to RMS attacks within
+/// ±40 ms. Shared by the DSP and the ML analysis (S14).
+pub(crate) fn refine_grid_phases(samples: &[f32], sample_rate: u32, analysis: &mut GridAnalysis) {
     if analysis.tempo_segments.len() > 1 {
         // S06b: refine each segment's phase inside its own time range.
         let duration = samples.len() as f64 / f64::from(sample_rate.max(1));
@@ -1966,9 +1981,8 @@ pub fn analyze_grid(
         }
         analysis.first_downbeat_sec = analysis.tempo_segments[0].start_sec;
     } else {
-        refine_downbeat_phase(samples, sample_rate, &mut analysis);
+        refine_downbeat_phase(samples, sample_rate, analysis);
     }
-    Ok(analysis)
 }
 
 /// Analyses pre-extracted features (shared entry for S05/S06 callers).
@@ -2285,6 +2299,7 @@ pub fn analyze_features(
         bpm_candidates,
         tempo_stability,
         tempo_segments,
+        method: AnalysisMethod::Dsp,
     })
 }
 

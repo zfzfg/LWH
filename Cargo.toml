@@ -53,6 +53,12 @@ keyring = "3"
 futures-util = "0.3"
 tokio = { version = "1", features = ["time"] }
 
+# Optional ML analysis (S14, feature `ml`): ONNX Runtime, statically linked
+# from ort's prebuilt binaries; no ndarray/tracing.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-native", "api-24"] }
+# SHA-256 verification of downloaded model files (S14).
+sha2 = "0.10"
+
 # Dev
 tempfile = "3"
 

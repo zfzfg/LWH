@@ -175,3 +175,78 @@ describe('settings window', () => {
     expect(setKey).toHaveBeenCalledWith('p1', null);
   });
 });
+
+describe('precise analysis (ML) settings (S14)', () => {
+  const audioPane = { window: 'settings' as const, settings: { settingsPane: 'audio' as const } };
+
+  it('is off by default and shows size, license note and model choice', async () => {
+    await renderSettings(new MockBackend({ ...audioPane, mlDownloadStepMs: 0 }));
+    const toggle = await screen.findByRole('switch', { name: 'Use Precise Analysis' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(toggle).toBeEnabled();
+    expect(await screen.findByRole('button', { name: 'Download (10.6 MB)' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Download (83.2 MB)' })).toBeEnabled();
+    expect(screen.getByText(/limited Creative Commons licenses/)).toBeInTheDocument();
+    expect(screen.getByText(/SHA-256 checksum/)).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: 'final0 · Accurate' })).toBeInTheDocument();
+  });
+
+  it('downloads with determinate progress, then allows removing again', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(new MockBackend({ ...audioPane, mlDownloadStepMs: 5 }));
+    await user.click(await screen.findByRole('button', { name: 'Download (10.6 MB)' }));
+    expect(
+      await screen.findByRole('progressbar', { name: 'Downloading Beat This! small0' }),
+    ).toBeInTheDocument();
+    const remove = await screen.findByRole('button', { name: 'Remove' });
+    expect(backend.calls).toContain('mlInstallModel:small0');
+    expect((await backend.mlStatus()).models[0]?.installed).toBe(true);
+    await user.click(remove);
+    expect(await screen.findByRole('button', { name: 'Download (10.6 MB)' })).toBeInTheDocument();
+    expect((await backend.mlStatus()).models[0]?.installed).toBe(false);
+  });
+
+  it('cancels a running download without an error message', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(new MockBackend({ ...audioPane, mlDownloadStepMs: 40 }));
+    await user.click(await screen.findByRole('button', { name: 'Download (83.2 MB)' }));
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByRole('button', { name: 'Download (83.2 MB)' })).toBeInTheDocument();
+    expect(backend.calls).toContain('mlCancelInstall:final0');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect((await backend.mlStatus()).models[1]?.installed).toBe(false);
+  });
+
+  it('reports a checksum failure next to the model', async () => {
+    const user = userEvent.setup();
+    await renderSettings(
+      new MockBackend({ ...audioPane, mlDownloadStepMs: 0, mlDownloadError: 'mlChecksumMismatch' }),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Download (10.6 MB)' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/checksum mismatch/);
+  });
+
+  it('saves the switch and the active model', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({ ...audioPane, mlInstalled: ['final0'] }),
+    );
+    const toggle = await screen.findByRole('switch', { name: 'Use Precise Analysis' });
+    await user.click(toggle);
+    await user.click(screen.getByRole('radio', { name: 'final0 · Accurate' }));
+    await waitFor(async () => {
+      const settings = await backend.getSettings();
+      expect(settings.mlAnalysisEnabled).toBe(true);
+      expect(settings.mlModelVariant).toBe('final0');
+    });
+    expect(toggle).toHaveAccessibleDescription(/next tempo detection/);
+  });
+
+  it('shows a disabled, explained state in builds without the ml feature', async () => {
+    await renderSettings(new MockBackend({ ...audioPane, mlSupported: false }));
+    expect(await screen.findByText(/does not include the ML analysis/)).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Use Precise Analysis' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Download (10.6 MB)' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: 'small0 · Fast' })).toBeDisabled();
+  });
+});

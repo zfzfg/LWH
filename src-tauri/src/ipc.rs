@@ -89,6 +89,10 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::recording::take_peaks,
             commands::recording::take_delete_file,
             commands::recording::takes_move_files,
+            commands::ml::ml_status,
+            commands::ml::ml_model_install,
+            commands::ml::ml_model_install_cancel,
+            commands::ml::ml_model_remove,
         ])
         .typ::<CommandError>()
         // Payload of the `settings://changed` event.

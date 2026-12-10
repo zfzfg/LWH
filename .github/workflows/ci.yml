@@ -59,6 +59,9 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      # Optional precise analysis (S14): ONNX Runtime behind the `ml` feature.
+      - run: cargo clippy --workspace --all-targets --features ml -- -D warnings
+      - run: cargo test --workspace --features ml
       - name: Generated bindings are up to date
         run: |
           cargo run -p lwh --example export_bindings

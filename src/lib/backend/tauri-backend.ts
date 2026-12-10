@@ -49,6 +49,9 @@ import type {
   LogLevel,
   LoopRange,
   MetronomeSettings,
+  MlDownloadProgress,
+  MlModelVariant,
+  MlStatus,
   PlaybackStatus,
   PlaybackSubscription,
   ProjectOpenResult,
@@ -125,6 +128,7 @@ function normalizeGridAnalysis(raw: BindingsGridAnalysis): GridAnalysis {
       bpm: s.bpm ?? 0,
       startSec: s.startSec ?? 0,
     })),
+    method: raw.method ?? 'dsp',
   };
 }
 
@@ -470,6 +474,29 @@ export class TauriBackend implements Backend {
       channel.onmessage = onProgress;
     }
     return normalizeGridAnalysis(await commands.analysisGrid(channel));
+  }
+
+  mlStatus(): Promise<MlStatus> {
+    return commands.mlStatus();
+  }
+
+  async mlInstallModel(
+    variant: MlModelVariant,
+    onProgress?: (progress: MlDownloadProgress) => void,
+  ): Promise<MlStatus> {
+    const channel = new Channel<MlDownloadProgress>();
+    if (onProgress) {
+      channel.onmessage = onProgress;
+    }
+    return commands.mlModelInstall(variant, channel);
+  }
+
+  async mlCancelInstall(variant: MlModelVariant): Promise<void> {
+    await commands.mlModelInstallCancel(variant);
+  }
+
+  async mlRemoveModel(variant: MlModelVariant): Promise<MlStatus> {
+    return commands.mlModelRemove(variant);
   }
 
   async analyzeStructure(

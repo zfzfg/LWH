@@ -9,6 +9,7 @@ pub mod commands;
 pub mod error;
 pub mod ipc;
 pub mod logging;
+pub mod ml;
 pub mod state;
 pub mod storage;
 pub mod windows;
@@ -131,6 +132,7 @@ fn setup<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error
         engine: std::sync::Arc::new(engine),
         recorder: audio::Recorder::default(),
         ai: ai::service::AiService::new(),
+        ml: ml::MlStore::default(),
         dirty: AtomicBool::new(false),
         allow_exit: AtomicBool::new(false),
         pending_open_file: Mutex::new(pending),

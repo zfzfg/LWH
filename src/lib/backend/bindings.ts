@@ -66,8 +66,12 @@ export const commands = {
 	 * worker thread, streaming stage progress over `progress`.
 	 * 
 	 * Results are cached below the cache directory keyed by the audio content
-	 * hash, so reopening the same file reuses them (plan S05 acceptance). A
-	 * corrupt cache entry is ignored and recomputed.
+	 * hash and the analyser, so reopening the same file reuses them (plan S05
+	 * acceptance). A corrupt cache entry is ignored and recomputed.
+	 * 
+	 * With the precise analysis enabled and its model installed (S14, feature
+	 * `ml`) Beat This! runs instead of the DSP pipeline; if the model fails to
+	 * load or run, the DSP result is returned (its `method` says `dsp`).
 	 */
 	analysisGrid: (progress: Channel<AnalysisProgress>, options?: InvokeOptions) => __TAURI_INVOKE<GridAnalysis_Serialize>("analysis_grid", { progress }, options),
 	/**
@@ -205,6 +209,17 @@ export const commands = {
 	 * project: the original `.lwh` keeps its takes, S13b).
 	 */
 	takesMoveFiles: (fromDir: string, toDir: string, fileNames: string[], keepSource: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("takes_move_files", { fromDir, toDir, fileNames, keepSource }, options),
+	/** Feature state: build support and install state of both model variants. */
+	mlStatus: (options?: InvokeOptions) => __TAURI_INVOKE<MlStatus>("ml_status", undefined, options),
+	/**
+	 * Downloads and verifies a model variant (only on explicit user request),
+	 * streaming progress; resolves with the new status.
+	 */
+	mlModelInstall: (variant: MlModelVariant, progress: Channel<MlDownloadProgress>, options?: InvokeOptions) => __TAURI_INVOKE<MlStatus>("ml_model_install", { variant, progress }, options),
+	/** Cancels a running download of `variant`. */
+	mlModelInstallCancel: (variant: MlModelVariant, options?: InvokeOptions) => __TAURI_INVOKE<void>("ml_model_install_cancel", { variant }, options),
+	/** Deletes an installed model; resolves with the new status. */
+	mlModelRemove: (variant: MlModelVariant, options?: InvokeOptions) => __TAURI_INVOKE<MlStatus>("ml_model_remove", { variant }, options),
 };
 
 /** Built-in Tauri events */
@@ -467,6 +482,15 @@ export type AiTestResult = {
 	/**  Number of models the provider reported. */
 	modelCount: number,
 };
+
+/**  Which analyser produced a grid; selects the cache file (plan S14). */
+export type AnalysisMethod = 
+/**  Built-in DSP analysis (S05/S06b, always available). */
+"dsp" | 
+/**  *Beat This!* `small0`. */
+"small0" | 
+/**  *Beat This!* `final0`. */
+"final0";
 
 /**  Progress update emitted while analysing a beat. */
 export type AnalysisProgress = {
@@ -822,6 +846,11 @@ export type GridAnalysis_Deserialize = {
 	 *  (S06b); empty = one constant tempo at `bpm`.
 	 */
 	tempoSegments?: TempoSegment[],
+	/**
+	 *  Analyser that produced this grid (S14); caches written before S14
+	 *  deserialize as `dsp`.
+	 */
+	method?: AnalysisMethod,
 };
 
 /**  Result of the grid analysis: constant tempo, meter and first downbeat. */
@@ -845,6 +874,11 @@ export type GridAnalysis_Serialize = {
 	 *  (S06b); empty = one constant tempo at `bpm`.
 	 */
 	tempoSegments?: TempoSegment[],
+	/**
+	 *  Analyser that produced this grid (S14); caches written before S14
+	 *  deserialize as `dsp`.
+	 */
+	method: AnalysisMethod,
 };
 
 /**  Origin of the beat grid. */
@@ -1018,6 +1052,45 @@ export type MetronomeSettings = {
 	enabled: boolean,
 	/**  Relative metronome volume (`0.0..=1.0`). */
 	volume: number | null,
+};
+
+/**  Download progress of a model file. */
+export type MlDownloadProgress = {
+	/**  Variant being downloaded. */
+	variant: MlModelVariant,
+	/**  Bytes received so far. */
+	receivedBytes: number,
+	/**  Expected total size in bytes. */
+	totalBytes: number,
+};
+
+/**  Install state of one model variant. */
+export type MlModelStatus = {
+	/**  Variant described. */
+	variant: MlModelVariant,
+	/**  Model file present with the expected size. */
+	installed: boolean,
+	/**  Download size in bytes. */
+	bytes: number,
+	/**  A download of this variant is running. */
+	downloading: boolean,
+};
+
+/**  Downloadable *Beat This!* checkpoint (ONNX export). */
+export type MlModelVariant = 
+/**  `small0`: 2.1 M parameters, ~10 MB, fast on any CPU. */
+"small0" | 
+/**  `final0`: 20.3 M parameters, ~83 MB, the most accurate checkpoint. */
+"final0";
+
+/**  State of the precise analysis feature. */
+export type MlStatus = {
+	/**  The build contains ONNX Runtime (feature `ml`). */
+	supported: boolean,
+	/**  Where models are stored (portable: below `data/`). */
+	modelsDir: string,
+	/**  Both variants, smallest first. */
+	models: MlModelStatus[],
 };
 
 /**  Lyrics preserved from a deleted section so work is never lost. */
@@ -1777,6 +1850,10 @@ export type SettingsPatch_Deserialize = {
 	aiDefaultProviderId?: string | null,
 	/**  Plain-file key storage on/off (S12 opt-in). */
 	aiPortableKeys?: boolean | null,
+	/**  Precise (ML) analysis on/off (S14). */
+	mlAnalysisEnabled?: boolean | null,
+	/**  Model variant for the precise analysis (S14). */
+	mlModelVariant?: MlModelVariant | null,
 };
 
 /**  A partial update from the frontend; `None` fields stay unchanged. */
@@ -1821,6 +1898,10 @@ export type SettingsPatch_Serialize = {
 	aiDefaultProviderId?: string | null,
 	/**  Plain-file key storage on/off (S12 opt-in). */
 	aiPortableKeys?: boolean | null,
+	/**  Precise (ML) analysis on/off (S14). */
+	mlAnalysisEnabled?: boolean | null,
+	/**  Model variant for the precise analysis (S14). */
+	mlModelVariant?: MlModelVariant | null,
 };
 
 /**  All persisted settings. */
@@ -1867,6 +1948,17 @@ export type Settings_Deserialize = {
 	aiDefaultProviderId?: string | null,
 	/**  Store API keys in a plain file instead of the OS keyring (S12 opt-in). */
 	aiPortableKeys?: boolean,
+	/**
+	 *  Precise grid analysis with a downloaded Beat This! model (S14; off by
+	 *  default, only effective in builds with the `ml` feature).
+	 */
+	mlAnalysisEnabled?: boolean,
+	/**
+	 *  Installed model variant used for the precise analysis (S14). An
+	 *  unknown variant (newer LWH) falls back to the default instead of
+	 *  discarding the whole file.
+	 */
+	mlModelVariant?: MlModelVariant,
 };
 
 /**  All persisted settings. */
@@ -1913,6 +2005,17 @@ export type Settings_Serialize = {
 	aiDefaultProviderId: string | null,
 	/**  Store API keys in a plain file instead of the OS keyring (S12 opt-in). */
 	aiPortableKeys: boolean,
+	/**
+	 *  Precise grid analysis with a downloaded Beat This! model (S14; off by
+	 *  default, only effective in builds with the `ml` feature).
+	 */
+	mlAnalysisEnabled: boolean,
+	/**
+	 *  Installed model variant used for the precise analysis (S14). An
+	 *  unknown variant (newer LWH) falls back to the default instead of
+	 *  discarding the whole file.
+	 */
+	mlModelVariant: MlModelVariant,
 };
 
 /**  Song language used for phonetics and spell checking (plan §2.5). */

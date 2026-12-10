@@ -47,3 +47,19 @@ Vollständige Software-Abhängigkeiten folgen in S15 (`cargo about`). Die am 202
 | `keyring`      | 3.6.3   | MIT OR Apache-2.0 | OS-Schlüsselbund für API-Schlüssel (BYOK)   |
 | `futures-util` | 0.3.34  | MIT OR Apache-2.0 | SSE-Chunk-Stream (`StreamExt`)              |
 | `tokio`        | 1.54.1  | MIT               | Zeitsteuerung (Retry-Backoff) im AI-Service |
+
+## Präzise Analyse (S14, optional)
+
+Nur in Builds mit dem Cargo-Feature `ml` enthalten (Standard-Builds enthalten keinen dieser Bestandteile außer `sha2`). Die Modelle werden **nicht** mit LWH ausgeliefert, sondern erst auf ausdrücklichen Wunsch des Nutzers heruntergeladen und vor der Installation per SHA-256 geprüft (`<Daten>/models/`, portabel unter `data/models/`).
+
+| Bestandteil                                                                          | Version              | Lizenz                                                       | Quelle / Hinweis                                                                                                                                       |
+| ------------------------------------------------------------------------------------ | -------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ort` (Rust-Bindung)                                                                 | 2.0.0-rc.15          | MIT OR Apache-2.0                                            | <https://github.com/pykeio/ort>                                                                                                                        |
+| ONNX Runtime (statisch gelinkt über `ort-sys`, vorkompilierte Binärdateien von pyke) | 1.31                 | MIT (© Microsoft Corporation)                                | <https://github.com/microsoft/onnxruntime>                                                                                                             |
+| `sha2`                                                                               | 0.10.9               | MIT OR Apache-2.0                                            | Prüfsumme der Modell-Downloads (auch in Standard-Builds)                                                                                               |
+| _Beat This!_ `small0` / `final0` (Code und Gewichte)                                 | Upstream `b95c8ab0`  | MIT (© 2024 Institute of Computational Perception, JKU Linz) | F. Foscarin, J. Schlüter, G. Widmer: „Beat This! Accurate Beat Tracking Without DBN Postprocessing“, ISMIR 2024 · <https://github.com/CPJKU/beat_this> |
+| ONNX-Export der Gewichte (FP32, Opset 17)                                            | HF-Commit `1677583e` | MIT                                                          | <https://huggingface.co/openmirlab/beat-this-onnx> · SHA-256 `small0` `74b5d843…5846d`, `final0` `44405c59…7981d`                                      |
+
+Hinweis der _Beat This!_-Autoren (wörtlich): „Note that some of the training files are fully copyrighted or under limited Creative Commons licenses, and it is up to the user to assess whether this may impact their use case.“ LWH zeigt diesen Hinweis vor dem Download in den Einstellungen an.
+
+Die Log-Mel-Vorverarbeitung (`crates/lwh-core/src/analysis/beat_this.rs`) ist eine eigene Rust-Implementierung der torchaudio-Parameter aus `beat_this/preprocessing.py`; das Referenz-Fixture erzeugt `tools/ml/make_frontend_fixture.py` mit PyTorch/torchaudio (BSD-3-Clause, nur Entwicklungswerkzeug, nicht ausgeliefert).

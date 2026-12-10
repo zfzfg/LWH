@@ -238,7 +238,8 @@
     "bars_one": "{{count}} bar",
     "bars_other": "{{count}} bars",
     "percent": "{{value}} %",
-    "px": "{{value}} px"
+    "px": "{{value}} px",
+    "megabytes": "{{value}} MB"
   },
   "shell": {
     "toolbar": {
@@ -526,7 +527,11 @@
       "detectingSections": "Finding sections…",
       "estimatingVocalSpace": "Estimating vocal space…",
       "estimatingKey": "Detecting key…"
-    }
+    },
+    "method": "Analysis",
+    "methodDsp": "Standard",
+    "methodSmall0": "Beat This! small0",
+    "methodFinal0": "Beat This! final0"
   },
   "welcome": {
     "title": "Start with a Beat",
@@ -612,7 +617,36 @@
       "inputDeviceHint": "Choose the microphone for scratch recordings. The level meter in the Takes tab shows whether the device delivers signal.",
       "noInputDevices": "No input device found. Connect a microphone or allow microphone access in the OS privacy settings.",
       "recordingOffset": "Manual recording offset",
-      "recordingOffsetHint": "Calibration: if a take sits audibly late, increase the offset; if early, decrease it. Individual takes can also be nudged by ±10 ms."
+      "recordingOffsetHint": "Calibration: if a take sits audibly late, increase the offset; if early, decrease it. Individual takes can also be nudged by ±10 ms.",
+      "ml": {
+        "heading": "Precise Analysis (ML)",
+        "intro": "A trained model (Beat This!) detects beats, downbeats and tempo changes – especially on beats where the standard analysis picks double or half time. It runs offline on your computer and is only downloaded when you click Download.",
+        "unsupported": "This edition of LWH does not include the ML analysis. The standard analysis detects tempo and meter as usual.",
+        "enabled": "Use Precise Analysis",
+        "enabledHintReady": "Applies from the next tempo detection. If the model fails, LWH falls back to the standard analysis.",
+        "enabledHintMissing": "Download the selected model first – until then LWH uses the standard analysis.",
+        "enabledHintOff": "Off: LWH uses the built-in standard analysis.",
+        "variant": "Model for Analysis",
+        "variantSmall0": "small0 · Fast",
+        "variantFinal0": "final0 · Accurate",
+        "models": "Models",
+        "small0Name": "Beat This! small0",
+        "small0Description": "Fast on any computer (2.1 M parameters). Tempo and tempo changes are usually exact; on some beats the downbeats can be half a bar off.",
+        "final0Name": "Beat This! final0",
+        "final0Description": "Highest accuracy (20.3 M parameters), analysis takes about 1.5 times as long as with small0. Recommended when downbeats must be right.",
+        "installed": "Installed",
+        "notInstalled": "Not Installed",
+        "install": "Download ({{size}})",
+        "remove": "Remove",
+        "cancel": "Cancel",
+        "downloading": "{{received}} of {{total}}",
+        "downloadLabel": "Downloading {{name}}",
+        "installedToast": "{{name}} is installed.",
+        "failed": "Download failed:",
+        "license": "Beat This! by Francesco Foscarin, Jan Schlüter and Gerhard Widmer (Institute of Computational Perception, JKU Linz), code and models under the MIT license. Note from the authors: some of the training files are fully copyrighted or under limited Creative Commons licenses – it is up to you to assess whether this affects your use.",
+        "source": "Source: ONNX export on Hugging Face (openmirlab/beat-this-onnx, pinned version). LWH verifies every file with a SHA-256 checksum before installing it.",
+        "location": "Location"
+      }
     },
     "ai": {
       "enabled": "Turn On AI Assistant",
@@ -712,7 +746,11 @@
     "reload": "Reload Interface",
     "openLogs": "Open Log Folder",
     "microphoneDenied": "Microphone access is blocked. Allow LWH to use the microphone (Windows: Settings > Privacy & security > Microphone; macOS: System Settings > Privacy & Security > Microphone) and try again.",
-    "noInputDevice": "No input device found. Connect a microphone and select it in the audio settings."
+    "noInputDevice": "No input device found. Connect a microphone and select it in the audio settings.",
+    "mlUnavailable": "This edition of LWH does not include the ML analysis. The standard analysis is still available.",
+    "mlDownloadFailed": "The model could not be downloaded. Check your internet connection and try again.",
+    "mlChecksumMismatch": "The downloaded model file is damaged or incomplete (checksum mismatch) and was discarded. Try again.",
+    "mlInference": "The analysis model could not run. Remove it and download it again; until then LWH uses the standard analysis."
   },
   "songInfo": {
     "open": "Edit Song Info",

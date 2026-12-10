@@ -5,8 +5,7 @@ use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
-use lwh_core::analysis::analysis_cache_file_name;
-use lwh_core::analysis::structure::structure_cache_file_name;
+use lwh_core::analysis::structure::structure_cache_file_name_for;
 use lwh_core::audio::hash_file;
 use lwh_core::project::{
     Project, ProjectAudio, audio_search_candidates, compute_relative_path,
@@ -290,9 +289,20 @@ fn write_package(
             }
         }
 
-        let grid_cache = analysis_cache_file_name(&packaged.audio.hash);
-        let structure_cache = structure_cache_file_name(&packaged.audio.hash);
-        for cache_name in [grid_cache, structure_cache] {
+        // Grid caches of every analyser (DSP, small0, final0 – S14) and the
+        // structure cache of the project's grid.
+        let mut cache_names: Vec<String> = [
+            lwh_core::analysis::AnalysisMethod::Dsp,
+            lwh_core::analysis::AnalysisMethod::Small0,
+            lwh_core::analysis::AnalysisMethod::Final0,
+        ]
+        .iter()
+        .map(|&m| lwh_core::analysis::beat_this::grid_cache_file_name(&packaged.audio.hash, m))
+        .collect();
+        if let Some(grid) = &packaged.grid {
+            cache_names.push(structure_cache_file_name_for(&packaged.audio.hash, grid));
+        }
+        for cache_name in cache_names {
             let src = cache_dir.join(&cache_name);
             if let Ok(bytes) = fs::read(&src) {
                 let entry_name = format!("cache/{cache_name}");
@@ -560,8 +570,14 @@ mod tests {
 
         let src_cache = dir.path().join("src-cache");
         fs::create_dir_all(&src_cache).unwrap();
-        let grid_cache = analysis_cache_file_name(&hash);
+        let grid_cache = lwh_core::analysis::analysis_cache_file_name(&hash);
         fs::write(src_cache.join(&grid_cache), br#"{"bpm":92}"#).unwrap();
+        // S14: ML grid caches travel along, each under its own name.
+        let ml_cache = lwh_core::analysis::beat_this::grid_cache_file_name(
+            &hash,
+            lwh_core::analysis::AnalysisMethod::Final0,
+        );
+        fs::write(src_cache.join(&ml_cache), br#"{"bpm":92.0}"#).unwrap();
         let takes_dir = dir.path().join("Pack Test.takes");
         fs::create_dir_all(&takes_dir).unwrap();
         fs::write(takes_dir.join("take-01.wav"), b"mock-take-bytes").unwrap();
@@ -641,6 +657,7 @@ mod tests {
         );
         assert_eq!(unpacked.audio.relative_path.as_deref(), Some("beat.wav"));
         assert!(dst_cache.join(&grid_cache).is_file());
+        assert!(dst_cache.join(&ml_cache).is_file());
 
         let loaded = deserialize_project_json(&fs::read(&lwh_path).unwrap()).unwrap();
         assert_eq!(loaded.meta.title, "Pack Test");

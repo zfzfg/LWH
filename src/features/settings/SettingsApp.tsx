@@ -1,6 +1,7 @@
 import {
   AudioLines,
   Check,
+  Download,
   PenLine,
   Plus,
   RefreshCw,
@@ -16,6 +17,7 @@ import { Button } from '@/components/ui/Button';
 import { Combobox } from '@/components/ui/Combobox';
 import { Input } from '@/components/ui/Input';
 import { NumberField } from '@/components/ui/NumberField';
+import { Progress } from '@/components/ui/Progress';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Select } from '@/components/ui/Select';
 import { Slider } from '@/components/ui/Slider';
@@ -29,6 +31,8 @@ import {
   type AppInfo,
   type AudioDeviceInfo,
   type InputDeviceInfo,
+  type MlModelVariant,
+  type MlStatus,
   type SettingsPane,
   type UiLanguageSetting,
 } from '@/lib/backend';
@@ -471,7 +475,264 @@ function AudioPane() {
       </Row>
 
       <SaveError message={deviceError ?? error} />
+
+      <PreciseAnalysisSection />
     </div>
+  );
+}
+
+type MlFeedback = { kind: 'error'; text: string } | null;
+
+/** Precise (ML) analysis: switch, model choice, downloads (plan S14, D55). */
+function PreciseAnalysisSection() {
+  const { t, i18n } = useTranslation();
+  const backend = useBackend();
+  const enabled = useSetting('mlAnalysisEnabled');
+  const variant = useSetting('mlModelVariant');
+  const { save, error } = useSave();
+  const [status, setStatus] = useState<MlStatus | null>(null);
+  const [progress, setProgress] = useState<Partial<Record<MlModelVariant, number>>>({});
+  const [feedback, setFeedback] = useState<Partial<Record<MlModelVariant, MlFeedback>>>({});
+
+  useEffect(() => {
+    let active = true;
+    void backend
+      .mlStatus()
+      .then((next) => {
+        if (active) setStatus(next);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [backend]);
+
+  const megabytes = (bytes: number) =>
+    t('units.megabytes', {
+      value: new Intl.NumberFormat(i18n.language, {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+      }).format(bytes / 1_000_000),
+    });
+  const supported = status?.supported ?? false;
+  const selected = status?.models.find((m) => m.variant === variant);
+  const hintKey = !enabled
+    ? 'settings.audio.ml.enabledHintOff'
+    : selected?.installed
+      ? 'settings.audio.ml.enabledHintReady'
+      : 'settings.audio.ml.enabledHintMissing';
+
+  const install = (target: MlModelVariant, total: number) => {
+    setFeedback((current) => ({ ...current, [target]: null }));
+    setProgress((current) => ({ ...current, [target]: 0 }));
+    setStatus((current) =>
+      current
+        ? {
+            ...current,
+            models: current.models.map((m) =>
+              m.variant === target ? { ...m, downloading: true } : m,
+            ),
+          }
+        : current,
+    );
+    backend
+      .mlInstallModel(target, (p) => {
+        setProgress((current) => ({
+          ...current,
+          [target]: p.totalBytes > 0 ? (p.receivedBytes / p.totalBytes) * total : 0,
+        }));
+      })
+      .then(setStatus)
+      .catch((err: unknown) => {
+        const code = (err as { code?: unknown } | null)?.code;
+        if (code !== 'cancelled') {
+          setFeedback((current) => ({
+            ...current,
+            [target]: {
+              kind: 'error',
+              text: `${t('settings.audio.ml.failed')} ${describeError(err)}`,
+            },
+          }));
+        }
+        void backend.mlStatus().then(setStatus);
+      })
+      .finally(() => {
+        setProgress((current) => ({ ...current, [target]: undefined }));
+      });
+  };
+
+  return (
+    <section
+      aria-labelledby="settings-ml-heading"
+      className="flex flex-col gap-4 border-t border-line pt-5"
+    >
+      <div className="flex flex-col gap-1.5">
+        <h3 id="settings-ml-heading" className="text-headline text-fg-1">
+          {t('settings.audio.ml.heading')}
+        </h3>
+        <p className="max-w-xl text-footnote text-fg-2">{t('settings.audio.ml.intro')}</p>
+      </div>
+
+      {status && !supported && (
+        <p className="max-w-xl rounded-panel bg-fill-subtle p-3 text-footnote text-fg-2">
+          {t('settings.audio.ml.unsupported')}
+        </p>
+      )}
+
+      <Row label={t('settings.audio.ml.enabled')} htmlFor="settings-ml-enabled">
+        <div className="flex flex-col gap-1 pt-1">
+          <Switch
+            id="settings-ml-enabled"
+            checked={enabled && supported}
+            disabled={!supported}
+            aria-describedby="settings-ml-enabled-hint"
+            onCheckedChange={(checked) => {
+              save({ mlAnalysisEnabled: checked });
+            }}
+          />
+          {supported && (
+            <p id="settings-ml-enabled-hint" className="max-w-80 text-footnote text-fg-2">
+              {t(hintKey)}
+            </p>
+          )}
+        </div>
+      </Row>
+
+      <Row label={t('settings.audio.ml.variant')}>
+        <SegmentedControl<MlModelVariant>
+          label={t('settings.audio.ml.variant')}
+          value={variant}
+          disabled={!supported}
+          onValueChange={(next) => {
+            save({ mlModelVariant: next });
+          }}
+          options={[
+            { value: 'small0', label: t('settings.audio.ml.variantSmall0') },
+            { value: 'final0', label: t('settings.audio.ml.variantFinal0') },
+          ]}
+        />
+      </Row>
+
+      <Row label={t('settings.audio.ml.models')}>
+        <ul className="flex w-full max-w-md flex-col gap-2">
+          {(status?.models ?? []).map((model) => {
+            const name = t(
+              model.variant === 'small0'
+                ? 'settings.audio.ml.small0Name'
+                : 'settings.audio.ml.final0Name',
+            );
+            const received = progress[model.variant];
+            const downloading = model.downloading || received !== undefined;
+            const fb = feedback[model.variant];
+            return (
+              <li
+                key={model.variant}
+                className="flex flex-col gap-2 rounded-panel border border-line bg-raised p-3"
+              >
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-body font-semibold text-fg-1">{name}</span>
+                  <span
+                    aria-live="polite"
+                    className={cn(
+                      'flex shrink-0 items-center gap-1 text-footnote',
+                      model.installed ? 'text-success' : 'text-fg-3',
+                    )}
+                  >
+                    {model.installed && (
+                      <Check className="size-3.5" strokeWidth={1.75} aria-hidden />
+                    )}
+                    {model.installed
+                      ? t('settings.audio.ml.installed')
+                      : t('settings.audio.ml.notInstalled')}
+                  </span>
+                </div>
+                <p className="text-footnote text-fg-2">
+                  {t(
+                    model.variant === 'small0'
+                      ? 'settings.audio.ml.small0Description'
+                      : 'settings.audio.ml.final0Description',
+                  )}
+                </p>
+                {downloading ? (
+                  <div className="flex items-center gap-3">
+                    <div className="flex min-w-0 flex-1 flex-col gap-1">
+                      <Progress
+                        value={Math.round(((received ?? 0) / model.bytes) * 100)}
+                        aria-label={t('settings.audio.ml.downloadLabel', { name })}
+                      />
+                      <span className="tabular font-mono text-caption text-fg-3">
+                        {t('settings.audio.ml.downloading', {
+                          received: megabytes(received ?? 0),
+                          total: megabytes(model.bytes),
+                        })}
+                      </span>
+                    </div>
+                    <Button
+                      size="sm"
+                      onClick={() => {
+                        void backend.mlCancelInstall(model.variant);
+                      }}
+                    >
+                      {t('settings.audio.ml.cancel')}
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex gap-2">
+                    {model.installed ? (
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => {
+                          void backend
+                            .mlRemoveModel(model.variant)
+                            .then(setStatus)
+                            .catch((err: unknown) => {
+                              setFeedback((current) => ({
+                                ...current,
+                                [model.variant]: { kind: 'error', text: describeError(err) },
+                              }));
+                            });
+                        }}
+                      >
+                        <Trash2 className="size-3.5" strokeWidth={1.75} aria-hidden />{' '}
+                        {t('settings.audio.ml.remove')}
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        disabled={!supported}
+                        onClick={() => {
+                          install(model.variant, model.bytes);
+                        }}
+                      >
+                        <Download className="size-3.5" strokeWidth={1.75} aria-hidden />{' '}
+                        {t('settings.audio.ml.install', { size: megabytes(model.bytes) })}
+                      </Button>
+                    )}
+                  </div>
+                )}
+                {fb && (
+                  <p role="alert" className="text-footnote text-danger">
+                    {fb.text}
+                  </p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </Row>
+
+      <div className="flex max-w-xl flex-col gap-1.5 text-footnote text-fg-3">
+        <p>{t('settings.audio.ml.license')}</p>
+        <p>{t('settings.audio.ml.source')}</p>
+        {status && (
+          <p className="lwh-selectable break-all">
+            {t('settings.audio.ml.location')}: <span className="font-mono">{status.modelsDir}</span>
+          </p>
+        )}
+      </div>
+      <SaveError message={error} />
+    </section>
   );
 }
 

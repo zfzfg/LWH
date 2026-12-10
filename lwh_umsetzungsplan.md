@@ -2,7 +2,7 @@
 
 > **Zweck:** Ausführbarer Bauplan für LWH auf Basis von [`lwh_konzept_architektur.md`](lwh_konzept_architektur.md).
 > **Ausführung:** Verschiedene KI-Agenten arbeiten die Schritte **nacheinander** ab – ein großer Schritt pro Sitzung, **genau ein Commit pro Schritt auf `main`**, danach wird der Schritt hier abgehakt und dokumentiert.
-> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S13b, 2026-12-10).
+> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S14, 2026-12-10).
 > **Das Konzept bleibt unverändert** (Referenz). Abweichungen und Präzisierungen stehen ausschließlich in diesem Plan.
 
 ## Statusübersicht
@@ -28,7 +28,7 @@
 | S12 | KI-Assistent (BYOK) | ✅ erledigt | 2026-12-10 | Muse Ember 1.1 Free (OpenCode) |
 | S13 | Scratch-Track-Aufnahme *(optional)* | ✅ erledigt | 2026-12-10 | Muse Ember 1.1 (Muse Code) |
 | S13b | Review & Qualitätsdurchgang S07–S13 (Fehler, Integration, UX) | ✅ erledigt | 2026-12-10 | Claude Opus 5.5 (Claude Code) |
-| S14 | ML-Analyse via ONNX *(optional)* | ⬜ offen | | |
+| S14 | ML-Analyse via ONNX *(optional)* | ✅ erledigt | 2026-12-10 | Claude Opus 5.5 (Claude Code) |
 | S15 | Distribution: Icons, Portable, Updater, Release-Pipeline | ⬜ offen | | |
 | S16 | Abschluss: Design-/A11y-Review, Performance, Doku, v1.0.0 | ⬜ offen | | |
 
@@ -208,6 +208,7 @@ Diese Entscheidungen präzisieren oder korrigieren das Konzept. Neue Entscheidun
 | D52 | **Scratch-Track-Aufnahme S13 (ergänzt D03/D14):** `Take`-Metadaten im Projektschema v1 (optionales `takes` mit Serde-Default, alte Dateien laden ohne `takes` weiter; `projectStore.open` normalisiert Altbestände). WAVs als 16-bit-PCM-Mono (`hound` in `lwh_core::audio::take`, reine Helfer für Pegel, Peak-Hüllkurve, latenzkompensierte Platzierung und Mute/Solo-Audibility) in `<Projekt>.takes/` neben der `.lwh`-Datei bzw. `takes/<projekt-id>/` in den App-Daten; `takes_move_files` zieht sie beim ersten Speichern/Speichern-als neben das Projekt um, im `.lwhz` liegen sie unter `takes/` und werden nach `<stem>.takes/` entpackt. `Recorder` (`src-tauri/audio/recorder.rs`): ein `cpal`-Input-Stream, Downmix im Callback ohne Allokation/Locks, `rtrb`-Ring + Drain-Thread, atomare Pegelmeter; Capture-Gate öffnet erst am Musikstart (nach Einzähler), Watcher-Thread stoppt Punch-Aufnahmen am Loop-Umbruch und Playhead-Aufnahmen am Playback-Ende. Latenzausgleich = Eingabepuffer-Schätzung + gemessene Ausgabelatenz (`AudioEngine::output_latency_sec`) + manueller Versatz (`recordingOffsetMs`, ±2000; Kalibrierhinweis in den Audioeinstellungen, ±10-ms-Nudge je Take). Mischer: `TakeMixBuffer`-Layer im Renderer mit Gain/Audible, Gerätewechsel resampelt Layer aus gespeicherten `TakeSource`s neu. UI: Inspektor-Tab „Aufnahmen“ (Eingabegerät, Pegel, Modus, Take-Liste mit Name/Datum/Stumm/Solo/Lautstärke/Versatz/Löschen+Undo), Record-Button + Minimeter in der Transportleiste, Take-Spuren (22 px, Canvas-Hüllkurven aus `take_peaks`) unter der Wellenform, Befehl `playback.record` (R außerhalb von Textfeldern, Menü „Wiedergabe“); Fehlercodes `microphoneDenied`/`noInputDevice` mit i18n-Hilfetext (Windows-/macOS-Datenschutz); `NSMicrophoneUsageDescription` in `src-tauri/Info.plist`. | Konzept 2.4 (Voice-Memo): eigene Stimme direkt über den Beat aufnehmen und gegenhören; Schema bleibt v1-kompatibel, Platzierung/Mix-Logik liegt rein und testbar in `lwh-core`, der Input-Stream öffnet erst bei Bedarf (Monitor/Aufnahme), sodass der App-Start ohne Mikrofon unverändert bleibt. | S13 |
 | D53 | **Aufnahme-Lebenszyklus (präzisiert D52):** (1) Das Capture-Gate öffnet erst, wenn die Sitzung *scharf* ist (nach dem eigenen Seek + Play des Recorders; läuft der Transport bereits, wird er vorher pausiert, damit der Einzähler greift), und die Platzierung eines Takes verankert sich an der **beim Gate-Öffnen erreichten Transportposition** (`AudioEngine::transport_raw_sec`), nicht am geplanten Start – der 10-ms-Watcher-Poll (unter Windows bis ~16 ms) verschob sonst jeden Take um diese Verzögerung nach vorn. Reine Zustandsmaschine `WatchState::step` (Rust-Tests). (2) Take-WAVs werden **nie während der Projektsitzung** gelöscht; beim Schließen/Wechseln/Beenden entfernt `endTakesSession` nur Dateien, die in dieser Sitzung aufgenommen oder entfernt wurden **und** die die zuletzt gespeicherte Fassung nicht referenziert (`noteTakesSaved` nach Sichern/Sichern unter). Die 8-s-Löschfrist entfällt. (3) „Sichern unter…“ eines bereits gespeicherten Projekts **kopiert** die Takes (`takes_move_files(…, keepSource)`), das erste Sichern aus den App-Daten verschiebt sie. (4) Das Mikrofon öffnet nur, solange der Tab „Aufnahmen“ sichtbar ist oder eine Aufnahme läuft (kein Mikrofon-Indikator/keine macOS-Abfrage nur durch Projekt-Öffnen); Fehler des Pegelmessers stehen inline im Tab statt als Toast. | Datenverlust (gespeicherter Take nach „Nicht sichern“ gelöscht, Original nach „Sichern unter“ ohne Takes), systematischer Versatz und ein Gate, das bei laufender Wiedergabe vor dem Seek öffnete bzw. sofort „Loop-Umbruch“ meldete; HIG: Berechtigungen erst bei Bedarf anfragen. | S13b |
 | D54 | **Tastatur, Fokus & Overlays (präzisiert D29/D44/D45):** Einzeltasten-Kürzel (R, K, J, T, Leertaste …) wirken nie innerhalb eines **modalen** Dialogs (`aria-modal="true"` an allen `Dialog`/`AlertDialog`-Inhalten); Akkord-Kürzel (Strg/⌘+S …) bleiben aktiv. Ein Esc, das bereits ein Overlay geschlossen oder den Editor verlassen hat (`defaultPrevented`), bricht keine KI-Anfrage ab. Das Wort-Popover ist interaktiv: per Hover geöffnet bleibt es, solange der Zeiger auf dem Wort oder im Popover ist, und schließt sonst nach 220 ms (auch beim schnellen Zeilenwechsel); per F2 geöffnet erhält es den Fokus (Tab erreicht die Buttons, Esc kehrt in den Text zurück); der Aussprache-Dialog pinnt es. ⌘J/Strg+J hinterlegt eine 5 s gültige Anfrage, die der KI-Tab auch dann ausführt, wenn er erst durch ⌘J montiert wird. Die Cursorzeile wird Screenreadern über eine höfliche Live-Region angesagt (Takt/Pausentakt/Überlauf, Reimbuchstabe, Silben, Flow; 350 ms nach dem Zeilenwechsel, B19). | Live geprüft: K/R schalteten hinter dem Export-Dialog Metronom und Aufnahme; das Hover-Popover schloss beim Betreten, seine Buttons waren nur per Zufall erreichbar, per Tastatur gar nicht; ⌘J bei geschlossenem Inspector öffnete nur den Tab. | S13b |
+| D55 | **Präzise Analyse mit *Beat This!* (optional, ergänzt D08/D39/D40):** Cargo-Feature `ml` (Standard aus; `lwh-core/ml` → `ort` 2.0.0-rc.15, ONNX Runtime 1.31 **statisch** gelinkt, keine DLL) bindet die *Beat This!*-Checkpoints `small0`/`final0` (CPJKU, MIT, ISMIR 2024) als FP32-ONNX-Export ein. Modelle werden **nie gebündelt**, sondern nur auf Klick in den Einstellungen (Audio › „Präzise Analyse (ML)“) von einer commit-gepinnten Hugging-Face-URL (`openmirlab/beat-this-onnx@1677583e`) geladen, beim Streamen per SHA-256 und Größe geprüft, als `<datei>.part` geschrieben und erst danach atomar umbenannt (`AppPaths::models_dir()` = `<data>/models`, portabel unter `data/`). Einstellungen `mlAnalysisEnabled` (Standard aus) und `mlModelVariant` (`small0`/`final0`, unbekannte Werte → Standard statt kaputter Datei). `analysis_grid` nutzt ML nur, wenn Build, Schalter und installierte Datei (Größe stimmt) zusammenpassen; sonst und bei jedem ML-Fehler (außer Abbruch) unverändert DSP. Front-End exakt wie upstream (torchaudio: 22 050 Hz, `n_fft` 1024, periodisches Hann, reflect-zentriert, Hop 441, Betrag ÷ √1024, 128 Slaney-Mel 30 Hz–11 kHz ohne Flächennorm, `ln(1+1000x)`; Paritäts-Fixture gegen echtes torchaudio, max. Abweichung 1,8·10⁻⁴), 1500-Frame-Chunks mit 6-Frame-Rand (`keep_first`), „minimal“-Postprocessor; danach eigene Raster-Ableitung: Lücken füllen/Ausreißer verwerfen, metrische Ebene über Downbeat-Kontrast (3/4 vs. 6/8, 4/4 vs. 8 → Achtel ausdünnen; regionale Doppel-/Halbtempo-Läufe normalisieren, D40), Taktart 3 oder 4 (4/4 außer 3/4 klar besser), Tempo-Segmente über Takt-Tempi (> 4,5 %, ≥ 2 Takte, Grenze per Residuum auf ±2 Takte verschoben), konstanter Fit je Segment mit Ganz-/Halb-BPM-Snap, anschließend dieselbe RMS-Phasenfeinjustierung wie DSP (`refine_grid_phases`). Inferenz im `spawn_blocking`-Thread, Abbruch innerhalb eines Chunks per `RunOptions::terminate`. `GridAnalysis.method` (`dsp`/`small0`/`final0`); Grid-Cache je Verfahren (`<hash>-v4.json` unverändert für DSP, `<hash>-ml-<variante>-v1.json`), Struktur-Cache mit Grid-Fingerabdruck (`<hash>-structure-<fp>-v4.json`). Die IPC-Oberfläche (`ml_status`, `ml_model_install`, `ml_model_install_cancel`, `ml_model_remove`) ist mit und ohne Feature identisch (Bindings driften nicht); ohne `ml` liefert `ml_status.supported = false`, Installation → `mlUnavailable`. | Messung (S14): auf dem synthetischen Set behebt ML alle 3 Oktavfehler und den 2/4-Fehler der DSP-Basis (Beat-F 0,89 → 0,97), auf den echten Beats trifft `final0` das vom Nutzer bestätigte DSP-Raster exakt bzw. das Intro-Tempo genauer (85 statt 84 BPM); `small0` setzte bei „dizzy“ die Taktanfänge um 2 Schläge versetzt. Kosten: 3–6 s statt 0,5 s je 2-min-Beat und ~0,8–1 GB Spitzen-RAM während der Inferenz – daher optional, Standard aus, Wahl beim Nutzer. Strukturmodelle: keins lizenz-/ONNX-/budgettauglich (s. S14). | S14 |
 
 ---
 
@@ -317,6 +318,7 @@ interface Section {
 | Audio | `audio_import(path, progress)`, `audio_peaks(level)` (Binärantwort), `audio_devices`, `audio_set_device` | Import-Fortschritt (Channel), `audio://device-changed` | S03 |
 | Wiedergabe | `playback_play`, `_pause`, `_seek`, `_set_loop`, `_set_volume`, `_subscribe(channel)` | `PlaybackStatus` (~30 Hz) | S03 |
 | Analyse | `analysis_grid`, `analysis_structure`, `analysis_cancel` | Fortschritt (Channel) | S05/S06 |
+| Präzise Analyse (ML, optional) | `ml_status`, `ml_model_install(variant, progress)`, `ml_model_install_cancel`, `ml_model_remove` | Download-Fortschritt (Channel) | S14 |
 | Engine | `engine_set_grid`, `engine_set_metronome`, `engine_set_count_in` | – | S05/S08 |
 | Projekt | `project_save`, `project_open`, `recovery_list`, `recent_list` | – | S09 |
 | Export | `export_text(format, options)` | – | S09 |
@@ -341,6 +343,7 @@ Fehler gehen als `{ code, message, details? }` mit stabilen Codes ans Frontend u
 | Arbeitsspeicher mit 5-min-Track | < 400 MB |
 | CPU im Leerlauf | ≈ 0 % (keine Dauerschleifen) |
 | Installer (ohne ML) | < 40 MB |
+| ✎ S14: Präzise Analyse (optional, `ml`) | kein festes Budget – gemessen: 2-min-Beat 1,8–2,2 s (`small0`) bzw. 2,5–3,1 s (`final0`), Spitzen-RAM +0,7–0,9 GB nur während der Inferenz; Exe +22,8 MB |
 
 ### 2.6 Sicherheit & Datenschutz
 
@@ -672,7 +675,7 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 
 - **Frontend:** react/react-dom 19, vite, typescript, tailwindcss v4 (+ `@tailwindcss/vite`), shadcn/ui (Radix), class-variance-authority, clsx, tailwind-merge, lucide-react, zustand, i18next, react-i18next, `@codemirror/{state,view,commands,search}`, sonner, react-resizable-panels (über shadcn), pdf-lib + `@pdf-lib/fontkit`, react-markdown, `@tauri-apps/api` + Plugins (dialog, os, log, updater, process, opener).
 - **Frontend-Dev:** vitest, `@testing-library/react` + `user-event`, jsdom, fast-check, eslint (typescript-eslint, react-hooks, jsx-a11y, i18next), prettier (+ Tailwind-Plugin), `@playwright/test` (optional).
-- **Rust:** tauri 2, `tauri-plugin-{dialog,os,log,updater,process,opener,single-instance}`, serde/serde_json, thiserror, anyhow, uuid, time, blake3, symphonia 0.6 (+ symphonia-adapter-libopus), rubato, cpal, hound, realfft/rustfft, rusqlite (`bundled`), hyphenation, unicode-segmentation, unicode-normalization, reqwest (rustls, stream), eventsource-stream, keyring 3, zip, specta + tauri-specta (Fallback ts-rs), rtrb oder crossbeam, arc-swap, window-vibrancy (optional). ✎ S10: `rusqlite` und `hyphenation` werden (vorerst) nicht gebraucht – Lexika eingebettet, eigene Liang-Trennung (D49); neu `lru`.
+- **Rust:** tauri 2, `tauri-plugin-{dialog,os,log,updater,process,opener,single-instance}`, serde/serde_json, thiserror, anyhow, uuid, time, blake3, symphonia 0.6 (+ symphonia-adapter-libopus), rubato, cpal, hound, realfft/rustfft, rusqlite (`bundled`), hyphenation, unicode-segmentation, unicode-normalization, reqwest (rustls, stream), eventsource-stream, keyring 3, zip, specta + tauri-specta (Fallback ts-rs), rtrb oder crossbeam, arc-swap, window-vibrancy (optional). ✎ S10: `rusqlite` und `hyphenation` werden (vorerst) nicht gebraucht – Lexika eingebettet, eigene Liang-Trennung (D49); neu `lru`. ✎ S14: optional `ort` (=2.0.0-rc.15, nur Feature `ml`, ohne `copy-dylibs`) und `sha2` (Download-Prüfsumme).
 - **Rust-Dev:** proptest, approx, tempfile, mockito oder wiremock, criterion (optional).
 - **Ausgeschlossen:** GPL-lizenzierte Crates/Daten (z. B. eSpeak NG), aubio-rs, Online-CDNs für Fonts/Assets, Telemetrie-SDKs.
 
@@ -1748,18 +1751,84 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 **Voraussetzungen:** S06.
 
 **Aufgaben**
-- [ ] Recherche: Modelle mit weitergabefähiger Lizenz für Code **und** Gewichte (Beat-/Downbeat-Tracker, Struktur-Segmentierer).
-- [ ] Cargo-Feature `ml` (standardmäßig aus) mit `ort`; das Modell wird auf Wunsch heruntergeladen (Prüfsumme, Lizenzanzeige), nicht im Installer gebündelt.
-- [ ] Vorverarbeitung exakt wie im Training (Mel-Parameter), Inferenz im Hintergrund-Thread.
-- [ ] Vergleich mit der DSP-Basis auf einem Test-Set (synthetisch + vom Nutzer bereitgestellte Beats); Ergebnisse als Tabelle im Erledigt-Block.
-- [ ] Nur bei klarer Verbesserung: Option „Präzise Analyse (ML)“ in den Einstellungen.
+- [x] Recherche: Modelle mit weitergabefähiger Lizenz für Code **und** Gewichte (Beat-/Downbeat-Tracker, Struktur-Segmentierer).
+- [x] Cargo-Feature `ml` (standardmäßig aus) mit `ort`; das Modell wird auf Wunsch heruntergeladen (Prüfsumme, Lizenzanzeige), nicht im Installer gebündelt.
+- [x] Vorverarbeitung exakt wie im Training (Mel-Parameter), Inferenz im Hintergrund-Thread.
+- [x] Vergleich mit der DSP-Basis auf einem Test-Set (synthetisch + vom Nutzer bereitgestellte Beats); Ergebnisse als Tabelle im Erledigt-Block.
+- [x] Nur bei klarer Verbesserung: Option „Präzise Analyse (ML)“ in den Einstellungen.
+
+**Zusätzliche Vorgaben des Nutzers (Start-Prompt S14)**
+- [x] *Beat This!* (`CPJKU/beat_this`, MIT inkl. Trainingsdaten-Hinweis) in beiden Varianten `small0` und `final0`; Strukturerkennung geprüft (ML-Raster → DSP-Struktur messbar besser? dedizierte Struktur-Modelle tragfähig?) – keine NC-Gewichte, kein GPL/AGPL.
+- [x] Einstellungen › Audio › „Präzise Analyse (ML)“: Schalter (Standard aus), Variante laden/entfernen (einzeln oder beide), aktive Variante wählen; Größe, Geschwindigkeits-/Genauigkeits-Einordnung, Lizenz-/Trainingsdaten-Hinweis vor dem Download; bestimmter Fortschritt mit Abbrechen; SHA-256; atomar über `AppPaths` (portabel unter `data/`), nie im Installer.
+- [x] Build ohne `ml`: kompiliert sauber, UI zeigt den Zustand erklärt und deaktiviert, keine Fehler.
+- [x] `ort` nur hinter `ml`; Download über den vorhandenen `reqwest`-Stack; Mel-Vorverarbeitung exakt (22 050 Hz, `n_fft` 1024, Hop 441, 128 Slaney-Mel, `ln(1+1000x)`); abbrechbare Inferenz im Hintergrund; Raster/Tempo-Map/Taktart für `lwh-core`.
+- [x] Cache getrennt nach Verfahren (`dsp`/`small0`/`final0`), keine falschen Treffer beim Umschalten.
+- [x] `settings.rs`, `default-settings.json`, `pnpm bindings`, `MockBackend` (Auswahl + simulierter Install), DE/EN-Texte, `docs/THIRD_PARTY_NOTICES.md` konsistent.
+- [x] Vergleich DSP vs. `small0` vs. `final0` (Genauigkeit, Laufzeit, Speicher/Größe) synthetisch + an den echten Beats (nicht committet).
+- [x] Verifikation ohne `ml` (`pnpm check`, `pnpm test:ui`, `pnpm tauri build` + Smoke) und mit `ml` (`cargo clippy … --features ml -- -D warnings`, `cargo test --workspace --features ml`).
 
 **Akzeptanzkriterien**
-- [ ] Entscheidung mit Messwerten dokumentiert; ohne Feature `ml` unverändertes Verhalten.
+- [x] Entscheidung mit Messwerten dokumentiert; ohne Feature `ml` unverändertes Verhalten.
 
 **Commit:** `feat(S14): optional onnx-based analysis behind ml feature`
 
-> **Status:** ⬜ offen
+> **Status:** ✅ erledigt · **Datum:** 2026-12-10 · **Ausgeführt von:** Claude Opus 5.5 (Claude Code) · **Commit:** `feat(S14): optional onnx-based analysis behind ml feature`
+>
+> **Zusammenfassung:** LWH kann Tempo, Taktanfänge, Taktart und Tempowechsel jetzt optional mit *Beat This!* (`small0` oder `final0`) erkennen. Die Modelle lädt der Nutzer in Einstellungen › Audio › „Präzise Analyse (ML)“ selbst herunter (Größe, Einordnung und Lizenz-/Trainingsdaten-Hinweis vorab, bestimmter Fortschritt mit Abbrechen, SHA-256-Prüfung, atomare Ablage unter `<data>/models`), entfernt sie wieder und wählt die aktive Variante; Standard ist aus. ONNX Runtime steckt nur in Builds mit Feature `ml` (statisch gelinkt); ohne Feature ist der Bereich erklärt deaktiviert und die Analyse bit-gleich zur DSP-Basis (gleicher Cache, gleiche Werte). Die Messung zeigt eine klare Verbesserung auf dem synthetischen Set (alle Oktav- und Taktart-Fehler der DSP-Basis behoben) und auf den echten Beats Gleichstand mit dem bestätigten DSP-Raster (`final0`) – bei 4–6-facher Laufzeit und ~0,8–1 GB Spitzen-RAM. Struktur-ML wurde geprüft und nicht aufgenommen (D55, B31).
+>
+> **Modell- und Lizenzprüfung:**
+>
+> | Kandidat | Code / Gewichte | ONNX | Größe | Ergebnis |
+> |---|---|---|---|---|
+> | *Beat This!* `small0` / `final0` (CPJKU, ISMIR 2024) | MIT / MIT (Upstream-Hinweis: Trainingsdaten teils urheberrechtlich geschützt bzw. eingeschränkte CC-Lizenzen – wird vor dem Download angezeigt) | geprüfter FP32-Export `openmirlab/beat-this-onnx@1677583e` (Opset 17, dyn. Batch, Abweichung zu PyTorch ≤ 4,4·10⁻⁵) | 10,6 / 83,2 MB | ✅ aufgenommen (optional) |
+> | All-In-One (`allin1`, Struktur + Beats) | MIT | nicht exportierbar ohne Weiteres: braucht Demucs-Quellentrennung (~300 MB ONNX) + NATTEN-Custom-Ops | > 350 MB | ❌ Budget/ONNX |
+> | SongFormer (Struktur) | Gewichte CC BY 4.0, aber Eingangsmerkmale aus MuQ (**CC BY-NC 4.0**) + MusicFM | – | Hunderte MB | ❌ Lizenz (NC) |
+>
+> **Vergleichsmessung – synthetisches Set** (`cargo run -p lwh-core --release --features ml --example ml_benchmark`; 12 Grooves mit Kick/Snare/Hats/Bass/Akkordwechsel, 70–174 BPM, 4/4 + 3/4, Rauschen, Swing, Pad-Intro, zwei Tempowechsel 102→86 und 85→101; 451 s Audio; exakte Ground Truth; Windows 11, 20 logische Kerne, Release):
+>
+> | Kennzahl | DSP (S05–S08b) | *Beat This!* `small0` | *Beat This!* `final0` |
+> |---|---|---|---|
+> | Beat-F-Maß (±70 ms) | 0,892 | **0,974** | 0,970 |
+> | Downbeat-F-Maß (±70 ms) | 0,858 | **0,967** | 0,962 |
+> | BPM ±0,5 | 9/12 (70→140, 92→184, 102→204 BPM) | **12/12** | **12/12** |
+> | Taktart | 11/12 (140 BPM als 2/4) | **12/12** | **12/12** |
+> | erster Downbeat ±15 ms | 12/12 | 12/12 | 12/12 |
+> | Anzahl Tempo-Segmente | 12/12 (eines im Doppel-Tempo) | 12/12 | 12/12 (85→101: Grenze 1 Takt zu früh) |
+> | mittlere Beat-Abweichung | 1,0 ms | 1,1 ms | 0,9 ms |
+> | Laufzeit gesamt (451 s Audio) | **2,1 s** | 14,4 s | 18,9 s |
+>
+> **Vergleichsmessung – echte Beats des Nutzers** (lokal, nicht committet; DSP-Raster aus S06b/S06c/S08b vom Nutzer bestätigt):
+>
+> | Beat | DSP | `small0` | `final0` |
+> |---|---|---|---|
+> | „dizzy“ (102,2 s) | 102 → 86 BPM ab Takt 5 (9,513 s), 4/4, erster Downbeat 0,065 s · 0,48 s | 102 → 86 BPM, aber **Taktphase 2 Schläge versetzt** (1,237 s; Downbeat-F zu DSP 0,00) · 1,8–2,2 s | **identisch mit DSP** (Beat-F 1,000, Downbeat-F 1,000; 9,514 s) · 2,5–2,8 s |
+> | „it's all my fault“ (131,0 s) | 84 → 101 BPM ab Takt 5 (11,536 s), 0,116 s · 0,6 s | **85** → 101 BPM ab Takt 5 (11,536 s), 0,139 s · 2,2 s | 85 → 101 BPM ab Takt 5 (11,536 s), 0,137 s · 3,1 s |
+> | Struktur unter dem jeweiligen Raster (DSP-Strukturanalyse) | Referenz | „dizzy“: 0/4 Grenzen gleich (Folge der Phase), „fault“: 5/5 | „dizzy“: 4/4, „fault“: 5/5 – keine messbare Änderung |
+>
+> **Ressourcen:** Modell-Datei 10,6 MB (`small0`) / 83,2 MB (`final0`) · Laden der Session ~0,63 / 0,70 s · 30-s-Chunk bei 6 Threads ~0,3 / 0,5 s (→ 4-min-Beat ≈ 3–4 s bzw. 5–6 s) · Spitzen-Arbeitsspeicher des Benchmark-Prozesses mit „dizzy“: DSP 69 MB, `small0` 789 MB, `final0` 858 MB (vor der Optimierung 1 417 / 1 486 MB); App-Prozess mit `final0` 1 022 MB Spitze, nach der Analyse freigegeben · Exe ohne/mit `ml` 27,3 / 50,2 MB, MSI 12,04 / 19,17 MiB, NSIS 8,50 / 13,41 MiB.
+>
+> **Entscheidung:** Option „Präzise Analyse (ML)“ angeboten, Standard aus. Begründung: klare Genauigkeitsverbesserung bei Oktav- und Taktartfehlern (synthetisch 3/12 bzw. 1/12 Fehler der DSP-Basis → 0), an den echten Beats Gleichstand bzw. leicht genaueres Intro-Tempo mit `final0`; Kosten (Laufzeit über dem DSP-Budget von 3 s, RAM über 400 MB während der Inferenz) sind für eine ausdrücklich gewählte „präzise“ Analyse vertretbar. Empfehlung im UI: `final0`, wenn Taktanfänge stimmen müssen; `small0` als schnelle Variante mit ehrlichem Hinweis auf gelegentliche Halbtakt-Fehler. **Struktur:** Ein besseres Raster verbessert die takt-synchrone DSP-Strukturanalyse nur dort messbar, wo die DSP-Basis das Tempo/die Phase verfehlt (synthetische Oktavfälle); an den echten Beats blieben die Grenzen gleich. Dedizierte Struktur-ML-Modelle sind derzeit nicht tragfähig (Tabelle oben) → B31.
+>
+> **Abweichungen vom Plan:**
+> - ✨ Verbesserung: Raster aus Beat-Activations nicht nur per Upstream-„minimal“-Postprocessor, sondern mit eigener Ableitung (Lücken, metrische Ebene über Downbeat-Kontrast 6/8 bzw. 8 Schläge, regionale Doppel-/Halbtempo-Läufe, Tempo-Segmente mit Residuum-Grenzsuche, BPM-Snap) **plus** der DSP-RMS-Phasenfeinjustierung (`refine_grid_phases`, aus `analyze_grid` herausgelöst) — Grund: ohne diese Schritte lagen `small0`/`final0` im Mittel 10 ms zu spät, nur 10/12 erste Downbeats ±15 ms, `small0` verlor bei 85→101 die Ebene (170 BPM), `final0` las 3/4 96 BPM als 192 BPM — Auswirkung: alle synthetischen Kennzahlen 12/12, mittlere Abweichung ~1 ms (Tabelle).
+> - ✨ Verbesserung: Struktur-Cache mit Grid-Fingerabdruck (`structure_cache_file_name_for`, `-structure-<fp>-v4.json`) statt nur Hash + Taktzahl — Grund: Umschalten DSP ↔ ML (und schon vorher manuelle Raster-Änderungen bei gleicher Taktzahl) hätten eine fremde Partition geliefert — Auswirkung: `STRUCTURE_CACHE_VERSION` 3 → 4, alte Struktur-Caches werden neu berechnet; `.lwhz` packt Grid-Caches aller drei Verfahren und den Struktur-Cache des Projekt-Rasters.
+> - ✨ Verbesserung: `GridAnalysis.method` (`dsp`/`small0`/`final0`, alte Caches → `dsp`) und Anzeige „Analyse: …“ im Raster-Popover; ML-Fehler fallen still (Log-Warnung) auf DSP zurück, der Fallback wird im DSP-Cache abgelegt.
+> - ✨ Verbesserung: ONNX-Session ohne Memory-Pattern (Spitzen-RAM −45 % bei gleicher Laufzeit; Arena aus hätte weitere ~0,1 GB gespart, aber +90 % Laufzeit), 6 Intra-Op-Threads (gemessen schnellste Einstellung; Hälfte der logischen Kerne, max. 6). Batch-Inferenz mehrerer Chunks brachte nichts und entfiel.
+> - 🔧 Korrektur: `ort`-Feature `copy-dylibs` deaktiviert — Grund: es kopierte `DirectML.dll` (18,5 MB) nach `target/release`, das der Tauri-MSI-Bundler dann **auch im Build ohne `ml`** mitpackte (MSI 12 → 21 MiB); bei statischem Linken unnötig — Auswirkung: MSI wieder 12,04 MiB.
+> - 🔧 Korrektur: Neuer Fehlercode `mlInference` in `lwh_core::ErrorCode` (`Error::Inference`); Download-Fehler als `mlUnavailable`/`mlDownloadFailed`/`mlChecksumMismatch` (DE/EN-Texte mit Lösungsweg).
+> - ✨ Verbesserung: Einstellung `mlModelVariant` wird tolerant gelesen (unbekannte Variante einer neueren Version → Standard, statt `settings.json` als kaputt beiseitezulegen).
+> - ✨ Verbesserung: Paritäts-Fixture des Front-Ends gegen echtes torchaudio (`tools/ml/make_frontend_fixture.py`, PyTorch 2.15/torchaudio 2.11 CPU in einer Wegwerf-Umgebung) statt nur selbst gerechneter Erwartungen.
+> - ⏩ Verschoben: ML-Taktphase mit DSP-Phase absichern → B29; Quantisierung/FP16/kürzere Chunks → B30; Struktur-ML → B31; periodische SHA-256-Nachprüfung installierter Modelle → B32 (jetzt: Prüfung beim Download, danach Größenprüfung).
+>
+> **Angepasste spätere Schritte:** S15 (✎ S14: Entscheidung über `ml` in Release-Builds inkl. Größen; Modelle nie ins Portable-ZIP; „Über LWH“ nennt ML-Lizenzen in `ml`-Builds)
+> **Verifikation:** ohne `ml`: `pnpm check` ✅ (`prettier`, `eslint --max-warnings 0`, `tsc`, Vitest 60 Dateien / **506 Tests** (vorher 499), `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`: **236 aktive Rust-Tests** (vorher 211) = 94 `lwh_lib` + 1 `bindings` + 128 `lwh_core` + 3 `export_golden` + 9 `phonetics_quality` + 1 `timing_parity`, 1 ignorierter S03-Benchmark, `vite build`, Main-Chunk 1 267,4 kB von 1 280 kB Warnschwelle) · `pnpm bindings` (Bindings-Test grün, identisch mit/ohne `ml`) · `pnpm test:ui` ✅ (**76** Szenarien, neu „precise analysis (ML) section: download, progress, choice (S14)“ in allen vier Varianten; Screenshots `settings-ml`, `settings-ml-downloading`, `settings-ml-installed` angesehen) · `pnpm tauri build` ✅ (`LWH_0.1.0_x64_en-US.msi` 12,04 MiB, `LWH_0.1.0_x64-setup.exe` 8,50 MiB) · nativer Smoke ohne `ml` (portable Release-Exe + WebView2-CDP, Daten danach verworfen): `ml_status.supported = false`, Installation abgewiesen, „dizzy“ → 102 → 86 BPM ab Takt 5, 0,065 s, `method: dsp` in 486 ms (identisch zu vorher), Cache `<hash>-v4.json`, Wiederholung 3 ms aus dem Cache, 0 Konsolenfehler · **mit `ml`:** `cargo clippy --workspace --all-targets --features ml -- -D warnings` ✅, `cargo test --workspace --features ml` ✅ (+3 Tests `beat_this_onnx`; mit `LWH_ML_MODELS` gegen beide echten Modelle grün: Ende-zu-Ende 96 BPM ±0,5 / Downbeat ±20 ms, Abbruch innerhalb eines Chunks, kaputte Modelldatei → `mlInference`) · `pnpm tauri build --features ml` ✅ · nativer Smoke mit `ml`: echte Installation von `final0` über die App (83,2 MB von Hugging Face in 6,8 s, SHA-256 `44405c59…7981d` bestätigt, `data/user/models/beat_this_final0.onnx`), „dizzy“ → `method: final0` in 2,63 s, gleiches Raster wie DSP, Cache `<hash>-ml-final0-v1.json` getrennt, 0 Konsolenfehler, Log ohne Fehler. Werkzeugversionen wie §4.1; neue Abhängigkeiten `ort` =2.0.0-rc.15 (optional) und `sha2` 0.10.
+> **Design-Checkliste §3.11:** ✅ — hell/dunkel × DE/EN per Screenshots (Einstellungen › Audio, Download läuft, installiert) · nur Token-Farben (`success` + Häkchen + Text für „Installiert“, `danger` + Text für Fehler, Fortschritt in `ink`) · Tastatur: Schalter, Segmentwahl (Pfeiltasten), Laden/Abbrechen/Entfernen als Buttons, Fehler `role="alert"`, Status als höfliche Live-Region, Fortschrittsbalken mit Namen · keine neuen Menübefehle (Einstellung, kein Befehl) · Zustände: nicht verfügbar (erklärter Hinweis, alles deaktiviert), nicht installiert, lädt (bestimmter Fortschritt + MB-Angabe + Abbrechen), installiert, Fehler (inline mit Lösung), Abbruch ohne Fehlermeldung · keine neuen Animationen außer dem bestehenden `Progress` (transform, 200 ms) · keine Per-Frame-Renders (Fortschritt ~10 Hz über den Channel) · Texte DE/EN mit Verben („Laden (83,2 MB)“, „Entfernen“, „Abbrechen“) · kompakt (680 px) geprüft, 200 % über das scrollende Einstellungsfenster · Review nach `/apple-design` (Datenflüsse offenlegen, Nutzer entscheidet, nichts ungefragt laden; „Generative AI“-/„Loading“-Regeln sinngemäß) und `/emil-design-eng` (keine Animation auf Tastaturaktionen, bestimmter Fortschritt). macOS/Linux weiterhin nur per Code/CI.
+> **Bekannte Probleme / offene Punkte:** `small0` kann die Taktphase um einen halben Takt verfehlen (B29) – das UI sagt das ehrlich. ML überschreitet das Analyse-Budget §2.5 (3 s) und den RAM-Richtwert (400 MB) während der Inferenz (bewusst, optional; B30). `final0` setzte die Grenze beim synthetischen 85→101-Wechsel einen Takt zu früh (Beat-F dort 0,93). Installierte Modelle werden nach dem Download nur noch über die Dateigröße geprüft (B32). `ort` ist ein Release Candidate (=2.0.0-rc.15, exakt gepinnt) und lädt ONNX Runtime beim Bauen herunter. Die Release-Builds enthalten `ml` derzeit nicht (Entscheidung S15).
+> **Hinweise für den nächsten Schritt:**
+> - ML nur über `crate::ml` (`src-tauri/src/ml.rs`: Katalog-Status, `download_verified`, `selected_method`) und `lwh_core::analysis::beat_this` (Front-End, Chunking, Peak-Picking, `derive_grid`, `onnx::analyze_grid_onnx`); neue Modellversionen = neuer Eintrag in `MlModelVariant::info()` mit **commit-gepinnter** URL + SHA-256 + Größe, `ML_ALGO_VERSION` erhöhen, `ml_benchmark` erneut laufen lassen.
+> - Grid-Cache-Namen nur über `beat_this::grid_cache_file_name(hash, method)`, Struktur-Cache nur über `structure_cache_file_name_for(hash, grid)`.
+> - Mit/ohne `ml` prüfen: `pnpm test:rust:ml` (Clippy + Tests mit Feature); CI-Job „rust“ macht das ebenfalls. Modelle für lokale Tests: `LWH_ML_MODELS=<ordner> cargo test -p lwh-core --features ml --release --test beat_this_onnx`.
+> - S15 ist der nächste offene Schritt; dort über `--features ml` für Releases entscheiden (Größen oben).
 
 ---
 
@@ -1775,11 +1844,12 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
   ✎ S13b: `settings.json` enthält neben `windowState` jetzt `stageWindowState` (Bühnenfenster, nur Rust); beide gehören beim Portable-Modus in `data/config/`.
 - [ ] Updater: `tauri-plugin-updater` + `tauri-plugin-process`; Signaturschlüssel lokal erzeugen (`pnpm tauri signer generate`), **privaten Schlüssel nie ins Repo** (Speicherort außerhalb, Nutzer informieren); Public Key in der Konfiguration; Endpoint `https://github.com/<OWNER>/LWH/releases/latest/download/latest.json`; `createUpdaterArtifacts` aktivieren.
 - [ ] Update-UX (✎ S02: Einstellung `checkUpdatesOnStart` und Befehle `help.checkForUpdates`/`app.about` existieren): Prüfung beim Start (Einstellung, Standard an, still bei Fehlern) und „Nach Updates suchen…“ (Hilfe-Menü, Einstellungen); nicht-modales Banner unter der Toolbar „LWH 0.x ist verfügbar“ [Änderungen ansehen] [Jetzt aktualisieren] [Später]; Changelog-Ansicht rendert die Release-Notes (Markdown ohne Roh-HTML), auf Wunsch aller Versionen seit der installierten (GitHub-Releases-API über Rust). Installiert: Download mit Fortschritt → vorher ungesicherte Änderungen sichern → installieren → Neustart. Portabel: Link zum neuen ZIP (Opener-Plugin) + Kurzanleitung.
+  ✎ S14: Entscheiden, ob Release-Builds mit `--features ml` gebaut werden (Exe 27,3 → 50,2 MB, MSI 12,0 → 19,2 MiB, NSIS 8,5 → 13,4 MiB; Modelle bleiben Download) – ohne Feature zeigt die App den Bereich „Präzise Analyse“ verständlich deaktiviert. `ort` lädt ONNX Runtime beim Bauen von pyke herunter (CI braucht Netz; macOS/Linux-Builds mit `ml` in der Matrix prüfen). Modelle liegen unter `data/user/models/` (portabel) und gehören nicht ins Portable-ZIP.
 - [ ] `.github/workflows/release.yml`: Auslöser Tag `v*`; Matrix windows-latest, macos-latest (aarch64 + x86_64 bzw. universal), ubuntu-22.04; Node + pnpm, Rust stable, Rust-Cache, Linux-Abhängigkeiten; `tauri-apps/tauri-action` (Entwurfs-Release, Release-Notes aus `CHANGELOG.md`, `latest.json`); Secrets `TAURI_SIGNING_PRIVATE_KEY` und `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, optional Apple-/Windows-Codesigning; Job „portable“ lädt die ZIPs ins Release.
 - [ ] Versionierung mit einer Quelle der Wahrheit (`package.json`; `tauri.conf.json` verweist darauf; Workspace-Version in Cargo synchron); Skript `pnpm release:version <x.y.z>` (aktualisiert Versionen + CHANGELOG, legt einen lokalen Tag an – Push nur auf Anweisung).
 - [ ] `CHANGELOG.md` (Keep a Changelog) aus den Erledigt-Blöcken nachtragen.
 - [ ] `docs/RELEASING.md`: GitHub-Repo „LWH“ anlegen (`gh repo create LWH --private --source=. --remote=origin` – nur durch bzw. auf Wunsch des Nutzers), Secrets setzen, Tag pushen, Release veröffentlichen, Updater testen.
-- [ ] `docs/THIRD_PARTY_NOTICES.md` vervollständigen (Rust z. B. `cargo about`, JS `pnpm licenses list`, Daten, Fonts) + Fenster „Über LWH“ mit Version, Lizenzen und Portable-Hinweis.
+- [ ] `docs/THIRD_PARTY_NOTICES.md` vervollständigen (Rust z. B. `cargo about`, JS `pnpm licenses list`, Daten, Fonts) + Fenster „Über LWH“ mit Version, Lizenzen und Portable-Hinweis. ✎ S14: Abschnitt „Präzise Analyse“ (ort, ONNX Runtime, Beat This!, Trainingsdaten-Hinweis) existiert; bei `ml`-Builds im „Über“-Fenster mit aufführen.
 
 **Tests**
 - [ ] Updater-Ablauf lokal gegen ein selbst gehostetes `latest.json` (localhost) geprüft und dokumentiert; Workflow-Syntax mit `actionlint` (falls verfügbar).
@@ -1856,6 +1926,10 @@ KIs ergänzen hier Ideen, die sie nicht umgesetzt haben (mit Quelle „aus S0x�
 | B26 | Aufnahme-Ausrichtung unterhalb der Puffergröße: Eingabe- und Ausgabe-Callbacks über die cpal-`StreamInstant`-Zeitstempel korrelieren (statt Gate-Anker auf Callback-Granularität, Rest ±½ Puffer ≈ ±5 ms) und die Eingabelatenz messen statt schätzen | aus S13b |
 | B27 | Verwaiste Take-WAVs nach Absturz/Prozess-Ende aufräumen (beim Öffnen: Dateien im Takes-Ordner, die weder Projekt noch Wiederherstellung referenzieren, zum Löschen anbieten) | aus S13b |
 | B28 | Bestätigungs-Toast mit „Rückgängig“ nach dem Löschen eines Takes bzw. „Alle ersetzen“ (Sonner-Action), damit Undo ohne Menü auffindbar ist | aus S13b |
+| B29 | ML-Taktphase absichern: Downbeat-Phase des Modells (v. a. `small0`) mit der DSP-Phasenbewertung (`score_phases_in_range`, Harmoniewechsel) kombinieren, wenn beide uneins sind – `small0` lag bei „dizzy“ 2 Schläge daneben | aus S14 |
+| B30 | ML-Speicher/Laufzeit senken: INT8-quantisierte oder FP16-Exporte prüfen (Genauigkeit gegen `ml_benchmark` messen), ggf. kürzere Chunks; Spitzen-RAM liegt bei ~0,8–1 GB | aus S14 |
+| B31 | Strukturerkennung per ML erneut prüfen, sobald ein Segmentierer mit permissiven Gewichten, ohne Source-Separation-Vorstufe und ONNX-exportierbar verfügbar ist (Stand S14: All-In-One braucht Demucs + NATTEN, SongFormer braucht MuQ unter CC BY-NC) | aus S14 |
+| B32 | Installierte Modelle gelegentlich erneut per SHA-256 prüfen (z. B. beim ersten Laden pro Sitzung) statt nur über die Dateigröße | aus S14 |
 
 ---
 
@@ -1882,7 +1956,7 @@ KIs ergänzen hier Ideen, die sie nicht umgesetzt haben (mit Quelle „aus S0x�
 |---|---|
 | 2.1 Audio-Import, Formate, Drag & Drop, non-destruktiv | S03 (Import, Formate), S09 (Projektdatei statt Audio-Änderung) |
 | 2.2 BPM, Beat-Grid, Taktart, Downbeats | S05 |
-| 2.2 Songstruktur-Erkennung | S06 (DSP), S14 (optional ML) |
+| 2.2 Songstruktur-Erkennung | S06 (DSP); S14: ML-Raster optional (Beat This!), Struktur-ML geprüft und verworfen (B31) |
 | 2.2 Vocal-Space-Empfehlung | S06 |
 | 2.2 Manuelle Nachjustierung | S05 (Raster), S06 (Sektionen), S08 (Timing) |
 | 2.3 Strukturierter Editor | S07 |
@@ -1914,3 +1988,4 @@ KIs ergänzen hier Ideen, die sie nicht umgesetzt haben (mit Quelle „aus S0x�
 | 2026-12-09 | S08c | Verbesserungsschritt Pro-Segment-BPM-Anzeige & -Bearbeitung auf der Timeline nach S08b eingeschoben (Nutzer-Vorgabe); D47 ergänzt, B15 erledigt |
 | 2026-12-10 | S11 | Reim-Highlighting, Flow-Meter & Offline-Vorschläge umgesetzt; D50 ergänzt, B22 erledigt |
 | 2026-12-10 | S13b | Review-/Qualitätsschritt S07–S13 zwischen S13 und S14 eingeschoben (Nutzerwunsch); D53, D54 ergänzt, B19 und B21 erledigt, B26–B28 neu |
+| 2026-12-10 | S14 | Optionale präzise Analyse (Beat This! `small0`/`final0`) hinter Feature `ml` umgesetzt; D55, B29–B32 neu, §2.4/§2.5/§4.4 ergänzt, S15 um ML-Build-Entscheidung ergänzt |

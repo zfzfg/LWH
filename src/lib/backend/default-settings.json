@@ -26,5 +26,7 @@
   "aiEnabled": false,
   "aiProviders": [],
   "aiDefaultProviderId": null,
-  "aiPortableKeys": false
+  "aiPortableKeys": false,
+  "mlAnalysisEnabled": false,
+  "mlModelVariant": "small0"
 }

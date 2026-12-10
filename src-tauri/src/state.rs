@@ -163,6 +163,8 @@ pub struct AppState {
     pub recorder: crate::audio::Recorder,
     /// AI provider HTTP service and cancellation tokens (S12).
     pub ai: AiService,
+    /// Model downloads of the precise (ML) analysis (S14).
+    pub ml: crate::ml::MlStore,
     /// Whether the main window currently holds unsaved changes (S09).
     pub dirty: AtomicBool,
     /// Set once the user confirmed quitting or there are no unsaved changes.

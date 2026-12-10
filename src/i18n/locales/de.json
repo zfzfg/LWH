@@ -238,7 +238,8 @@
     "bars_one": "{{count}} Takt",
     "bars_other": "{{count}} Takte",
     "percent": "{{value}} %",
-    "px": "{{value}} px"
+    "px": "{{value}} px",
+    "megabytes": "{{value}} MB"
   },
   "shell": {
     "toolbar": {
@@ -526,7 +527,11 @@
       "detectingSections": "Sektionen werden gesucht…",
       "estimatingVocalSpace": "Vocal-Space wird geschätzt…",
       "estimatingKey": "Tonart wird erkannt…"
-    }
+    },
+    "method": "Analyse",
+    "methodDsp": "Standard",
+    "methodSmall0": "Beat This! small0",
+    "methodFinal0": "Beat This! final0"
   },
   "welcome": {
     "title": "Starte mit einem Beat",
@@ -612,7 +617,36 @@
       "inputDeviceHint": "Wähle das Mikrofon für Scratch-Aufnahmen. Die Pegelanzeige im Aufnahmen-Tab zeigt, ob das Gerät Signal liefert.",
       "noInputDevices": "Kein Eingabegerät gefunden. Schließe ein Mikrofon an oder erlaube den Mikrofonzugriff in den Betriebssystem-Einstellungen.",
       "recordingOffset": "Manueller Aufnahme-Versatz",
-      "recordingOffsetHint": "Kalibrierung: Sitzt ein Take hörbar zu spät, erhöhe den Versatz; sitzt er zu früh, verringere ihn. Einzelne Takes lassen sich zusätzlich mit ±10 ms nudgen."
+      "recordingOffsetHint": "Kalibrierung: Sitzt ein Take hörbar zu spät, erhöhe den Versatz; sitzt er zu früh, verringere ihn. Einzelne Takes lassen sich zusätzlich mit ±10 ms nudgen.",
+      "ml": {
+        "heading": "Präzise Analyse (ML)",
+        "intro": "Ein trainiertes Modell (Beat This!) erkennt Schläge, Taktanfänge und Tempowechsel – vor allem bei Beats, bei denen die Standardanalyse das doppelte oder halbe Tempo wählt. Es läuft offline auf deinem Rechner; geladen wird es nur, wenn du auf „Laden“ klickst.",
+        "unsupported": "Diese Ausgabe von LWH enthält keine ML-Analyse. Tempo und Takt erkennt die Standardanalyse wie gewohnt.",
+        "enabled": "Präzise Analyse verwenden",
+        "enabledHintReady": "Gilt ab der nächsten Tempo-Erkennung. Schlägt das Modell fehl, nutzt LWH die Standardanalyse.",
+        "enabledHintMissing": "Lade zuerst das gewählte Modell – bis dahin nutzt LWH die Standardanalyse.",
+        "enabledHintOff": "Aus: LWH nutzt die eingebaute Standardanalyse.",
+        "variant": "Modell für die Analyse",
+        "variantSmall0": "small0 · schnell",
+        "variantFinal0": "final0 · genau",
+        "models": "Modelle",
+        "small0Name": "Beat This! small0",
+        "small0Description": "Schnell auf jedem Rechner (2,1 Mio. Parameter). Tempo und Tempowechsel treffen meist genau; Taktanfänge können bei manchen Beats einen halben Takt daneben liegen.",
+        "final0Name": "Beat This! final0",
+        "final0Description": "Höchste Genauigkeit (20,3 Mio. Parameter), Analyse etwa 1,5-mal so lang wie mit small0. Empfohlen, wenn Taktanfänge stimmen müssen.",
+        "installed": "Installiert",
+        "notInstalled": "Nicht installiert",
+        "install": "Laden ({{size}})",
+        "remove": "Entfernen",
+        "cancel": "Abbrechen",
+        "downloading": "{{received}} von {{total}}",
+        "downloadLabel": "{{name}} wird geladen",
+        "installedToast": "{{name}} ist installiert.",
+        "failed": "Laden fehlgeschlagen:",
+        "license": "Beat This! von Francesco Foscarin, Jan Schlüter und Gerhard Widmer (Institut für Computational Perception, JKU Linz), Code und Modelle unter MIT-Lizenz. Hinweis der Autoren: Einige Trainingsdateien sind urheberrechtlich geschützt oder stehen unter eingeschränkten Creative-Commons-Lizenzen – ob das deine Nutzung betrifft, musst du selbst einschätzen.",
+        "source": "Quelle: ONNX-Export auf Hugging Face (openmirlab/beat-this-onnx, feste Version). LWH prüft jede Datei per SHA-256-Prüfsumme, bevor sie installiert wird.",
+        "location": "Speicherort"
+      }
     },
     "ai": {
       "enabled": "KI-Assistent einschalten",
@@ -712,7 +746,11 @@
     "reload": "Oberfläche neu laden",
     "openLogs": "Protokollordner öffnen",
     "microphoneDenied": "Mikrofonzugriff blockiert. Erlaube LWH den Mikrofonzugriff (Windows: Einstellungen > Datenschutz und Sicherheit > Mikrofon; macOS: Systemeinstellungen > Datenschutz und Sicherheit > Mikrofon) und versuche es erneut.",
-    "noInputDevice": "Kein Eingabegerät gefunden. Schließe ein Mikrofon an und wähle es in den Audioeinstellungen."
+    "noInputDevice": "Kein Eingabegerät gefunden. Schließe ein Mikrofon an und wähle es in den Audioeinstellungen.",
+    "mlUnavailable": "Diese Ausgabe von LWH enthält keine ML-Analyse. Die Standardanalyse steht weiter zur Verfügung.",
+    "mlDownloadFailed": "Das Modell konnte nicht geladen werden. Prüfe deine Internetverbindung und versuch es erneut.",
+    "mlChecksumMismatch": "Die geladene Modelldatei ist beschädigt oder unvollständig (Prüfsumme stimmt nicht) und wurde verworfen. Versuch es erneut.",
+    "mlInference": "Das Analysemodell konnte nicht ausgeführt werden. Entferne es und lade es neu; bis dahin nutzt LWH die Standardanalyse."
   },
   "songInfo": {
     "open": "Song-Info bearbeiten",

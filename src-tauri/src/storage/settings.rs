@@ -11,6 +11,8 @@ use std::sync::Mutex;
 use serde::{Deserialize, Deserializer, Serialize};
 use specta::Type;
 
+use lwh_core::analysis::MlModelVariant;
+
 use crate::ai::{AiProviderConfig, DEFAULT_TEMPERATURE, TEMPERATURE_RANGE};
 
 /// Current schema version of `settings.json`.
@@ -204,6 +206,15 @@ pub struct Settings {
     pub ai_default_provider_id: Option<String>,
     /// Store API keys in a plain file instead of the OS keyring (S12 opt-in).
     pub ai_portable_keys: bool,
+    /// Precise grid analysis with a downloaded Beat This! model (S14; off by
+    /// default, only effective in builds with the `ml` feature).
+    pub ml_analysis_enabled: bool,
+    /// Installed model variant used for the precise analysis (S14). An
+    /// unknown variant (newer LWH) falls back to the default instead of
+    /// discarding the whole file.
+    #[serde(deserialize_with = "deserialize_lenient_variant")]
+    #[specta(type = MlModelVariant)]
+    pub ml_model_variant: MlModelVariant,
     /// Main window bounds; managed by Rust only (not part of the IPC type).
     #[specta(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -238,6 +249,8 @@ impl Default for Settings {
             ai_providers: Vec::new(),
             ai_default_provider_id: None,
             ai_portable_keys: false,
+            ml_analysis_enabled: false,
+            ml_model_variant: MlModelVariant::Small0,
             window_state: None,
             stage_window_state: None,
         }
@@ -311,6 +324,12 @@ pub struct SettingsPatch {
     /// Plain-file key storage on/off (S12 opt-in).
     #[specta(optional)]
     pub ai_portable_keys: Option<bool>,
+    /// Precise (ML) analysis on/off (S14).
+    #[specta(optional)]
+    pub ml_analysis_enabled: Option<bool>,
+    /// Model variant for the precise analysis (S14).
+    #[specta(optional)]
+    pub ml_model_variant: Option<MlModelVariant>,
 }
 
 fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
@@ -319,6 +338,14 @@ where
     D: Deserializer<'de>,
 {
     Option::<T>::deserialize(deserializer).map(Some)
+}
+
+fn deserialize_lenient_variant<'de, D>(deserializer: D) -> Result<MlModelVariant, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
 fn clamp_u32(value: u32, (min, max): (u32, u32)) -> u32 {
@@ -460,6 +487,12 @@ impl Settings {
         }
         if let Some(v) = patch.ai_portable_keys {
             next.ai_portable_keys = v;
+        }
+        if let Some(v) = patch.ml_analysis_enabled {
+            next.ml_analysis_enabled = v;
+        }
+        if let Some(v) = patch.ml_model_variant {
+            next.ml_model_variant = v;
         }
         next.normalized()
     }
@@ -678,6 +711,34 @@ mod tests {
         assert_eq!(settings.panel_layout.sidebar_width, 250);
         assert_eq!(settings.panel_layout.inspector_width, 320);
         assert_eq!(settings.editor_font_size, 17);
+    }
+
+    #[test]
+    fn ml_settings_default_off_patch_and_tolerate_unknown_variants() {
+        let defaults = Settings::default();
+        assert!(!defaults.ml_analysis_enabled);
+        assert_eq!(defaults.ml_model_variant, MlModelVariant::Small0);
+        let next = defaults.apply(SettingsPatch {
+            ml_analysis_enabled: Some(true),
+            ml_model_variant: Some(MlModelVariant::Final0),
+            ..SettingsPatch::default()
+        });
+        assert!(next.ml_analysis_enabled);
+        assert_eq!(next.ml_model_variant, MlModelVariant::Final0);
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(
+            &path,
+            r#"{ "uiLanguage": "de", "mlAnalysisEnabled": true, "mlModelVariant": "large7" }"#,
+        )
+        .unwrap();
+        let LoadOutcome::Loaded(loaded) = load(&path) else {
+            panic!("an unknown model variant must not discard the file");
+        };
+        assert_eq!(loaded.ui_language, UiLanguageSetting::De);
+        assert!(loaded.ml_analysis_enabled);
+        assert_eq!(loaded.ml_model_variant, MlModelVariant::Small0);
     }
 
     #[test]

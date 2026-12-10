@@ -33,6 +33,10 @@ import type {
   ExportTextOptions,
   FileDropEvent,
   GridAnalysis,
+  AnalysisMethod,
+  MlDownloadProgress,
+  MlModelVariant,
+  MlStatus,
   ImportProgress,
   InputDeviceInfo,
   LogLevel,
@@ -64,6 +68,7 @@ import type {
 const STORAGE_KEY = 'lwh.demo.settings';
 const RECENTS_STORAGE_KEY = 'lwh.demo.recents';
 const RECOVERY_STORAGE_KEY = 'lwh.demo.recovery';
+const ML_STORAGE_KEY = 'lwh.demo.mlModels';
 const CHANNEL_NAME = 'lwh.demo.settings';
 /** Main tab ↔ stage tab of the browser demo (S08), like Tauri events. */
 const STAGE_CHANNEL_NAME = 'lwh.demo.stage';
@@ -123,6 +128,14 @@ export interface MockBackendOptions {
   recordingDevices?: InputDeviceInfo[];
   /** Simulate a blocked microphone: monitor/record calls reject (S13 tests). */
   failRecording?: boolean;
+  /** Build with the `ml` feature (default `true`; `false` = disabled UI, S14). */
+  mlSupported?: boolean;
+  /** Preinstalled model variants (S14). */
+  mlInstalled?: MlModelVariant[];
+  /** Delay between simulated download progress steps in ms (default 120). */
+  mlDownloadStepMs?: number;
+  /** Simulated download failure code (e.g. `mlChecksumMismatch`, S14 tests). */
+  mlDownloadError?: string;
 }
 
 /** Sanitizes a project id to one path segment (mirrors Rust `AppPaths`). */
@@ -192,6 +205,13 @@ export const MOCK_GRID_ANALYSIS: GridAnalysis = {
   ],
   tempoStability: 0.99,
   tempoSegments: [],
+  method: 'dsp',
+};
+
+/** Download sizes of the Beat This! variants (mirrors the Rust catalogue, S14). */
+export const MOCK_ML_MODEL_BYTES: Record<MlModelVariant, number> = {
+  small0: 10_557_237,
+  final0: 83_164_295,
 };
 
 /**
@@ -310,6 +330,8 @@ export function applySettingsPatch(settings: Settings, patch: SettingsPatch): Se
     aiProviders,
     aiDefaultProviderId,
     aiPortableKeys: patch.aiPortableKeys ?? settings.aiPortableKeys,
+    mlAnalysisEnabled: patch.mlAnalysisEnabled ?? settings.mlAnalysisEnabled,
+    mlModelVariant: patch.mlModelVariant ?? settings.mlModelVariant,
     flowWarnPerSecond: clamp(
       patch.flowWarnPerSecond ?? settings.flowWarnPerSecond,
       SETTINGS_LIMITS.flowWarnPerSecond,
@@ -502,6 +524,11 @@ export class MockBackend implements Backend {
   private readonly exportedFiles = new Map<string, string | Uint8Array>();
   private readonly inputDevices: InputDeviceInfo[];
   private readonly failRecording: boolean;
+  private readonly mlSupported: boolean;
+  private readonly mlDownloadStepMs: number;
+  private readonly mlDownloadError: string | undefined;
+  private readonly mlInstalled: Set<MlModelVariant>;
+  private readonly mlDownloads = new Map<MlModelVariant, { cancelled: boolean }>();
   private recordingState: 'idle' | 'monitoring' | 'recording' = 'idle';
   private recordingStartedAt: number | null = null;
   private recordingIntentSec = 0;
@@ -564,6 +591,20 @@ export class MockBackend implements Backend {
       { id: 'mock-line', name: 'Demo Line-In', isDefault: false },
     ];
     this.failRecording = options.failRecording ?? false;
+    this.mlSupported = options.mlSupported ?? true;
+    this.mlDownloadStepMs = options.mlDownloadStepMs ?? 120;
+    this.mlDownloadError = options.mlDownloadError;
+    let storedModels: MlModelVariant[] = [];
+    if (this.persist) {
+      try {
+        storedModels = JSON.parse(
+          globalThis.localStorage.getItem(ML_STORAGE_KEY) ?? '[]',
+        ) as MlModelVariant[];
+      } catch {
+        storedModels = [];
+      }
+    }
+    this.mlInstalled = new Set(options.mlInstalled ?? storedModels);
     // The demo project's seeded take exists on the simulated disk (S13).
     this.takeFiles.add(`${mockTakesDir('demo-project', null)}/demo-take-01.wav`);
     const storedSettings = this.persist ? loadStored() : {};
@@ -1116,7 +1157,10 @@ export class MockBackend implements Backend {
         onProgress?.(step);
         await Promise.resolve();
       }
-      return { ...(this.presetGridAnalysis ?? MOCK_GRID_ANALYSIS) };
+      return {
+        ...(this.presetGridAnalysis ?? MOCK_GRID_ANALYSIS),
+        method: this.mlSelectedMethod(),
+      };
     } finally {
       if (this.activeAnalysisSignal === signal) {
         this.activeAnalysisSignal = null;
@@ -1171,6 +1215,95 @@ export class MockBackend implements Backend {
         this.activeAnalysisSignal = null;
       }
     }
+  }
+
+  private mlStatusNow(): MlStatus {
+    return {
+      supported: this.mlSupported,
+      modelsDir: `${this.info.paths.data}/models`,
+      models: (['small0', 'final0'] as const).map((variant) => ({
+        variant,
+        installed: this.mlInstalled.has(variant),
+        bytes: MOCK_ML_MODEL_BYTES[variant],
+        downloading: this.mlDownloads.has(variant),
+      })),
+    };
+  }
+
+  private persistMlModels(): void {
+    if (!this.persist) return;
+    try {
+      globalThis.localStorage.setItem(ML_STORAGE_KEY, JSON.stringify([...this.mlInstalled]));
+    } catch {
+      // Demo only.
+    }
+  }
+
+  /** Analyser the next grid analysis uses (mirrors Rust `selected_method`). */
+  private mlSelectedMethod(): AnalysisMethod {
+    const variant = this.settings.mlModelVariant;
+    return this.mlSupported && this.settings.mlAnalysisEnabled && this.mlInstalled.has(variant)
+      ? variant
+      : 'dsp';
+  }
+
+  mlStatus(): Promise<MlStatus> {
+    this.calls.push('mlStatus');
+    return Promise.resolve(this.mlStatusNow());
+  }
+
+  async mlInstallModel(
+    variant: MlModelVariant,
+    onProgress?: (progress: MlDownloadProgress) => void,
+  ): Promise<MlStatus> {
+    this.calls.push(`mlInstallModel:${variant}`);
+    if (!this.mlSupported) {
+      throw commandError('mlUnavailable', 'this build has no ml support');
+    }
+    if (this.mlInstalled.has(variant)) return this.mlStatusNow();
+    if (this.mlDownloads.has(variant)) {
+      throw commandError('invalidArgument', 'download already running');
+    }
+    const signal = { cancelled: false };
+    this.mlDownloads.set(variant, signal);
+    const total = MOCK_ML_MODEL_BYTES[variant];
+    try {
+      const steps = 10;
+      for (let i = 0; i <= steps; i += 1) {
+        if (signal.cancelled) throw commandError('cancelled', 'download cancelled');
+        onProgress?.({
+          variant,
+          receivedBytes: Math.round((total * i) / steps),
+          totalBytes: total,
+        });
+        await new Promise((resolve) => setTimeout(resolve, this.mlDownloadStepMs));
+      }
+      if (signal.cancelled) throw commandError('cancelled', 'download cancelled');
+      if (this.mlDownloadError) {
+        throw commandError(this.mlDownloadError, 'simulated download failure');
+      }
+      this.mlInstalled.add(variant);
+      this.persistMlModels();
+    } finally {
+      this.mlDownloads.delete(variant);
+    }
+    return this.mlStatusNow();
+  }
+
+  mlCancelInstall(variant: MlModelVariant): Promise<void> {
+    this.calls.push(`mlCancelInstall:${variant}`);
+    const signal = this.mlDownloads.get(variant);
+    if (signal) signal.cancelled = true;
+    return Promise.resolve();
+  }
+
+  mlRemoveModel(variant: MlModelVariant): Promise<MlStatus> {
+    this.calls.push(`mlRemoveModel:${variant}`);
+    const signal = this.mlDownloads.get(variant);
+    if (signal) signal.cancelled = true;
+    this.mlInstalled.delete(variant);
+    this.persistMlModels();
+    return Promise.resolve(this.mlStatusNow());
   }
 
   cancelAnalysis(): Promise<void> {

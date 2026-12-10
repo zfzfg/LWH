@@ -4,11 +4,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use lwh_core::analysis::beat_this::grid_cache_file_name;
 use lwh_core::analysis::structure::{
-    StructureAnalysis, analyze_structure, structure_cache_file_name,
+    StructureAnalysis, analyze_structure, structure_cache_file_name_for,
 };
 use lwh_core::analysis::{
-    AnalysisProgress, AnalysisStage, GridAnalysis, analysis_cache_file_name, analyze_grid,
+    AnalysisMethod, AnalysisProgress, AnalysisStage, GridAnalysis, analyze_grid,
 };
 use lwh_core::audio::ANALYSIS_SAMPLE_RATE;
 use lwh_core::project::Grid;
@@ -19,21 +20,27 @@ use crate::audio::{EngineGrid, MetronomeSettings};
 use crate::error::CommandError;
 use crate::state::AppState;
 
-/// Cache path for an audio hash: `<cache>/analysis/<hash>-v<algo>.json` (S05).
-fn cache_path(state: &AppState, hash: &str) -> PathBuf {
+/// Cache path for an audio hash and analyser: DSP keeps
+/// `<cache>/analysis/<hash>-v<algo>.json` (S05), ML results use
+/// `<hash>-ml-<variant>-v<n>.json` (S14), so the caches never mix.
+fn cache_path(state: &AppState, hash: &str, method: AnalysisMethod) -> PathBuf {
     state
         .paths
         .cache
         .join("analysis")
-        .join(analysis_cache_file_name(hash))
+        .join(grid_cache_file_name(hash, method))
 }
 
 /// Runs the grid analysis for the currently imported audio on a blocking
 /// worker thread, streaming stage progress over `progress`.
 ///
 /// Results are cached below the cache directory keyed by the audio content
-/// hash, so reopening the same file reuses them (plan S05 acceptance). A
-/// corrupt cache entry is ignored and recomputed.
+/// hash and the analyser, so reopening the same file reuses them (plan S05
+/// acceptance). A corrupt cache entry is ignored and recomputed.
+///
+/// With the precise analysis enabled and its model installed (S14, feature
+/// `ml`) Beat This! runs instead of the DSP pipeline; if the model fails to
+/// load or run, the DSP result is returned (its `method` says `dsp`).
 #[tauri::command]
 pub async fn analysis_grid(
     state: State<'_, AppState>,
@@ -43,9 +50,12 @@ pub async fn analysis_grid(
         CommandError::from(lwh_core::Error::InvalidArgument("no audio imported".into()))
     })?;
 
-    let cache_file = cache_path(&state, &imported.hash);
+    let (method, model) =
+        crate::ml::selected_method(&state.paths.models_dir(), &state.settings.get());
+    let cache_file = cache_path(&state, &imported.hash, method);
     if let Ok(bytes) = std::fs::read(&cache_file)
         && let Ok(cached) = serde_json::from_slice::<GridAnalysis>(&bytes)
+        && cached.method == method
     {
         let _ = progress.send(AnalysisProgress {
             stage: AnalysisStage::DetectingMeter,
@@ -58,13 +68,30 @@ pub async fn analysis_grid(
     let worker_token = Arc::clone(&token);
     let samples = Arc::clone(&imported);
     let result = tauri::async_runtime::spawn_blocking(move || {
+        let mut report = |p: AnalysisProgress| {
+            let _ = progress.send(p);
+        };
+        if let Some(model) = model {
+            match crate::ml::analyze_ml(
+                &samples.analysis_mono_22k,
+                ANALYSIS_SAMPLE_RATE,
+                &model,
+                method,
+                &worker_token,
+                &mut report,
+            ) {
+                Err(lwh_core::Error::Cancelled) => return Err(lwh_core::Error::Cancelled),
+                Err(err) => {
+                    log::warn!("precise analysis failed, using the standard analysis: {err}");
+                }
+                ok => return ok,
+            }
+        }
         analyze_grid(
             &samples.analysis_mono_22k,
             ANALYSIS_SAMPLE_RATE,
             &worker_token,
-            &mut |p| {
-                let _ = progress.send(p);
-            },
+            &mut report,
         )
     })
     .await
@@ -81,6 +108,8 @@ pub async fn analysis_grid(
         return Err(CommandError::from(lwh_core::Error::Cancelled));
     }
 
+    // A fallback result belongs to the DSP cache, not to the ML one.
+    let cache_file = cache_path(&state, &imported.hash, analysis.method);
     if let Ok(bytes) = serde_json::to_vec(&analysis)
         && let Err(err) = lwh_core::io::write_atomic(&cache_file, &bytes)
     {
@@ -92,13 +121,14 @@ pub async fn analysis_grid(
     Ok(analysis)
 }
 
-/// Cache path for a structure result: `<cache>/analysis/<hash>-structure-v<n>.json` (S06).
-fn structure_cache_path(state: &AppState, hash: &str) -> PathBuf {
+/// Cache path for a structure result under `grid`:
+/// `<cache>/analysis/<hash>-structure-<grid-fingerprint>-v<n>.json` (S06, S14).
+fn structure_cache_path(state: &AppState, hash: &str, grid: &Grid) -> PathBuf {
     state
         .paths
         .cache
         .join("analysis")
-        .join(structure_cache_file_name(hash))
+        .join(structure_cache_file_name_for(hash, grid))
 }
 
 /// Runs the structure analysis (sections, vocal space, key) for the currently
@@ -115,9 +145,9 @@ pub async fn analysis_structure(
         CommandError::from(lwh_core::Error::InvalidArgument("no audio imported".into()))
     })?;
 
-    let cache_file = structure_cache_path(&state, &imported.hash);
-    // The cached partition is only valid for the same grid span; a grid
-    // change changes the bar count, so recompute when it no longer fits.
+    // The cache key includes a fingerprint of the grid (S14): another
+    // analyser or a manual grid edit never reuses a foreign partition.
+    let cache_file = structure_cache_path(&state, &imported.hash, &grid);
     let duration_sec = imported.analysis_mono_22k.len() as f64 / f64::from(ANALYSIS_SAMPLE_RATE);
     let expected_bars = lwh_core::analysis::structure::total_bars_for(&grid, duration_sec);
     if let Ok(bytes) = std::fs::read(&cache_file)

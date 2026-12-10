@@ -95,6 +95,12 @@ impl AppPaths {
         self.data.join("ai-keys.json")
     }
 
+    /// Folder of downloaded analysis models (S14): `<data>/models/` – in
+    /// portable mode below `data/` next to the executable, never bundled.
+    pub fn models_dir(&self) -> PathBuf {
+        self.data.join("models")
+    }
+
     /// Path of the recent-projects list (S09).
     pub fn recent_projects_file(&self) -> PathBuf {
         self.config.join("recent-projects.json")

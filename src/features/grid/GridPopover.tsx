@@ -482,6 +482,14 @@ export function GridPopover({ project }: { project: Project }) {
                     {t('grid.stability')}:{' '}
                     {t('units.percent', { value: Math.round(analysis.tempoStability * 100) })}
                   </p>
+                  <p className="text-footnote text-fg-3">
+                    {t('grid.method')}:{' '}
+                    {analysis.method === 'small0'
+                      ? t('grid.methodSmall0')
+                      : analysis.method === 'final0'
+                        ? t('grid.methodFinal0')
+                        : t('grid.methodDsp')}
+                  </p>
                   {!multiSegment && candidates.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="text-footnote text-fg-2">{t('grid.candidates')}</span>

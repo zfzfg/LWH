@@ -9,6 +9,8 @@ publish.workspace = true
 [features]
 default = []
 specta = ["dep:specta"]
+# Optional Beat This! inference through ONNX Runtime (plan S14, D55).
+ml = ["dep:ort"]
 
 [dependencies]
 audioadapter = { workspace = true }
@@ -18,6 +20,7 @@ hound = { workspace = true }
 log = { workspace = true }
 lru = { workspace = true }
 num-complex = { workspace = true }
+ort = { workspace = true, optional = true }
 realfft = { workspace = true }
 rubato = { workspace = true }
 rustfft = { workspace = true }
@@ -29,7 +32,12 @@ symphonia-adapter-libopus = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+ort = { workspace = true }
 tempfile = { workspace = true }
 
 [lints]
 workspace = true
+
+[[example]]
+name = "ml_benchmark"
+required-features = ["ml"]

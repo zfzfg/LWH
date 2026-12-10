@@ -25,7 +25,7 @@ use crate::{Error, Result};
 /// Version of the structure cache file name (`<hash>-structure-v<version>.json`).
 /// v2 (S06c): long segments are split into phrase-aligned blocks.
 /// v3: invalidated alongside `ANALYSIS_ALGO_VERSION` v4 (start-of-song alignment).
-pub const STRUCTURE_CACHE_VERSION: u32 = 3;
+pub const STRUCTURE_CACHE_VERSION: u32 = 4;
 /// Checkerboard novelty half-window in bars.
 const NOVELTY_WINDOW_BARS: usize = 8;
 /// Minimum interior segment length in bars (intro/outro may be 2).
@@ -110,6 +110,39 @@ pub fn structure_cache_file_name(hash: &str) -> String {
         stem.as_str()
     };
     format!("{stem}-structure-v{STRUCTURE_CACHE_VERSION}.json")
+}
+
+/// Cache file name of a structure result for `hash` under `grid` (S14):
+/// `<hash>-structure-<grid-fingerprint>-v<n>.json`. The fingerprint covers
+/// every field that moves bar lines (tempo map, meter, first downbeat, in
+/// microseconds / milli-BPM), so a DSP, `small0` or `final0` grid – or a
+/// manual grid edit that keeps the bar count – never reuses a foreign
+/// partition.
+pub fn structure_cache_file_name_for(hash: &str, grid: &Grid) -> String {
+    let mut key = format!(
+        "{}/{}/{}/{}",
+        (grid.bpm * 1000.0).round() as i64,
+        grid.beats_per_bar,
+        grid.beat_unit,
+        (grid.first_downbeat_sec * 1e6).round() as i64
+    );
+    for seg in &grid.tempo_segments {
+        key.push_str(&format!(
+            ";{}/{}/{}",
+            seg.start_bar,
+            (seg.bpm * 1000.0).round() as i64,
+            (seg.start_sec * 1e6).round() as i64
+        ));
+    }
+    let digest = blake3::hash(key.as_bytes()).to_hex();
+    let base = structure_cache_file_name(hash);
+    let stem = base
+        .strip_suffix(&format!("-structure-v{STRUCTURE_CACHE_VERSION}.json"))
+        .unwrap_or("audio");
+    format!(
+        "{stem}-structure-{}-v{STRUCTURE_CACHE_VERSION}.json",
+        &digest.as_str()[..12]
+    )
 }
 
 /// Total bars covered by `duration_sec` under `grid` (last partial bar
@@ -1122,8 +1155,46 @@ mod tests {
     fn cache_name_is_colon_safe() {
         assert_eq!(
             structure_cache_file_name("blake3:abc123"),
-            "abc123-structure-v3.json"
+            "abc123-structure-v4.json"
         );
+    }
+
+    #[test]
+    fn structure_cache_name_depends_on_the_grid() {
+        let grid = test_grid();
+        let a = structure_cache_file_name_for("blake3:abc123", &grid);
+        assert!(
+            a.starts_with("abc123-structure-") && a.ends_with("-v4.json"),
+            "{a}"
+        );
+        assert_eq!(
+            a,
+            structure_cache_file_name_for("blake3:abc123", &grid.clone())
+        );
+        let shifted = Grid {
+            first_downbeat_sec: grid.first_downbeat_sec + 0.02,
+            ..grid.clone()
+        };
+        let faster = Grid {
+            bpm: grid.bpm + 1.0,
+            ..grid.clone()
+        };
+        let mut segmented = grid.clone();
+        segmented.tempo_segments = vec![
+            crate::project::TempoSegment {
+                start_bar: 0,
+                bpm: grid.bpm,
+                start_sec: grid.first_downbeat_sec,
+            },
+            crate::project::TempoSegment {
+                start_bar: 4,
+                bpm: grid.bpm * 0.9,
+                start_sec: 10.0,
+            },
+        ];
+        for other in [shifted, faster, segmented] {
+            assert_ne!(a, structure_cache_file_name_for("blake3:abc123", &other));
+        }
     }
 
     #[test]

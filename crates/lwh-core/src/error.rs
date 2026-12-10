@@ -65,6 +65,9 @@ pub enum Error {
         /// Highest schema version supported by this build.
         max_supported: u32,
     },
+    /// The optional ML model could not be loaded or run (plan S14).
+    #[error("ml inference failed: {0}")]
+    Inference(String),
 }
 
 impl Error {
@@ -83,6 +86,7 @@ impl Error {
             Self::NoInputDevice(_) => ErrorCode::NoInputDevice,
             Self::InvalidProject(_) => ErrorCode::InvalidProject,
             Self::UnsupportedProjectVersion { .. } => ErrorCode::UnsupportedProjectVersion,
+            Self::Inference(_) => ErrorCode::MlInference,
         }
     }
 
@@ -125,6 +129,8 @@ pub enum ErrorCode {
     InvalidProject,
     /// See [`Error::UnsupportedProjectVersion`].
     UnsupportedProjectVersion,
+    /// See [`Error::Inference`].
+    MlInference,
 }
 
 impl ErrorCode {
@@ -143,6 +149,7 @@ impl ErrorCode {
             Self::NoInputDevice => "noInputDevice",
             Self::InvalidProject => "invalidProject",
             Self::UnsupportedProjectVersion => "unsupportedProjectVersion",
+            Self::MlInference => "mlInference",
         }
     }
 }

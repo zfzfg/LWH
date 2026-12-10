@@ -21,6 +21,7 @@
     "test:watch": "vitest",
     "test:rust": "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace",
     "bindings": "cargo run -p lwh --example export_bindings",
+    "test:rust:ml": "cargo clippy --workspace --all-targets --features ml -- -D warnings && cargo test --workspace --features ml",
     "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run test:rust && vite build",
     "test:ui": "playwright test"
   },

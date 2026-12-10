@@ -13,6 +13,8 @@ export interface SegmentedControlProps<T extends string> {
   /** Accessible name of the group. */
   label: string;
   className?: string;
+  /** Disables the whole group (e.g. feature unavailable). */
+  disabled?: boolean;
 }
 
 /**
@@ -25,6 +27,7 @@ export function SegmentedControl<T extends string>({
   options,
   label,
   className,
+  disabled,
 }: SegmentedControlProps<T>) {
   return (
     <ToggleGroup.Root
@@ -34,6 +37,7 @@ export function SegmentedControl<T extends string>({
         if (next) onValueChange(next as T);
       }}
       aria-label={label}
+      disabled={disabled}
       className={cn(
         'inline-flex h-7 items-center gap-0.5 rounded-control bg-fill-subtle p-0.5',
         className,
@@ -47,6 +51,7 @@ export function SegmentedControl<T extends string>({
             'inline-flex h-6 min-w-8 flex-auto items-center justify-center rounded-[4px] px-2.5 text-footnote font-medium whitespace-nowrap text-fg-2',
             'transition-[background-color,color] duration-[120ms] ease-out hover:text-fg-1',
             'data-[state=on]:bg-raised data-[state=on]:text-fg-1 data-[state=on]:shadow-[0_0_0_1px_var(--lwh-border)]',
+            'disabled:cursor-default disabled:opacity-50 disabled:hover:text-fg-2',
           )}
         >
           {option.label}

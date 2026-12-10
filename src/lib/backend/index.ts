@@ -8,6 +8,11 @@ export {
 } from './mock-backend';
 export { createBackend } from './select';
 export type {
+  AnalysisMethod,
+  MlDownloadProgress,
+  MlModelStatus,
+  MlModelVariant,
+  MlStatus,
   AiProviderConfig,
   AiProviderKind,
   AiProviderStatus,

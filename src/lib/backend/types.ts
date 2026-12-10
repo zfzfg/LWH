@@ -16,12 +16,16 @@ import type {
   AiRunRequest_Deserialize,
   AiSuggestion_Serialize,
   AiTestResult,
+  AnalysisMethod,
   AnalysisProgress,
   AppFolder,
   AppInfo,
   AudioDeviceInfo,
   AudioHashCheck,
   ExportTextOptions,
+  MlDownloadProgress,
+  MlModelVariant,
+  MlStatus,
   ImportProgress,
   InputDeviceInfo,
   LinePhonetics,
@@ -43,6 +47,11 @@ import type {
 } from './bindings';
 
 export type {
+  AnalysisMethod,
+  MlDownloadProgress,
+  MlModelStatus,
+  MlModelVariant,
+  MlStatus,
   AiProviderKind,
   AiTask,
   AiTestResult,
@@ -184,6 +193,8 @@ export interface GridAnalysis {
   tempoStability: number;
   /** Detected tempo segments; empty = constant tempo at `bpm` (S06b). */
   tempoSegments: TempoSegment[];
+  /** Analyser that produced the grid (S14; `dsp` unless Beat This! ran). */
+  method: AnalysisMethod;
 }
 
 /** One detected section (non-null floats after boundary normalization, S06). */
@@ -422,6 +433,20 @@ export interface Backend {
   ): Promise<StructureAnalysis>;
   /** Cancels any currently running grid analysis. */
   cancelAnalysis(): Promise<void>;
+  /** Precise (ML) analysis: build support and model install state (S14). */
+  mlStatus(): Promise<MlStatus>;
+  /**
+   * Downloads and verifies a Beat This! model (explicit user action only),
+   * streaming determinate progress; resolves with the new status (S14).
+   */
+  mlInstallModel(
+    variant: MlModelVariant,
+    onProgress?: (progress: MlDownloadProgress) => void,
+  ): Promise<MlStatus>;
+  /** Cancels a running model download (S14). */
+  mlCancelInstall(variant: MlModelVariant): Promise<void>;
+  /** Deletes an installed model; resolves with the new status (S14). */
+  mlRemoveModel(variant: MlModelVariant): Promise<MlStatus>;
   /** Sets (or clears) the musical grid the engine metronome follows. */
   engineSetGrid(grid: Grid | null): Promise<void>;
   /** Enables/disables the metronome and sets its volume (`0..=1`). */
