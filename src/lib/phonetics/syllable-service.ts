@@ -121,6 +121,25 @@ export class SyllableService {
     }
   }
 
+  /**
+   * Drops cached (and pending) results – after a user dictionary change the
+   * same line text can sound different (S11). Notifies listeners so editors
+   * re-request the lines they show.
+   */
+  invalidate(language?: SongLanguage): void {
+    if (language) {
+      const prefix = `${language}\u0000`;
+      for (const key of this.cache.keys()) {
+        if (key.startsWith(prefix)) this.cache.delete(key);
+      }
+      this.pending.delete(language);
+    } else {
+      this.cache.clear();
+      this.pending.clear();
+    }
+    for (const listener of this.listeners) listener();
+  }
+
   /** Called whenever new results are cached. */
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);

@@ -461,7 +461,16 @@ export class TauriBackend implements Backend {
       syllables: r.syllables,
       matchedSyllables: r.matchedSyllables,
       frequencyRank: r.frequencyRank ?? null,
+      capitalized: r.capitalized,
     }));
+  }
+
+  analyzeRhymes(language: SongLanguage, lines: string[]) {
+    return commands.rhymesAnalyze(language, lines);
+  }
+
+  findSynonyms(language: SongLanguage, word: string): Promise<string[]> {
+    return commands.synonymsFind(language, word);
   }
 
   userLexiconList(language: SongLanguage): Promise<UserLexiconEntry[]> {

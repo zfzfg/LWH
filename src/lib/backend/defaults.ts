@@ -17,6 +17,7 @@ export const SETTINGS_LIMITS = {
   audioVolume: [0, 100],
   countInBars: [1, 2],
   stageTextScale: [60, 160],
+  flowWarnPerSecond: [3, 15],
 } as const satisfies Record<string, readonly [number, number]>;
 
 export function clamp(value: number, [min, max]: readonly [number, number]): number {

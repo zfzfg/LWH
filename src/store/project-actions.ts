@@ -81,6 +81,7 @@ export function buildProjectForSave(): Project | null {
     ...(audio.structureResult?.key ? { key: audio.structureResult.key } : {}),
     findCaseSensitive: editorUi.findOptions.caseSensitive,
     findWholeWord: editorUi.findOptions.wholeWord,
+    flowTarget: editorUi.flowTarget,
   };
   return { ...project, ui };
 }

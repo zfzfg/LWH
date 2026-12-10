@@ -33,6 +33,8 @@ pub const AUDIO_VOLUME_RANGE: (u32, u32) = (0, 100);
 pub const COUNT_IN_BARS_RANGE: (u32, u32) = (1, 2);
 /// Allowed stage text scale in percent (S08).
 pub const STAGE_TEXT_SCALE_RANGE: (u32, u32) = (60, 160);
+/// Allowed „barely rappable“ flow warning threshold in syllables/second (S11).
+pub const FLOW_WARN_PER_SECOND_RANGE: (u32, u32) = (3, 15);
 
 /// UI language preference.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
@@ -58,6 +60,21 @@ pub enum InspectorTab {
     Rhymes,
     /// AI assistant (S12).
     Ai,
+}
+
+/// Rhyme highlighting mode of the editor (S11).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum RhymeMode {
+    /// No highlighting.
+    Off,
+    /// End rhymes only (default).
+    #[default]
+    End,
+    /// End and internal rhymes.
+    All,
+    /// Vowel groups and stress instead of rhyme groups.
+    Vowels,
 }
 
 /// Panes of the settings window; the last used one is restored.
@@ -165,6 +182,10 @@ pub struct Settings {
     pub stage_text_scale: u32,
     /// Count ad-libs in parentheses in syllable totals and flow (S10).
     pub count_adlibs: bool,
+    /// Rhyme highlighting mode (S11).
+    pub rhyme_mode: RhymeMode,
+    /// Flow warning above this many syllables per second (S11, 3–15).
+    pub flow_warn_per_second: u32,
     /// Main window bounds; managed by Rust only (not part of the IPC type).
     #[specta(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -187,6 +208,8 @@ impl Default for Settings {
             count_in_bars: 1,
             stage_text_scale: 100,
             count_adlibs: true,
+            rhyme_mode: RhymeMode::default(),
+            flow_warn_per_second: 7,
             window_state: None,
         }
     }
@@ -233,6 +256,12 @@ pub struct SettingsPatch {
     /// Count ad-libs on/off.
     #[specta(optional)]
     pub count_adlibs: Option<bool>,
+    /// Rhyme highlighting mode (S11).
+    #[specta(optional)]
+    pub rhyme_mode: Option<RhymeMode>,
+    /// Flow warning threshold in syllables per second (clamped to 3–15).
+    #[specta(optional)]
+    pub flow_warn_per_second: Option<u32>,
 }
 
 fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
@@ -257,6 +286,7 @@ impl Settings {
             audio_volume: clamp_u32(self.audio_volume, AUDIO_VOLUME_RANGE),
             count_in_bars: clamp_u32(self.count_in_bars, COUNT_IN_BARS_RANGE),
             stage_text_scale: clamp_u32(self.stage_text_scale, STAGE_TEXT_SCALE_RANGE),
+            flow_warn_per_second: clamp_u32(self.flow_warn_per_second, FLOW_WARN_PER_SECOND_RANGE),
             panel_layout: self.panel_layout.clamped(),
             window_state: self.window_state.filter(|w| {
                 [w.x, w.y, w.width, w.height].iter().all(|v| v.is_finite())
@@ -305,6 +335,12 @@ impl Settings {
         }
         if let Some(v) = patch.count_adlibs {
             next.count_adlibs = v;
+        }
+        if let Some(v) = patch.rhyme_mode {
+            next.rhyme_mode = v;
+        }
+        if let Some(v) = patch.flow_warn_per_second {
+            next.flow_warn_per_second = v;
         }
         next.normalized()
     }

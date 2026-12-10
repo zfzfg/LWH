@@ -105,6 +105,11 @@ export const COMMANDS = {
     nativeInText: true,
     keys: { mac: ['Cmd+A'], other: ['Ctrl+A'] },
   },
+  'edit.wordInfo': {
+    category: 'edit',
+    since: 'S11',
+    keys: { mac: ['F2'], other: ['F2'] },
+  },
   'edit.find': { category: 'edit', since: 'S07', keys: { mac: ['Cmd+F'], other: ['Ctrl+F'] } },
   'edit.replace': {
     category: 'edit',
@@ -160,6 +165,20 @@ export const COMMANDS = {
     category: 'view',
     since: 'S08',
     keys: { mac: ['Shift+Cmd+K'], other: ['Ctrl+Shift+K'] },
+  },
+  'view.rhymeOff': { category: 'view', since: 'S11', toggle: true },
+  'view.rhymeEnd': { category: 'view', since: 'S11', toggle: true },
+  'view.rhymeAll': { category: 'view', since: 'S11', toggle: true },
+  'view.rhymeVowels': { category: 'view', since: 'S11', toggle: true },
+  'view.rhymeModeCycle': {
+    category: 'view',
+    since: 'S11',
+    keys: { mac: ['Shift+Cmd+R'], other: ['Ctrl+Shift+R'] },
+  },
+  'view.openRhymes': {
+    category: 'view',
+    since: 'S11',
+    keys: { mac: ['Alt+Cmd+R'], other: ['Ctrl+Alt+R'] },
   },
   'view.fullscreen': {
     category: 'view',

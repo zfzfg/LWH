@@ -307,6 +307,34 @@ test('per-segment BPM display and editing on timeline (S08c)', async ({ page }) 
   expect(errors).toEqual([]);
 });
 
+test('rhyme highlighting, flow gutter and rhymes tab (S11)', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('/?demo=1&platform=windows');
+  await expect(page.getByRole('heading', { name: 'Nachtlicht', level: 1 })).toBeVisible();
+
+  // End rhymes are marked like highlighter strokes; the gutter shows the
+  // schema chip (never colour alone) next to the syllable count.
+  const marks = page.locator('.cm-lwh-rhyme.is-end');
+  await expect(marks.first()).toBeVisible();
+  await expect(page.locator('.cm-lwh-schema').first()).toBeVisible();
+  await expect(page.locator('.cm-lwh-flowbar').first()).toBeVisible();
+  await page.screenshot(shot('rhymes-highlight'));
+
+  // The rhymes tab follows typed words and lists demo candidates.
+  await page.getByRole('tab', { name: /Reime|Rhymes/ }).click();
+  await page.getByLabel(/Wort für Reime|Word for rhymes/).fill('Regen');
+  await expect(page.getByRole('button', { name: /Segen/ })).toBeVisible();
+  await page.screenshot(shot('rhymes-tab'));
+
+  // Mode switch in the editor bar turns highlighting off and back on.
+  const modeGroup = page.getByRole('radiogroup', { name: /^(Reime|Rhymes)$/ });
+  await modeGroup.getByRole('radio', { name: /^(Aus|Off)$/ }).click();
+  await expect(marks.first()).toBeHidden();
+  await modeGroup.getByRole('radio', { name: /^(Endreime|End Rhymes)$/ }).click();
+  await expect(marks.first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('export preview, dirty state, unsaved prompt and welcome recovery (S09)', async ({ page }) => {
   const errors = trackErrors(page);
   await page.goto('/?demo=1&platform=windows');

@@ -4,11 +4,49 @@ import {
   EditorView,
   GutterMarker,
   ViewPlugin,
+  WidgetType,
   gutter,
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view';
+import type { RhymeMode } from '@/lib/backend/bindings';
 import { lineSlot } from '@/lib/editor/line-timing';
+import type { FlowLevel } from '@/lib/rhyme/flow';
+import { colorSlot } from '@/lib/rhyme/color-assignment';
+
+/** One highlighted rhyme span, positioned by line + line-local offsets (S11). */
+export interface RhymeMarkDisplay {
+  line: number;
+  start: number;
+  end: number;
+  group: number;
+  /** Stable colour index (slot = index % 8, variant = floor(index / 8)). */
+  colorIndex: number;
+  role: 'end' | 'internal';
+  /** First appearance of this group (marker reveal, §3.7). */
+  isNew: boolean;
+}
+
+/** One vowel-letter span for vowel mode (S11). */
+export interface VowelMarkDisplay {
+  line: number;
+  start: number;
+  end: number;
+  stressed: boolean;
+}
+
+/** Right-gutter content of one line (S11): schema chip, count, flow bar. */
+export interface LineGutterInfo {
+  syllables: number;
+  schema: string | null;
+  schemaColorIndex: number | null;
+  flowFill: number | null;
+  flowLevel: FlowLevel | null;
+  /** Stress pattern (●○) shown instead of the flow bar in vowel mode. */
+  stressPattern: string | null;
+  /** Full tooltip (syllables + flow numbers + level text). */
+  title: string;
+}
 
 /**
  * Per-section editor state the React side pushes into CodeMirror (S07):
@@ -28,6 +66,16 @@ export interface LineContext {
   /** Search matches in this section and the current one (index), S07 find bar. */
   matches: readonly { from: number; to: number }[];
   currentMatch: number | null;
+  /** Rhyme highlighting mode (S11 settings). */
+  rhymeMode: RhymeMode;
+  /** Rhyme marks of the latest analysis (S11). */
+  rhymeMarks: readonly RhymeMarkDisplay[];
+  /** Vowel marks of the latest analysis (S11, vowel mode). */
+  vowelMarks: readonly VowelMarkDisplay[];
+  /** Right-gutter info per line index (S11). */
+  lineInfo: ReadonlyMap<number, LineGutterInfo>;
+  /** Group highlighted by hovering one of its words, or `null`. */
+  hoveredGroup: number | null;
   labels: {
     rest: string;
     /** Accessible/tooltip text for a bar label, e.g. „Takt 9“. */
@@ -54,6 +102,11 @@ export const DEFAULT_LINE_CONTEXT: LineContext = {
   syllablesOf: () => undefined,
   matches: [],
   currentMatch: null,
+  rhymeMode: 'end',
+  rhymeMarks: [],
+  vowelMarks: [],
+  lineInfo: new Map(),
+  hoveredGroup: null,
   labels: {
     rest: '',
     bar: (label) => label,
@@ -171,6 +224,89 @@ const barGutter = gutter({
 const searchMark = Decoration.mark({ class: 'cm-lwh-match' });
 const currentSearchMark = Decoration.mark({ class: 'cm-lwh-match is-current' });
 
+function markerStyle(colorIndex: number): string {
+  const { slot } = colorSlot(colorIndex);
+  return `--lwh-marker: var(--lwh-marker-${String(slot + 1)})`;
+}
+
+/** Right-gutter widget (S11): schema chip + syllable count + flow bar. */
+class LineInfoWidget extends WidgetType {
+  constructor(
+    readonly key: string,
+    readonly info: LineGutterInfo,
+  ) {
+    super();
+  }
+
+  override eq(other: LineInfoWidget): boolean {
+    return other.key === this.key;
+  }
+
+  override toDOM(): HTMLElement {
+    const info = this.info;
+    const el = document.createElement('span');
+    el.className = 'cm-lwh-lineinfo';
+    el.title = info.title;
+    el.setAttribute('aria-hidden', 'true');
+    if (info.schema) {
+      const chip = document.createElement('span');
+      const variant = info.schemaColorIndex === null ? 0 : colorSlot(info.schemaColorIndex).variant;
+      chip.className = 'cm-lwh-schema' + (variant > 0 ? ` is-variant-${String(variant)}` : '');
+      if (info.schemaColorIndex !== null)
+        chip.setAttribute('style', markerStyle(info.schemaColorIndex));
+      chip.textContent = info.schema;
+      el.append(chip);
+    }
+    const count = document.createElement('span');
+    count.className = 'cm-lwh-sylcount';
+    count.textContent = String(info.syllables);
+    el.append(count);
+    if (info.stressPattern !== null) {
+      const stress = document.createElement('span');
+      stress.className = 'cm-lwh-stress';
+      stress.textContent = info.stressPattern;
+      el.append(stress);
+    } else if (info.flowFill !== null) {
+      const bar = document.createElement('span');
+      bar.className = 'cm-lwh-flowbar';
+      const fill = document.createElement('span');
+      fill.className =
+        'cm-lwh-flowfill' +
+        (info.flowLevel === 'dense'
+          ? ' is-dense'
+          : info.flowLevel === 'tooFast'
+            ? ' is-too-fast'
+            : '');
+      fill.style.transform = `scaleX(${String(Math.max(0, Math.min(1, info.flowFill)))})`;
+      bar.append(fill);
+      el.append(bar);
+    }
+    if (info.flowLevel === 'dense' || info.flowLevel === 'tooFast') {
+      const warn = document.createElement('span');
+      warn.className = 'cm-lwh-flowwarn';
+      warn.textContent = '⚠';
+      el.append(warn);
+    }
+    return el;
+  }
+
+  override ignoreEvent(): boolean {
+    return true;
+  }
+}
+
+function lineInfoKey(info: LineGutterInfo): string {
+  return [
+    info.syllables,
+    info.schema ?? '',
+    info.schemaColorIndex ?? '',
+    info.flowFill === null ? '' : info.flowFill.toFixed(3),
+    info.flowLevel ?? '',
+    info.stressPattern ?? '',
+    info.title,
+  ].join('|');
+}
+
 function buildDecorations(view: EditorView): DecorationSet {
   const { state } = view;
   const ctx = state.field(lineContextField);
@@ -199,6 +335,65 @@ function buildDecorations(view: EditorView): DecorationSet {
           attributes: { 'data-syl': String(count), title: ctx.labels.syllables(count) },
         }),
       });
+    }
+    const info = ctx.lineInfo.get(n - 1);
+    if (info) {
+      ranges.push({
+        from: line.to,
+        to: line.to,
+        deco: Decoration.widget({
+          widget: new LineInfoWidget(lineInfoKey(info), info),
+          side: 1,
+        }),
+      });
+    }
+  }
+  if (ctx.rhymeMode !== 'off') {
+    const docLines: number[] = [];
+    for (let n = 1; n <= state.doc.lines; n++) docLines.push(state.doc.line(n).from);
+    if (ctx.rhymeMode === 'vowels') {
+      for (const mark of ctx.vowelMarks) {
+        const lineFrom = docLines[mark.line];
+        if (lineFrom === undefined) continue;
+        const line = state.doc.line(mark.line + 1);
+        const to = Math.min(lineFrom + mark.end, line.to);
+        if (to <= lineFrom + mark.start) continue;
+        ranges.push({
+          from: lineFrom + mark.start,
+          to,
+          deco: Decoration.mark({
+            class: 'cm-lwh-vowel' + (mark.stressed ? ' is-stressed' : ''),
+          }),
+        });
+      }
+    } else {
+      for (const mark of ctx.rhymeMarks) {
+        if (ctx.rhymeMode === 'end' && mark.role !== 'end') continue;
+        const lineFrom = docLines[mark.line];
+        if (lineFrom === undefined) continue;
+        const line = state.doc.line(mark.line + 1);
+        const to = Math.min(lineFrom + mark.end, line.to);
+        if (to <= lineFrom + mark.start) continue;
+        const { slot, variant } = colorSlot(mark.colorIndex);
+        const hovered =
+          ctx.hoveredGroup === null
+            ? ''
+            : mark.group === ctx.hoveredGroup
+              ? ' is-hovered'
+              : ' is-dimmed';
+        ranges.push({
+          from: lineFrom + mark.start,
+          to,
+          deco: Decoration.mark({
+            class:
+              `cm-lwh-rhyme cm-lwh-rhyme-${String(slot + 1)} is-${mark.role}` +
+              (variant > 0 ? ` is-variant-${String(variant)}` : '') +
+              (mark.isNew ? ' is-new' : '') +
+              hovered,
+            attributes: { style: markerStyle(mark.colorIndex) },
+          }),
+        });
+      }
     }
   }
   ctx.matches.forEach((match, i) => {
@@ -252,19 +447,8 @@ const lyricsTheme = EditorView.theme({
     userSelect: 'text',
     WebkitUserSelect: 'text',
   },
-  '.cm-line': { padding: '0 3.25rem 0 6px', position: 'relative' },
-  '.cm-line[data-syl]::after': {
-    content: 'attr(data-syl)',
-    position: 'absolute',
-    right: '0',
-    top: '0',
-    fontFamily: 'var(--lwh-font-mono)',
-    fontSize: 'var(--lwh-text-caption)',
-    fontVariantNumeric: 'tabular-nums',
-    color: 'var(--lwh-text-3)',
-    lineHeight: LINE_BOX,
-    pointerEvents: 'none',
-  },
+  // Right gutter (S11): schema chip + syllable count + flow bar widget.
+  '.cm-line': { padding: '0 7.5rem 0 6px', position: 'relative' },
   '.cm-line[data-rest]::before': {
     content: 'attr(data-rest)',
     position: 'absolute',

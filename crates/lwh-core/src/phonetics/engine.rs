@@ -16,6 +16,7 @@ use super::lexicon::{cmu_contains, cmu_lookup, frequency_rank, frequency_words};
 use super::numbers::number_words;
 use super::rhyme::{RhymeKind, perfect_key, rhyme_score, vowel_pattern};
 use super::syllabify::syllabify;
+use super::synonyms::{SynonymIndex, embedded_english};
 use super::tokenize::{TokenKind, normalize_word, tokenize};
 use super::{LinePhonetics, PhoneticBackend, WordSyllables, de, en};
 use crate::error::{Error, Result};
@@ -128,6 +129,8 @@ pub struct RhymeCandidate {
     /// Frequency rank (1 = most common), if known.
     #[cfg_attr(feature = "specta", specta(optional))]
     pub frequency_rank: Option<u32>,
+    /// German candidates that are nouns (display capitalized, B22/S11).
+    pub capitalized: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -157,6 +160,9 @@ pub struct PhoneticEngine {
     user: RwLock<HashMap<SongLanguage, UserMap>>,
     rhymes_en: OnceLock<RhymeIndex>,
     rhymes_de: OnceLock<RhymeIndex>,
+    /// Separate German synonym resource (LGPL data file, loaded by the app
+    /// shell from the Tauri resources; `None` until loaded, S11).
+    synonyms_de: RwLock<Option<Arc<SynonymIndex>>>,
 }
 
 impl std::fmt::Debug for PhoneticEngine {
@@ -187,6 +193,7 @@ impl PhoneticEngine {
             user: RwLock::new(HashMap::new()),
             rhymes_en: OnceLock::new(),
             rhymes_de: OnceLock::new(),
+            synonyms_de: RwLock::new(None),
         }
     }
 
@@ -447,6 +454,8 @@ impl PhoneticEngine {
                     syllables,
                     matched_syllables: score.syllables,
                     frequency_rank: Some(entry.rank),
+                    capitalized: language == SongLanguage::De
+                        && self.german_capitalized(entry.word),
                 })
             })
             .collect();
@@ -492,6 +501,36 @@ impl PhoneticEngine {
             .unwrap_or_default();
         entries.sort_by_key(|e| normalize_word(&e.word));
         entries
+    }
+
+    /// Installs the German synonym resource (separate LGPL data file, S11).
+    pub fn set_synonyms_de(&self, index: Arc<SynonymIndex>) {
+        *self
+            .synonyms_de
+            .write()
+            .unwrap_or_else(PoisonError::into_inner) = Some(index);
+    }
+
+    /// Synonyms of `word` in `language` (empty when unknown or, for German,
+    /// when the resource file has not been loaded).
+    pub fn synonyms(&self, language: SongLanguage, word: &str) -> Vec<String> {
+        match language {
+            SongLanguage::En => embedded_english().synonyms(word),
+            SongLanguage::De => self
+                .synonyms_de
+                .read()
+                .unwrap_or_else(PoisonError::into_inner)
+                .as_ref()
+                .map_or_else(Vec::new, |index| index.synonyms(word)),
+        }
+    }
+
+    fn german_capitalized(&self, word: &str) -> bool {
+        self.synonyms_de
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .as_ref()
+            .is_some_and(|index| index.is_capitalized(word))
     }
 }
 

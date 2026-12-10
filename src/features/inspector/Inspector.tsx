@@ -1,4 +1,4 @@
-import { CircleDot, Highlighter, MonitorPlay, Sparkles } from 'lucide-react';
+import { CircleDot, MonitorPlay, Sparkles } from 'lucide-react';
 import { useDeferredValue, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
@@ -11,6 +11,7 @@ import { useTimingSyncStore } from '@/store/timing-actions';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs';
 import { useBackend, type InspectorTab } from '@/lib/backend';
 import { updateSettings, useSetting } from '@/store/settingsStore';
+import { RhymesTab } from './RhymesTab';
 
 function EmptyState({
   icon,
@@ -95,8 +96,8 @@ export function Inspector() {
         <TabsContent value="preview" className="min-h-0 flex-1">
           <PreviewTab />
         </TabsContent>
-        <TabsContent value="rhymes">
-          <EmptyState icon={<Highlighter />} text={t('shell.inspector.rhymesEmpty')} />
+        <TabsContent value="rhymes" className="min-h-0 flex-1">
+          <RhymesTab />
         </TabsContent>
         <TabsContent value="ai">
           <EmptyState icon={<Sparkles />} text={t('shell.inspector.aiOff')}>

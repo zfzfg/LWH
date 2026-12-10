@@ -24,6 +24,7 @@ import type {
   RecoveryEntry,
   RhymeKind,
   RhymeQuery,
+  SectionRhymeAnalysis_Serialize,
   Settings_Serialize,
   SettingsPatch_Deserialize,
   SystemAppearance_Serialize,
@@ -56,14 +57,23 @@ export type {
   PhoneticSyllable,
   RecentProjectEntry,
   RecoveryEntry,
+  RhymeGroupInfo,
   RhymeKind,
+  RhymeMode,
   RhymeQuery,
+  RhymeRole,
+  RhymeSpan,
+  LineRhymeInfo,
+  VowelSpan,
   SettingsPane,
   Stress,
   UiLanguageSetting,
   UserLexiconEntry,
   WordPhonetics,
 } from './bindings';
+
+/** Section rhyme analysis as the backend delivers it (Serialize variant, S11). */
+export type SectionRhymeAnalysis = SectionRhymeAnalysis_Serialize;
 
 /** One rhyme suggestion of `rhymesFind` (non-null numbers, S10). */
 export interface RhymeSuggestion {
@@ -80,6 +90,8 @@ export interface RhymeSuggestion {
   matchedSyllables: number;
   /** Frequency rank (1 = most common) or `null`. */
   frequencyRank: number | null;
+  /** German noun candidate: display capitalized (S11, B22). */
+  capitalized: boolean;
 }
 
 /** One constant-tempo stretch of a variable-tempo grid (non-null floats, S06b). */
@@ -320,6 +332,10 @@ export interface Backend {
   phoneticsWord(language: SongLanguage, word: string): Promise<WordPhonetics | null>;
   /** Rhyme suggestions for a word, best first (S10). */
   rhymesFind(language: SongLanguage, word: string, query: RhymeQuery): Promise<RhymeSuggestion[]>;
+  /** Rhyme analysis of one section's lines (S11). */
+  analyzeRhymes(language: SongLanguage, lines: string[]): Promise<SectionRhymeAnalysis>;
+  /** Synonyms of a word (WordNet EN / OpenThesaurus DE, S11). */
+  findSynonyms(language: SongLanguage, word: string): Promise<string[]>;
   /** User pronunciation dictionary of a song language, sorted by word (S10). */
   userLexiconList(language: SongLanguage): Promise<UserLexiconEntry[]>;
   /** Adds or replaces a user dictionary entry; returns the new list. */

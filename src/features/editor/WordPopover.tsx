@@ -1,0 +1,284 @@
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { toast } from '@/components/ui/Toaster';
+import { Button } from '@/components/ui/Button';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/Dialog';
+import { Input } from '@/components/ui/Input';
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/Popover';
+import { useBackend } from '@/lib/backend';
+import type { WordPhonetics } from '@/lib/backend/types';
+import { describeError } from '@/lib/errors';
+import { syllableServiceFor } from '@/lib/phonetics/syllable-service';
+import { rhymeServiceFor } from '@/lib/rhyme/rhyme-service';
+import type { SongLanguage } from '@/lib/project/types';
+import { updateSettings, useSetting } from '@/store/settingsStore';
+import { useRhymeStore } from '@/store/rhymeStore';
+
+export interface WordAnchor {
+  word: string;
+  x: number;
+  y: number;
+}
+
+interface WordPopoverProps {
+  anchor: WordAnchor;
+  songLanguage: SongLanguage;
+  /** Rhyme group of the word in the current analysis, if any (S11). */
+  rhymeGroup: { letter: string | null; kind: string; key: string } | null;
+  onClose: () => void;
+  /** Refocus the editor after closing (keyboard path). */
+  onReturnFocus: () => void;
+}
+
+/** Stress pattern („●○○“) of a word's syllables. */
+export function stressGlyphs(word: WordPhonetics): string {
+  if (word.syllables.length === 0) return '';
+  return word.syllables.map((s) => (s.stress === 'none' ? '○' : '●')).join('');
+}
+
+/**
+ * Word details popover (plan S11): IPA, syllable display, stress pattern,
+ * rhyme group, plus „Aussprache anpassen…“ (user dictionary) and
+ * „Reime finden“ (opens the inspector's rhyme tab, pinned to this word).
+ * Hover opens it after a pause; the F2 command opens it at the cursor.
+ */
+export function WordPopover({
+  anchor,
+  songLanguage,
+  rhymeGroup,
+  onClose,
+  onReturnFocus,
+}: WordPopoverProps) {
+  const { t } = useTranslation();
+  const backend = useBackend();
+  const panelLayout = useSetting('panelLayout');
+  const [loaded, setLoaded] = useState<{
+    word: string;
+    value: WordPhonetics | null;
+    failed: boolean;
+  } | null>(null);
+  const [editingFor, setEditingFor] = useState<string | null>(null);
+  const [ipaDraft, setIpaDraft] = useState('');
+  const [syllableDraft, setSyllableDraft] = useState('');
+  const [saving, setSaving] = useState(false);
+  const details = loaded?.word === anchor.word && !loaded.failed ? loaded.value : null;
+  const failed = loaded?.word === anchor.word && loaded.failed;
+  const editing = editingFor === anchor.word;
+  const setEditing = (open: boolean) => {
+    setEditingFor(open ? anchor.word : null);
+  };
+
+  useEffect(() => {
+    let alive = true;
+    void backend
+      .phoneticsWord(songLanguage, anchor.word)
+      .then((result) => {
+        if (alive) setLoaded({ word: anchor.word, value: result, failed: false });
+      })
+      .catch(() => {
+        if (alive) setLoaded({ word: anchor.word, value: null, failed: true });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [anchor.word, anchor.x, anchor.y, songLanguage, backend]);
+
+  const openRhymes = () => {
+    useRhymeStore.getState().setPinnedWord(anchor.word);
+    void updateSettings({
+      panelLayout: { ...panelLayout, inspectorVisible: true, inspectorTab: 'rhymes' },
+    });
+    onClose();
+    onReturnFocus();
+  };
+
+  const savePronunciation = async () => {
+    setSaving(true);
+    try {
+      const syllables = syllableDraft.trim() === '' ? undefined : Number(syllableDraft);
+      if (
+        syllables !== undefined &&
+        (!Number.isInteger(syllables) || syllables < 1 || syllables > 20)
+      ) {
+        toast.error(t('wordPopover.invalidSyllables'));
+        return;
+      }
+      await backend.userLexiconSet(songLanguage, {
+        word: anchor.word,
+        ipa: ipaDraft.trim() === '' ? undefined : ipaDraft.trim(),
+        syllables,
+      });
+      syllableServiceFor(backend).invalidate(songLanguage);
+      rhymeServiceFor(backend).invalidate(songLanguage);
+      useRhymeStore.getState().bumpLexicon();
+      toast.success(t('wordPopover.saved'));
+      setEditing(false);
+      const refreshed = await backend.phoneticsWord(songLanguage, anchor.word);
+      setLoaded({ word: anchor.word, value: refreshed, failed: false });
+    } catch (error) {
+      toast.error(describeError(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const stress = details ? stressGlyphs(details) : '';
+
+  return (
+    <>
+      <Popover
+        open
+        onOpenChange={(open) => {
+          if (!open) onClose();
+        }}
+      >
+        <PopoverAnchor asChild>
+          <span
+            aria-hidden
+            className="pointer-events-none fixed size-0"
+            style={{ left: anchor.x, top: anchor.y }}
+          />
+        </PopoverAnchor>
+        <PopoverContent
+          side="bottom"
+          align="start"
+          aria-label={t('wordPopover.title', { word: anchor.word })}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+          }}
+          onInteractOutside={(event) => {
+            event.preventDefault();
+          }}
+        >
+          <div className="flex flex-col gap-2">
+            <p className="text-headline font-semibold break-all">
+              {anchor.word}
+              {rhymeGroup?.letter && (
+                <span className="ml-2 rounded-full border border-line-strong px-1.5 text-caption font-semibold text-fg-2">
+                  {t('wordPopover.rhymeGroup', { letter: rhymeGroup.letter })}
+                </span>
+              )}
+            </p>
+            {failed ? (
+              <p className="text-footnote text-warning">
+                {t('wordPopover.failed', { word: anchor.word })}
+              </p>
+            ) : details === null ? (
+              <p className="text-footnote text-fg-3">{t('wordPopover.loading')}</p>
+            ) : (
+              <dl className="flex flex-col gap-1 text-footnote">
+                {details.ipa && (
+                  <div className="flex gap-2">
+                    <dt className="w-20 shrink-0 text-fg-3">{t('wordPopover.ipa')}</dt>
+                    <dd className="font-mono text-body">/{details.ipa}/</dd>
+                  </div>
+                )}
+                <div className="flex gap-2">
+                  <dt className="w-20 shrink-0 text-fg-3">{t('wordPopover.syllables')}</dt>
+                  <dd>
+                    {details.hyphenation.join('·')}
+                    {stress && (
+                      <span className="ml-2" aria-label={t('wordPopover.stress')}>
+                        {stress}
+                      </span>
+                    )}
+                  </dd>
+                </div>
+                <div className="flex gap-2">
+                  <dt className="w-20 shrink-0 text-fg-3">{t('wordPopover.count')}</dt>
+                  <dd>{t('shell.editor.syllables', { count: details.syllableCount })}</dd>
+                </div>
+                {details.vowels.length > 0 && (
+                  <div className="flex gap-2">
+                    <dt className="w-20 shrink-0 text-fg-3">{t('wordPopover.vowels')}</dt>
+                    <dd className="font-mono">{details.vowels.join(' · ')}</dd>
+                  </div>
+                )}
+                <div className="flex gap-2">
+                  <dt className="w-20 shrink-0 text-fg-3">{t('wordPopover.source')}</dt>
+                  <dd>{t(`phonetics.source.${details.source}`)}</dd>
+                </div>
+                {rhymeGroup && (
+                  <div className="flex gap-2">
+                    <dt className="w-20 shrink-0 text-fg-3">{t('wordPopover.rhyme')}</dt>
+                    <dd>{t(`rhymeKind.${rhymeGroup.kind}`, { defaultValue: rhymeGroup.kind })}</dd>
+                  </div>
+                )}
+              </dl>
+            )}
+            <div className="flex gap-2 pt-1">
+              <Button
+                size="sm"
+                onClick={() => {
+                  setIpaDraft(details?.ipa ?? '');
+                  setSyllableDraft(details ? String(details.syllableCount) : '');
+                  setEditing(true);
+                }}
+              >
+                {t('wordPopover.adjust')}
+              </Button>
+              <Button size="sm" variant="secondary" onClick={openRhymes}>
+                {t('wordPopover.findRhymes')}
+              </Button>
+            </div>
+          </div>
+        </PopoverContent>
+      </Popover>
+      <Dialog
+        open={editing}
+        onOpenChange={(open) => {
+          if (!open) setEditing(false);
+        }}
+      >
+        <DialogContent>
+          <DialogTitle>{t('wordPopover.adjustTitle', { word: anchor.word })}</DialogTitle>
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void savePronunciation();
+            }}
+          >
+            <p className="text-footnote text-fg-2">{t('wordPopover.adjustHint')}</p>
+            <label className="flex flex-col gap-1 text-footnote text-fg-2">
+              {t('wordPopover.ipaLabel')}
+              <Input
+                value={ipaDraft}
+                onChange={(event) => {
+                  setIpaDraft(event.target.value);
+                }}
+                placeholder={t('wordPopover.ipaPlaceholder')}
+              />
+            </label>
+            <label className="flex flex-col gap-1 text-footnote text-fg-2">
+              {t('wordPopover.syllablesLabel')}
+              <Input
+                type="number"
+                min={1}
+                max={20}
+                value={syllableDraft}
+                onChange={(event) => {
+                  setSyllableDraft(event.target.value);
+                }}
+              />
+            </label>
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setEditing(false);
+                }}
+              >
+                {t('wordPopover.cancel')}
+              </Button>
+              <Button type="submit" disabled={saving}>
+                {t('wordPopover.save')}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

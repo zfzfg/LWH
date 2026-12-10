@@ -107,6 +107,7 @@ export function buildMenuModel(
     sep,
     cmd('edit.find'),
     cmd('edit.replace'),
+    cmd('edit.wordInfo'),
   ]);
 
   const view = sub('menu.view', [
@@ -119,6 +120,15 @@ export function buildMenuModel(
     cmd('view.followPlayhead'),
     sep,
     cmd('view.vocalSpace'),
+    sub('menu.rhymes', [
+      cmd('view.rhymeOff'),
+      cmd('view.rhymeEnd'),
+      cmd('view.rhymeAll'),
+      cmd('view.rhymeVowels'),
+      sep,
+      cmd('view.rhymeModeCycle'),
+      cmd('view.openRhymes'),
+    ]),
     sep,
     cmd('view.lyricsLarger'),
     cmd('view.lyricsSmaller'),

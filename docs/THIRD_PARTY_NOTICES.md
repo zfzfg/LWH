@@ -27,3 +27,12 @@ Erzeugt mit `python tools/lexicon/build.py` aus festen Commits (reproduzierbar, 
 | Trennmuster Amerikanisches Englisch (hyph-en-us)                     | `hyph_en_us.pat`, `hyph_en_us.hyp` | freie Weitergabe mit Hinweis (Gerard D.C. Kuiken)              | <https://github.com/hyphenation/tex-hyphen> (`5684c0f5`)    | 2026-12-10 | [Notice-hyph-en-us.txt](licenses/Notice-hyph-en-us.txt)                     |
 
 `de_lexicon.tsv` (deutsche Lehnwörter und Ausnahmen) ist eigene LWH-Datenarbeit und keine Drittanbieter-Quelle. Keine GPL-Daten (D15).
+
+## Synonym-Daten (S11)
+
+Erzeugt mit `python tools/lexicon/build.py` aus festen Commits (reproduzierbar, `--check` prüft die eingecheckten Dateien).
+
+| Daten                                                                                                    | Datei(en)                                                                                    | Lizenz                                | Quelle (Commit)                                            | Abgerufen  | Lizenztext                                                                        |
+| -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------------- | ---------- | --------------------------------------------------------------------------------- |
+| WordNet (Synsets → `word<TAB>Synonyme`, nur Häufigkeitswörter als Schlüssel)                             | `en_synonyms.tsv` (in `lwh-core` eingebettet)                                                | BSD-artig (Princeton WordNet License) | <https://github.com/nltk/nltk_data> (Mirror, `550b6625`)   | 2026-12-10 | [WordNet-LICENSE.txt](licenses/WordNet-LICENSE.txt)                               |
+| Deutscher Thesaurus (OpenThesaurus-Ableitung über LibreOffice `th_de_DE_v2.dat`, Oberbegriffe gefiltert) | `src-tauri/resources/de_synonyms.tsv` (**separate, austauschbare Datei**, nicht eingebettet) | LGPL-2.1                              | <https://github.com/LibreOffice/dictionaries> (`79195b01`) | 2026-12-10 | LGPL-2.1 – die Datendatei liegt als Bundle-Ressource bei und ist ersetzbar (§4.5) |

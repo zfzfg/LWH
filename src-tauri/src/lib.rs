@@ -118,7 +118,7 @@ fn setup<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error
         log::warn!("could not apply saved audio volume at startup: {err}");
     }
     let recents = RecentStore::load(paths.recent_projects_file());
-    load_phonetics(&paths);
+    load_phonetics(&paths, find_german_synonyms(app));
     let pending = find_project_arg(std::env::args());
 
     app.manage(AppState {
@@ -138,13 +138,47 @@ fn setup<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error
     Ok(())
 }
 
+/// Finds the separate German synonym data file (LGPL resource, plan S11):
+/// installed builds resolve it through the bundle resources, dev builds fall
+/// back to the checked-in file next to this crate.
+fn find_german_synonyms<R: Runtime>(app: &AppHandle<R>) -> Option<std::path::PathBuf> {
+    let mut candidates = Vec::new();
+    if let Ok(dir) = app.path().resource_dir() {
+        candidates.push(dir.join("de_synonyms.tsv"));
+    }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+    {
+        candidates.push(dir.join("de_synonyms.tsv"));
+        candidates.push(dir.join("resources").join("de_synonyms.tsv"));
+    }
+    if cfg!(debug_assertions) {
+        candidates.push(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("resources")
+                .join("de_synonyms.tsv"),
+        );
+    }
+    candidates.into_iter().find(|path| path.is_file())
+}
+
 /// Loads the user pronunciation dictionary and warms the lexica and rhyme
 /// indexes on a background thread, so the first editor analysis and rhyme
 /// search do not pay for it (plan S10).
-fn load_phonetics(paths: &AppPaths) {
+fn load_phonetics(paths: &AppPaths, german_synonyms: Option<std::path::PathBuf>) {
     let engine = lwh_core::phonetics::engine();
     if let Err(err) = lwh_core::phonetics::load_user_lexicon(engine, &paths.user_lexicon_file()) {
         log::warn!("user lexicon unreadable, starting without it: {err}");
+    }
+    match german_synonyms {
+        Some(path) => match lwh_core::phonetics::synonyms::load_index_file(&path) {
+            Ok(index) => {
+                log::debug!("German synonyms loaded ({} words)", index.len());
+                engine.set_synonyms_de(index);
+            }
+            Err(err) => log::warn!("German synonyms unreadable, continuing without: {err}"),
+        },
+        None => log::warn!("German synonym resource not found, continuing without it"),
     }
     let spawned = std::thread::Builder::new()
         .name("phonetics-warmup".into())

@@ -17,7 +17,9 @@ pub mod inventory;
 pub mod lexicon;
 pub mod numbers;
 pub mod rhyme;
+pub mod rhyme_analysis;
 pub mod syllabify;
+pub mod synonyms;
 pub mod tokenize;
 
 use serde::{Deserialize, Serialize};
@@ -32,6 +34,10 @@ pub use engine::{
 pub use heuristic::{HeuristicBackend, count_word_syllables, tokenize_words};
 pub use inventory::Stress;
 pub use rhyme::{RhymeKind, RhymeScore, rhyme_score};
+pub use rhyme_analysis::{
+    LineRhymeInfo, RhymeGroupInfo, RhymeRole, RhymeSpan, SectionRhymeAnalysis, VowelSpan,
+};
+pub use synonyms::SynonymIndex;
 
 /// Most lines a single analysis request may carry (guards the IPC boundary).
 pub const MAX_LINES_PER_REQUEST: usize = 10_000;

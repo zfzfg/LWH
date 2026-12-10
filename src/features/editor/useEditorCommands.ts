@@ -22,10 +22,76 @@ export function nextLyricsFontSize(
  * Editor commands (S07, plan D30): find/replace, lyrics font size, section
  * jumps (⌥⌘↑/↓ · Strg+Alt+↑/↓) and „Lyrics mitlaufen lassen“.
  */
+const RHYME_MODES = ['off', 'end', 'all', 'vowels'] as const;
+
 export function useEditorCommands(): void {
   const hasSections = useProjectStore((s) => (s.project?.sections.length ?? 0) > 0);
   const fontSize = useSetting('editorFontSize');
   const follow = useEditorUiStore((s) => s.followLyrics);
+  const rhymeMode = useSetting('rhymeMode');
+  const panelLayout = useSetting('panelLayout');
+
+  // Rhyme highlighting modes (S11): menu checks follow the setting.
+  const setMode = (mode: (typeof RHYME_MODES)[number]) => {
+    void updateSettings({ rhymeMode: mode });
+  };
+  useCommand(
+    'view.rhymeOff',
+    () => {
+      setMode('off');
+    },
+    {
+      enabled: hasSections,
+      checked: rhymeMode === 'off',
+    },
+  );
+  useCommand(
+    'view.rhymeEnd',
+    () => {
+      setMode('end');
+    },
+    {
+      enabled: hasSections,
+      checked: rhymeMode === 'end',
+    },
+  );
+  useCommand(
+    'view.rhymeAll',
+    () => {
+      setMode('all');
+    },
+    {
+      enabled: hasSections,
+      checked: rhymeMode === 'all',
+    },
+  );
+  useCommand(
+    'view.rhymeVowels',
+    () => {
+      setMode('vowels');
+    },
+    {
+      enabled: hasSections,
+      checked: rhymeMode === 'vowels',
+    },
+  );
+  useCommand(
+    'view.rhymeModeCycle',
+    () => {
+      const index = RHYME_MODES.indexOf(rhymeMode);
+      setMode(RHYME_MODES[(index + 1) % RHYME_MODES.length] ?? 'end');
+    },
+    { enabled: hasSections },
+  );
+  useCommand(
+    'view.openRhymes',
+    () => {
+      void updateSettings({
+        panelLayout: { ...panelLayout, inspectorVisible: true, inspectorTab: 'rhymes' },
+      });
+    },
+    { enabled: hasSections },
+  );
 
   useCommand(
     'edit.find',

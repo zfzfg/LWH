@@ -18,5 +18,7 @@
   "countInEnabled": false,
   "countInBars": 1,
   "stageTextScale": 100,
-  "countAdlibs": true
+  "countAdlibs": true,
+  "rhymeMode": "end",
+  "flowWarnPerSecond": 7
 }

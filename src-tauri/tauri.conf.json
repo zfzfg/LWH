@@ -31,6 +31,7 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "resources": ["resources/de_synonyms.tsv"],
     "fileAssociations": [
       {
         "ext": ["lwh"],

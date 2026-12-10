@@ -55,6 +55,22 @@ describe('SyllableService', () => {
     expect(service.get('en', 'one')).toBeDefined();
   });
 
+  it('invalidate drops one language and notifies listeners (S11)', async () => {
+    const { analyze } = fakeAnalyze();
+    const service = new SyllableService(analyze, 0);
+    const listener = vi.fn();
+    service.subscribe(listener);
+    service.request('de', ['Regen']);
+    service.request('en', ['rain']);
+    await service.flush();
+    expect(service.get('de', 'Regen')).toBeDefined();
+    listener.mockClear();
+    service.invalidate('de');
+    expect(service.get('de', 'Regen')).toBeUndefined();
+    expect(service.get('en', 'rain')).toBeDefined();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
   it('retries after a failed analysis without throwing', async () => {
     let fail = true;
     const service = new SyllableService((language, lines) => {

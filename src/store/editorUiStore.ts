@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { FlowTarget } from '@/lib/backend/bindings';
 import type { FindOptions } from '@/lib/editor/find';
 
 export type FindMode = 'find' | 'replace';
@@ -10,8 +11,11 @@ interface EditorUiState {
   find: { open: boolean; mode: FindMode; nonce: number };
   /** Search options (persisted per project in S09, B20). */
   findOptions: FindOptions;
+  /** Flow density target of the open project (S11, persisted in `project.ui`). */
+  flowTarget: FlowTarget;
   setFollowLyrics: (follow: boolean) => void;
   setFindOptions: (options: Partial<FindOptions>) => void;
+  setFlowTarget: (target: FlowTarget) => void;
   openFind: (mode: FindMode) => void;
   closeFind: () => void;
 }
@@ -21,6 +25,10 @@ export const useEditorUiStore = create<EditorUiState>((set) => ({
   followLyrics: true,
   find: { open: false, mode: 'find', nonce: 0 },
   findOptions: { caseSensitive: false, wholeWord: false },
+  flowTarget: 'normal',
+  setFlowTarget: (flowTarget) => {
+    set({ flowTarget });
+  },
   setFollowLyrics: (followLyrics) => {
     set({ followLyrics });
   },

@@ -4,10 +4,15 @@ import { EditorView, keymap, placeholder, type KeyBinding } from '@codemirror/vi
 import { memo, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useOptionalBackend } from '@/lib/backend';
+import type { SectionRhymeAnalysis } from '@/lib/backend/types';
 import { lineStartSec } from '@/lib/editor/line-timing';
 import { lineSyllables } from '@/lib/phonetics/heuristic-syllables';
 import { syllableServiceFor } from '@/lib/phonetics/syllable-service';
 import { usePlatform } from '@/lib/platform';
+import { RhymeColorAssignment } from '@/lib/rhyme/color-assignment';
+import { computeLineFlows, type FlowTarget, type LineFlow } from '@/lib/rhyme/flow';
+import { rhymeServiceFor } from '@/lib/rhyme/rhyme-service';
+import { wordAtOffset } from '@/lib/rhyme/word-at';
 import type { Section, SongLanguage } from '@/lib/project/types';
 import {
   DropdownMenu,
@@ -17,17 +22,37 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/DropdownMenu';
 import { playFrom, seekAudio } from '@/store/audioStore';
+import { useEditorUiStore } from '@/store/editorUiStore';
 import { useProjectStore } from '@/store/projectStore';
+import { useRhymeStore } from '@/store/rhymeStore';
 import { useSetting } from '@/store/settingsStore';
 import { nudgeLineTiming, removeLineOverride } from '@/store/timing-actions';
+import { useCommand } from '@/lib/shortcuts/command-bus';
 import { mapTimingThroughChanges } from './cm/timing-follow';
 import { editorKeymap } from './cm/editor-keymap';
 import { focusSectionEditor, registerEditor } from './cm/editor-registry';
-import { sectionExtensions, setLineContext } from './cm/section-extensions';
+import {
+  sectionExtensions,
+  setLineContext,
+  type LineGutterInfo,
+  type RhymeMarkDisplay,
+} from './cm/section-extensions';
 import { noteTyping } from './typing-state';
+import { WordPopover, type WordAnchor } from './WordPopover';
 
 /** Marks transactions that mirror store changes into the editor (no echo, no history). */
 const fromStore = Annotation.define<boolean>();
+
+/** Stable marker colours per section (S11); survives editor recreation. */
+const rhymeColors = new RhymeColorAssignment();
+
+interface WordPopState extends WordAnchor {
+  from: number;
+  to: number;
+  line: number;
+  start: number;
+  end: number;
+}
 
 /** Minimal change that turns `from` into `to` (keeps the cursor where text is unchanged). */
 export function minimalChange(
@@ -90,20 +115,182 @@ export const SectionEditor = memo(function SectionEditor({
   const { t, i18n } = useTranslation();
   const backend = useOptionalBackend();
   const countAdlibs = useSetting('countAdlibs');
+  const rhymeMode = useSetting('rhymeMode');
+  const flowWarnPerSecond = useSetting('flowWarnPerSecond');
+  const flowTarget: FlowTarget = useEditorUiStore((s) => s.flowTarget);
   const platform = usePlatform();
   const hostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<EditorView | null>(null);
   const compartments = useRef({ attributes: new Compartment(), placeholder: new Compartment() });
   // Latest props for long-lived editor callbacks.
   const latest = useRef({ section, songLanguage, previousSectionId, nextSectionId, backend });
+  // Latest rhyme analysis + its text and colour assignment (S11).
+  const rhymeRef = useRef<{
+    text: string;
+    analysis: SectionRhymeAnalysis;
+    colors: Map<number, number>;
+  } | null>(null);
+  const knownGroupKeys = useRef<Set<string>>(new Set());
+  const hoveredGroupRef = useRef<number | null>(null);
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Timing menu of a line (gutter right-click or Shift+F10, S08).
   const [lineMenu, setLineMenu] = useState<{ line: number; x: number; y: number } | null>(null);
+  const [wordPop, setWordPop] = useState<WordPopState | null>(null);
   useEffect(() => {
     latest.current = { section, songLanguage, previousSectionId, nextSectionId, backend };
   });
 
   const sectionId = section.id;
   const grid = useProjectStore((s) => s.project?.grid ?? null);
+  const isSelected = useProjectStore((s) => s.selectedSectionId === section.id);
+
+  /** Recomputes right-gutter info (schema, syllables, flow) and pushes it in. */
+  const pushLineInfo = (view: EditorView) => {
+    const { section: current, backend: b } = latest.current;
+    const lines = current.lyrics.split('\n');
+    const service = b ? syllableServiceFor(b) : null;
+    const syllablesByLine = lines.map((text) => {
+      const phonetics = service?.peek(songLanguage, text);
+      return phonetics ? lineSyllables(phonetics, countAdlibs) : undefined;
+    });
+    const gridNow = useProjectStore.getState().project?.grid ?? null;
+    const flows: Map<number, LineFlow> = gridNow
+      ? computeLineFlows({
+          syllablesByLine,
+          grid: gridNow,
+          section: current,
+          warnPerSecond: flowWarnPerSecond,
+        })
+      : new Map<number, LineFlow>();
+    const analysis = rhymeRef.current?.text === current.lyrics ? rhymeRef.current.analysis : null;
+    const colors = rhymeRef.current?.colors ?? new Map<number, number>();
+    const infoByLine = new Map<number, LineGutterInfo>();
+    const fmt = (value: number) =>
+      new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(value);
+    lines.forEach((_text, lineIndex) => {
+      const syllables = syllablesByLine[lineIndex];
+      if (syllables === undefined) return;
+      const flow = flows.get(lineIndex);
+      const lineAnalysis = analysis?.lines.find((l) => l.line === lineIndex);
+      const schema = lineAnalysis?.schema ?? null;
+      const groupColors = lineAnalysis?.group ?? null;
+      const titleParts = [t('shell.editor.syllables', { count: syllables })];
+      if (flow && gridNow) {
+        titleParts.push(
+          t('shell.editor.flow.title', {
+            perBeat: fmt(flow.perBeat),
+            perSecond: fmt(flow.perSecond),
+            bpm: fmt(gridNow.bpm),
+          }),
+        );
+        if (flow.deltaPerBeat !== null && Math.abs(flow.deltaPerBeat) >= 0.05) {
+          titleParts.push(
+            t('shell.editor.flow.delta', {
+              delta: `${flow.deltaPerBeat > 0 ? '+' : ''}${fmt(flow.deltaPerBeat)}`,
+            }),
+          );
+        }
+        if (flow.level !== 'ok') {
+          titleParts.push(t(`shell.editor.flow.level.${flow.level}`));
+        } else {
+          titleParts.push(
+            t('shell.editor.flow.targetHit', {
+              target: t(`shell.editor.flow.targets.${flowTarget}`),
+            }),
+          );
+        }
+      }
+      const stressPattern =
+        rhymeMode === 'vowels' && lineAnalysis
+          ? lineAnalysis.stressPattern.length > 14
+            ? `${lineAnalysis.stressPattern.slice(0, 14)}…`
+            : lineAnalysis.stressPattern
+          : null;
+      infoByLine.set(lineIndex, {
+        syllables,
+        schema,
+        schemaColorIndex: schema && groupColors !== null ? (colors.get(groupColors) ?? null) : null,
+        flowFill: rhymeMode === 'vowels' ? null : (flow?.fill ?? null),
+        flowLevel: flow?.level ?? null,
+        stressPattern,
+        title: titleParts.join(' · '),
+      } satisfies LineGutterInfo);
+    });
+    view.dispatch({ effects: setLineContext.of({ lineInfo: infoByLine }) });
+  };
+
+  /** Pushes marks of a fresh analysis into the editor (S11). */
+  const pushRhymeMarks = (
+    view: EditorView,
+    analysis: SectionRhymeAnalysis,
+    analysisText: string,
+  ) => {
+    const colors = rhymeColors.assign(sectionId, analysis.groups);
+    const known = knownGroupKeys.current;
+    const groupKey = new Map(analysis.groups.map((g) => [g.id, g.key]));
+    const marks: RhymeMarkDisplay[] = analysis.spans.map((span) => ({
+      line: span.line,
+      start: span.start,
+      end: span.end,
+      group: span.group,
+      colorIndex: colors.get(span.group) ?? 0,
+      role: span.role,
+      isNew: !known.has(groupKey.get(span.group) ?? ''),
+    }));
+    for (const group of analysis.groups) known.add(group.key);
+    rhymeRef.current = { text: analysisText, analysis, colors };
+    view.dispatch({
+      effects: setLineContext.of({
+        rhymeMarks: marks,
+        vowelMarks: analysis.vowels,
+        rhymeMode,
+      }),
+    });
+    pushLineInfo(view);
+  };
+
+  /** Opens the word popover for the word at `offset` (hover pause or F2). */
+  const openWordPopAt = (view: EditorView, offset: number): boolean => {
+    const word = wordAtOffset(view.state.doc.toString(), offset);
+    if (!word) {
+      setWordPop(null);
+      return false;
+    }
+    const coords = view.coordsAtPos(word.from);
+    setWordPop({
+      word: word.word,
+      line: word.line,
+      start: word.start,
+      end: word.end,
+      from: word.from,
+      to: word.to,
+      x: coords?.left ?? 0,
+      y: coords?.bottom ?? 0,
+    });
+    return true;
+  };
+
+  const clearHover = (view: EditorView | null) => {
+    if (hoverTimer.current) {
+      clearTimeout(hoverTimer.current);
+      hoverTimer.current = null;
+    }
+    if (hoveredGroupRef.current !== null) {
+      hoveredGroupRef.current = null;
+      view?.dispatch({ effects: setLineContext.of({ hoveredGroup: null }) });
+    }
+  };
+
+  // F2 / menu: word details of the word at the cursor (S11).
+  useCommand(
+    'edit.wordInfo',
+    () => {
+      const view = viewRef.current;
+      if (!view) return;
+      openWordPopAt(view, view.state.selection.main.head);
+    },
+    { enabled: isSelected },
+  );
 
   // Create the editor once per section.
   useEffect(() => {
@@ -176,9 +363,51 @@ export const SectionEditor = memo(function SectionEditor({
                 mapped === timing ? undefined : [...mapped],
               );
           }),
+          EditorView.updateListener.of((update) => {
+            // Cursor word for the rhyme tab + popover (S11): only while this
+            // editor has focus; the store dedupes unchanged words.
+            if (!update.selectionSet && !update.docChanged) return;
+            if (!update.view.hasFocus) return;
+            const word = wordAtOffset(
+              update.view.state.doc.toString(),
+              update.view.state.selection.main.head,
+            );
+            useRhymeStore.getState().setCursorWord(word ? { ...word, sectionId } : null);
+          }),
           EditorView.domEventHandlers({
             focus: () => {
               useProjectStore.getState().setSelectedSection(latest.current.section.id);
+              return false;
+            },
+            mousemove: (event, view) => {
+              // Hover: highlight the whole rhyme group immediately, open the
+              // word popover after a short pause (S11).
+              const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+              if (pos === null) return false;
+              const word = wordAtOffset(view.state.doc.toString(), pos);
+              const rhymeState = rhymeRef.current;
+              const analysis =
+                rhymeState?.text === view.state.doc.toString() ? rhymeState.analysis : null;
+              const span = word
+                ? analysis?.spans.find(
+                    (s) => s.line === word.line && word.start >= s.start && word.start < s.end,
+                  )
+                : undefined;
+              const group = span?.group ?? null;
+              if (group !== hoveredGroupRef.current) {
+                hoveredGroupRef.current = group;
+                view.dispatch({ effects: setLineContext.of({ hoveredGroup: group }) });
+              }
+              if (hoverTimer.current) clearTimeout(hoverTimer.current);
+              hoverTimer.current = setTimeout(() => {
+                hoverTimer.current = null;
+                openWordPopAt(view, pos);
+              }, 450);
+              return false;
+            },
+            mouseleave: (_event, view) => {
+              clearHover(view);
+              setWordPop(null);
               return false;
             },
           }),
@@ -271,6 +500,8 @@ export const SectionEditor = memo(function SectionEditor({
     if (!view || !backend) return;
     const service = syllableServiceFor(backend);
     const push = () => {
+      // After an invalidation (user dictionary) the shown lines re-request.
+      service.request(songLanguage, latest.current.section.lyrics.split('\n'));
       view.dispatch({
         effects: setLineContext.of({
           syllablesOf: (text) => {
@@ -279,16 +510,57 @@ export const SectionEditor = memo(function SectionEditor({
           },
         }),
       });
+      pushLineInfo(view);
     };
     push();
     const unsubscribe = service.subscribe(push);
     return unsubscribe;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pushLineInfo reads refs/store by design
   }, [backend, songLanguage, countAdlibs]);
 
   useEffect(() => {
     if (!backend) return;
     syllableServiceFor(backend).request(songLanguage, section.lyrics.split('\n'));
   }, [backend, songLanguage, section.lyrics]);
+
+  const lexiconNonce = useRhymeStore((s) => s.lexiconNonce);
+
+  // Rhyme analysis after a typing pause (S11): debounced per section inside
+  // the service; off mode skips the backend call but keeps the flow gutter.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || !backend) return;
+    if (rhymeMode === 'off') {
+      rhymeRef.current = null;
+      view.dispatch({
+        effects: setLineContext.of({ rhymeMarks: [], vowelMarks: [], rhymeMode }),
+      });
+      pushLineInfo(view);
+      return;
+    }
+    let cancelled = false;
+    const text = section.lyrics;
+    void rhymeServiceFor(backend)
+      .analyzeSection(sectionId, songLanguage, text)
+      .then((analysis) => {
+        if (cancelled) return;
+        // Only paint when the analyzed text is still the editor text.
+        if (view.state.doc.toString() !== text) return;
+        pushRhymeMarks(view, analysis, text);
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- helpers read refs/store by design
+  }, [backend, songLanguage, section.lyrics, rhymeMode, sectionId, lexiconNonce]);
+
+  // Flow gutter reacts to grid/target/threshold changes even without typing.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || !backend) return;
+    pushLineInfo(view);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- helper reads refs/store by design
+  }, [backend, grid, flowWarnPerSecond, countAdlibs, flowTarget, rhymeMode, section.lyrics]);
 
   const menuLine = lineMenu?.line ?? 0;
   const hasOverride = section.timing.some((x) => x.line === menuLine);
@@ -299,9 +571,31 @@ export const SectionEditor = memo(function SectionEditor({
     viewRef.current?.focus();
   };
 
+  const wordGroup = (() => {
+    if (!wordPop) return null;
+    const analysis = rhymeRef.current?.text === section.lyrics ? rhymeRef.current.analysis : null;
+    const span = analysis?.spans.find(
+      (s) => s.line === wordPop.line && wordPop.start >= s.start && wordPop.start < s.end,
+    );
+    if (!span) return null;
+    const group = analysis?.groups.find((g) => g.id === span.group);
+    return group ? { letter: group.letter ?? null, kind: group.kind, key: group.key } : null;
+  })();
+
   return (
     <>
       <div ref={hostRef} className="lwh-section-editor" data-section-editor={sectionId} />
+      {wordPop && (
+        <WordPopover
+          anchor={{ word: wordPop.word, x: wordPop.x, y: wordPop.y }}
+          songLanguage={songLanguage}
+          rhymeGroup={wordGroup}
+          onClose={() => {
+            setWordPop(null);
+          }}
+          onReturnFocus={() => viewRef.current?.focus()}
+        />
+      )}
       <DropdownMenu open={lineMenu !== null} onOpenChange={closeMenu}>
         <DropdownMenuTrigger asChild>
           <span

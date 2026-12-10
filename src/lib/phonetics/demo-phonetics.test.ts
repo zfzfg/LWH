@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MockBackend } from '@/lib/backend/mock-backend';
-import { demoPhoneticsWord, demoRhymes } from './demo-phonetics';
+import { demoPhoneticsWord, demoRhymeAnalysis, demoRhymes, demoSynonyms } from './demo-phonetics';
 
 describe('demo phonetics (browser stand-in for the S10 engine)', () => {
   it('describes words with heuristic counts and user overrides', () => {
@@ -36,5 +36,29 @@ describe('demo phonetics (browser stand-in for the S10 engine)', () => {
     expect((await backend.phoneticsWord('de', 'yallah'))?.source).toBe('user');
     expect(await backend.userLexiconRemove('de', 'YALLAH')).toEqual([]);
     expect(await backend.rhymesFind('en', 'fire', { kinds: [] })).not.toHaveLength(0);
+  });
+
+  it('analyses section rhymes with scheme letters and vowels (S11)', () => {
+    const result = demoRhymeAnalysis('de', [
+      'der Regen fällt hernieder',
+      'ich singe leis ein Lieder',
+      'die Nacht ist kalt',
+      'kein Stern mehr strahlt',
+    ]);
+    const endSpans = result.spans.filter((s) => s.role === 'end');
+    expect(endSpans).toHaveLength(4);
+    expect(result.lines.map((l) => l.schema)).toContain('A');
+    expect(new Set(endSpans.map((s) => s.group)).size).toBeGreaterThanOrEqual(2);
+    expect(result.vowels.length).toBeGreaterThan(0);
+    expect(result.vowels.some((v) => v.stressed)).toBe(true);
+    expect(result.lines[0]?.stressPattern).toContain('●');
+  });
+
+  it('marks German noun candidates as capitalized and knows demo synonyms (S11)', () => {
+    const regen = demoRhymes('de', 'Segen', { kinds: [] });
+    expect(regen.find((r) => r.word === 'regen')?.capitalized).toBe(true);
+    expect(demoSynonyms('de', 'Nacht')).toEqual(['Dunkelheit']);
+    expect(demoSynonyms('en', 'happy')).toContain('glad');
+    expect(demoSynonyms('de', 'unbekanntxx')).toEqual([]);
   });
 });

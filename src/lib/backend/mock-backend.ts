@@ -9,7 +9,12 @@ import { renderMockTextExport } from '@/lib/export/text-export';
 import { beatTimeSec, countInSeconds } from '@/lib/grid/grid-math';
 import { barStartSec, type Grid, type Project, type SongLanguage } from '@/lib/project/types';
 import { analyzeLineHeuristic } from '@/lib/phonetics/heuristic-syllables';
-import { demoPhoneticsWord, demoRhymes } from '@/lib/phonetics/demo-phonetics';
+import {
+  demoPhoneticsWord,
+  demoRhymeAnalysis,
+  demoRhymes,
+  demoSynonyms,
+} from '@/lib/phonetics/demo-phonetics';
 import type { LinePhonetics, RhymeQuery, UserLexiconEntry, WordPhonetics } from './bindings';
 import type {
   AnalysisProgress,
@@ -199,6 +204,11 @@ export function applySettingsPatch(settings: Settings, patch: SettingsPatch): Se
       SETTINGS_LIMITS.stageTextScale,
     ),
     countAdlibs: patch.countAdlibs ?? settings.countAdlibs,
+    rhymeMode: patch.rhymeMode ?? settings.rhymeMode,
+    flowWarnPerSecond: clamp(
+      patch.flowWarnPerSecond ?? settings.flowWarnPerSecond,
+      SETTINGS_LIMITS.flowWarnPerSecond,
+    ),
     panelLayout: {
       ...layout,
       sidebarWidth: clamp(layout.sidebarWidth, SETTINGS_LIMITS.sidebarWidth),
@@ -1025,6 +1035,16 @@ export class MockBackend implements Backend {
   rhymesFind(language: SongLanguage, word: string, query: RhymeQuery): Promise<RhymeSuggestion[]> {
     this.calls.push(`rhymesFind:${language}:${word}`);
     return Promise.resolve(demoRhymes(language, word, query));
+  }
+
+  analyzeRhymes(language: SongLanguage, lines: string[]) {
+    this.calls.push(`analyzeRhymes:${language}:${String(lines.length)}`);
+    return Promise.resolve(demoRhymeAnalysis(language, lines));
+  }
+
+  findSynonyms(language: SongLanguage, word: string): Promise<string[]> {
+    this.calls.push(`findSynonyms:${language}:${word}`);
+    return Promise.resolve(demoSynonyms(language, word));
   }
 
   private sortedLexicon(language: SongLanguage): UserLexiconEntry[] {

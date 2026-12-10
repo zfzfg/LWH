@@ -43,6 +43,46 @@ export function focusedEditor(): { sectionId: string; view: EditorView } | null 
 }
 
 /**
+ * Replaces an exact range of one section editor with `text` (rhyme/synonym
+ * suggestion from the inspector, S11). Undoable through the editor history.
+ */
+export function replaceRangeInEditor(
+  sectionId: string,
+  from: number,
+  to: number,
+  text: string,
+): boolean {
+  const view = views.get(sectionId);
+  if (!view) return false;
+  view.dispatch({
+    changes: { from, to, insert: text },
+    selection: { anchor: from + text.length },
+    userEvent: 'input.rhymeReplace',
+    scrollIntoView: true,
+  });
+  view.focus();
+  return true;
+}
+
+/**
+ * Inserts `text` at the cursor of the focused editor (or the given section's
+ * editor), replacing a non-empty selection. Returns false without a target.
+ */
+export function insertAtCursor(sectionId: string | null, text: string): boolean {
+  const target = (sectionId ? views.get(sectionId) : undefined) ?? focusedEditor()?.view;
+  if (!target) return false;
+  const { from, to } = target.state.selection.main;
+  target.dispatch({
+    changes: { from, to, insert: text },
+    selection: { anchor: from + text.length },
+    userEvent: 'input.rhymeInsert',
+    scrollIntoView: true,
+  });
+  target.focus();
+  return true;
+}
+
+/**
  * Focuses a section editor with the cursor at its start or end; `column`
  * keeps the horizontal position when moving between sections with ↑/↓.
  */

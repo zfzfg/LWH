@@ -1,0 +1,298 @@
+import { Pin, PinOff } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { IconButton } from '@/components/ui/IconButton';
+import { Input } from '@/components/ui/Input';
+import { ScrollArea } from '@/components/ui/ScrollArea';
+import { Select } from '@/components/ui/Select';
+import { useBackend } from '@/lib/backend';
+import type { RhymeKind, RhymeSuggestion } from '@/lib/backend/types';
+import { cn } from '@/lib/utils/cn';
+import {
+  focusedEditor,
+  insertAtCursor,
+  replaceRangeInEditor,
+} from '@/features/editor/cm/editor-registry';
+import { useProjectStore } from '@/store/projectStore';
+import { useRhymeStore } from '@/store/rhymeStore';
+
+const KIND_FILTERS: readonly RhymeKind[] = ['perfect', 'slant', 'assonance'];
+type SyllableFilter = '' | '1' | '2' | '3' | '4+';
+
+/** Display form of a rhyme candidate (German nouns capitalized, B22/S11). */
+export function displayCandidate(candidate: RhymeSuggestion): string {
+  if (!candidate.capitalized || candidate.word.length === 0) return candidate.word;
+  return candidate.word.charAt(0).toUpperCase() + candidate.word.slice(1);
+}
+
+function KindBadge({ kind }: { kind: RhymeKind }) {
+  const { t } = useTranslation();
+  return (
+    <span className="shrink-0 rounded-full border border-line-strong px-1.5 text-caption text-fg-2">
+      {t(`rhymeKind.${kind}`)}
+    </span>
+  );
+}
+
+/**
+ * Inspector tab „Reime“ (plan S11): follows the word at the cursor unless
+ * pinned by typing or via the word popover; filters by kind, multi-syllable
+ * and syllable count; results grouped by syllable count. Click/Enter
+ * replaces the cursor word (or inserts at the cursor) – undoable in the
+ * editor. Synonyms (WordNet/OpenThesaurus) form their own section below.
+ */
+export function RhymesTab() {
+  const { t, i18n } = useTranslation();
+  const backend = useBackend();
+  const songLanguage = useProjectStore((s) => s.project?.meta.songLanguage ?? 'de');
+  const cursorWord = useRhymeStore((s) => s.cursorWord);
+  const pinnedWord = useRhymeStore((s) => s.pinnedWord);
+  const setPinnedWord = useRhymeStore((s) => s.setPinnedWord);
+
+  const [typed, setTyped] = useState('');
+  const [kinds, setKinds] = useState<readonly RhymeKind[]>(KIND_FILTERS);
+  const [multiOnly, setMultiOnly] = useState(false);
+  const [syllables, setSyllables] = useState<SyllableFilter>('');
+  const [fetched, setFetched] = useState<{
+    key: string;
+    results: RhymeSuggestion[];
+    synonyms: string[];
+    failed: boolean;
+  } | null>(null);
+
+  // The query follows the cursor word unless pinned/typed.
+  const query = pinnedWord ?? (typed !== '' ? typed : (cursorWord?.word ?? ''));
+  const pinned = pinnedWord !== null || typed !== '';
+  const queryKey = `${songLanguage}\u0000${query.trim()}\u0000${kinds.join(',')}\u0000${multiOnly ? 'm' : ''}\u0000${syllables}`;
+  const fresh = fetched?.key === queryKey ? fetched : null;
+  const loading = query.trim() !== '' && fresh === null;
+  const failed = fresh?.failed ?? false;
+  const results = useMemo(() => {
+    if (!fresh || fresh.failed) return [];
+    let filtered = fresh.results;
+    if (multiOnly) filtered = filtered.filter((r) => r.matchedSyllables >= 2);
+    if (syllables === '4+') filtered = filtered.filter((r) => r.syllables >= 4);
+    return filtered;
+  }, [fresh, multiOnly, syllables]);
+  const synonyms = fresh && !fresh.failed ? fresh.synonyms : [];
+
+  useEffect(() => {
+    const word = query.trim();
+    if (!word) return;
+    let alive = true;
+    const timer = setTimeout(() => {
+      const exactSyllables = syllables === '' || syllables === '4+' ? undefined : Number(syllables);
+      void Promise.all([
+        backend.rhymesFind(songLanguage, word, {
+          kinds: [...kinds],
+          syllables: exactSyllables,
+          limit: 160,
+        }),
+        backend.findSynonyms(songLanguage, word),
+      ])
+        .then(([found, syns]) => {
+          if (alive) setFetched({ key: queryKey, results: found, synonyms: syns, failed: false });
+        })
+        .catch(() => {
+          if (alive) setFetched({ key: queryKey, results: [], synonyms: [], failed: true });
+        });
+    }, 180);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [backend, songLanguage, query, kinds, syllables, queryKey]);
+
+  const grouped = useMemo(() => {
+    const bySyllables = new Map<number, RhymeSuggestion[]>();
+    for (const candidate of results) {
+      const list = bySyllables.get(candidate.syllables) ?? [];
+      list.push(candidate);
+      bySyllables.set(candidate.syllables, list);
+    }
+    return [...bySyllables.entries()].sort((a, b) => a[0] - b[0]);
+  }, [results]);
+
+  const replaceWith = (text: string) => {
+    const focused = focusedEditor();
+    const store = useRhymeStore.getState();
+    const target =
+      store.cursorWord && focused?.sectionId === store.cursorWord.sectionId
+        ? store.cursorWord
+        : focused
+          ? null
+          : store.cursorWord;
+    if (target && replaceRangeInEditor(target.sectionId, target.from, target.to, text)) {
+      return;
+    }
+    insertAtCursor(focused?.sectionId ?? target?.sectionId ?? null, text);
+  };
+
+  const toggleKind = (kind: RhymeKind) => {
+    setKinds((current) =>
+      current.includes(kind)
+        ? current.filter((k) => k !== kind)
+        : [...current, kind].sort((a, b) => KIND_FILTERS.indexOf(a) - KIND_FILTERS.indexOf(b)),
+    );
+  };
+
+  const number = (value: number) =>
+    new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(value);
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex flex-col gap-2 p-2">
+        <div className="flex items-center gap-1">
+          <Input
+            value={pinnedWord ?? typed}
+            placeholder={t('rhymesTab.placeholder')}
+            aria-label={t('rhymesTab.inputLabel')}
+            onChange={(event) => {
+              const value = event.target.value;
+              setTyped(value);
+              setPinnedWord(value === '' ? null : value);
+            }}
+          />
+          <IconButton
+            size="sm"
+            label={pinned ? t('rhymesTab.unpin') : t('rhymesTab.pin')}
+            icon={pinned ? <PinOff /> : <Pin />}
+            pressed={pinned}
+            onClick={() => {
+              if (pinned) {
+                setTyped('');
+                setPinnedWord(null);
+              } else if (cursorWord) {
+                setPinnedWord(cursorWord.word);
+              }
+            }}
+          />
+        </div>
+        <div
+          className="flex flex-wrap items-center gap-1"
+          role="group"
+          aria-label={t('rhymesTab.kindsLabel')}
+        >
+          {KIND_FILTERS.map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              aria-pressed={kinds.includes(kind)}
+              onClick={() => {
+                toggleKind(kind);
+              }}
+              className={cn(
+                'lwh-press rounded-full border px-2 text-caption',
+                kinds.includes(kind)
+                  ? 'border-ink bg-ink-wash text-fg-1'
+                  : 'border-line-strong text-fg-3 hover:bg-fill-hover',
+              )}
+            >
+              {t(`rhymeKind.${kind}`)}
+            </button>
+          ))}
+          <button
+            type="button"
+            aria-pressed={multiOnly}
+            onClick={() => {
+              setMultiOnly((v) => !v);
+            }}
+            className={cn(
+              'lwh-press rounded-full border px-2 text-caption',
+              multiOnly
+                ? 'border-ink bg-ink-wash text-fg-1'
+                : 'border-line-strong text-fg-3 hover:bg-fill-hover',
+            )}
+          >
+            {t('rhymesTab.multiSyllable')}
+          </button>
+        </div>
+        <Select
+          value={syllables}
+          onValueChange={(value) => {
+            setSyllables(value as SyllableFilter);
+          }}
+          label={t('rhymesTab.syllablesLabel')}
+          options={[
+            { value: '', label: t('rhymesTab.syllablesAny') },
+            ...[1, 2, 3].map((n) => ({
+              value: String(n),
+              label: t('shell.editor.syllables', { count: n }),
+            })),
+            { value: '4+', label: t('rhymesTab.syllablesFourPlus') },
+          ]}
+        />
+      </div>
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="flex flex-col gap-3 px-2 pb-3">
+          {failed ? (
+            <p className="text-footnote text-warning">{t('rhymesTab.failed')}</p>
+          ) : loading ? (
+            <p className="text-footnote text-fg-3">{t('rhymesTab.loading')}</p>
+          ) : query.trim() === '' ? (
+            <p className="pt-2 text-footnote text-fg-2">{t('rhymesTab.emptyHint')}</p>
+          ) : results.length === 0 && synonyms.length === 0 ? (
+            <p className="text-footnote text-fg-2">
+              {t('rhymesTab.noResults', { word: query.trim() })}
+            </p>
+          ) : null}
+          {grouped.map(([count, candidates]) => (
+            <section key={count} aria-label={t('shell.editor.syllables', { count })}>
+              <h3 className="pb-1 text-caption font-semibold text-fg-3">
+                {t('shell.editor.syllables', { count })}
+              </h3>
+              <ul className="flex flex-col">
+                {candidates.map((candidate) => (
+                  <li key={`${candidate.word}-${candidate.kind}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        replaceWith(displayCandidate(candidate));
+                      }}
+                      className="lwh-press flex w-full items-center gap-2 rounded-control px-2 py-1 text-left text-body text-fg-1 hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-ink"
+                    >
+                      <span className="min-w-0 flex-1 truncate font-lyrics">
+                        {displayCandidate(candidate)}
+                      </span>
+                      {candidate.matchedSyllables >= 2 && (
+                        <span className="shrink-0 text-caption text-fg-3">
+                          {t('rhymesTab.matched', {
+                            count: candidate.matchedSyllables,
+                            value: number(candidate.matchedSyllables),
+                          })}
+                        </span>
+                      )}
+                      <KindBadge kind={candidate.kind} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+          {synonyms.length > 0 && (
+            <section aria-label={t('rhymesTab.synonyms')}>
+              <h3 className="pb-1 text-caption font-semibold text-fg-3">
+                {t('rhymesTab.synonyms')}
+              </h3>
+              <ul className="flex flex-col">
+                {synonyms.map((word) => (
+                  <li key={word}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        replaceWith(word);
+                      }}
+                      className="lwh-press flex w-full items-center gap-2 rounded-control px-2 py-1 text-left text-body text-fg-1 hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-ink"
+                    >
+                      <span className="min-w-0 flex-1 truncate font-lyrics">{word}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      </ScrollArea>
+    </div>
+  );
+}

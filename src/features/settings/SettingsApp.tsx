@@ -3,6 +3,7 @@ import { Tabs as TabsPrimitive } from 'radix-ui';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
+import { NumberField } from '@/components/ui/NumberField';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Select } from '@/components/ui/Select';
 import { Slider } from '@/components/ui/Slider';
@@ -168,6 +169,7 @@ function EditorPane() {
   const { t } = useTranslation();
   const size = useSetting('editorFontSize');
   const countAdlibs = useSetting('countAdlibs');
+  const flowWarn = useSetting('flowWarnPerSecond');
   const [dragSize, setDragSize] = useState<number | null>(null);
   const live = dragSize ?? size;
   const { save, error } = useSave();
@@ -214,6 +216,23 @@ function EditorPane() {
           />
           <p id="settings-count-adlibs-hint" className="max-w-80 text-footnote text-fg-2">
             {t('settings.editor.countAdlibsHint')}
+          </p>
+        </div>
+      </Row>
+      <Row label={t('settings.editor.flowWarnPerSecond')}>
+        <div className="flex flex-col gap-1 pt-1">
+          <NumberField
+            value={flowWarn}
+            onChange={(value) => {
+              if (Number.isFinite(value)) save({ flowWarnPerSecond: Math.round(value) });
+            }}
+            label={t('settings.editor.flowWarnPerSecond')}
+            min={SETTINGS_LIMITS.flowWarnPerSecond[0]}
+            max={SETTINGS_LIMITS.flowWarnPerSecond[1]}
+            step={1}
+          />
+          <p className="max-w-80 text-footnote text-fg-2">
+            {t('settings.editor.flowWarnPerSecondHint')}
           </p>
         </div>
       </Row>

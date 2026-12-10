@@ -1,0 +1,153 @@
+/*
+ * Rhyme highlighting (plan S11, §3.4/§3.7): the highlighter signature.
+ * Each mark carries its marker colour as `--lwh-marker` (inline style from
+ * the stable colour assignment), so one rule set serves all eight slots.
+ * Dark: marker-coloured text on a 16 % wash. Light: text-1 on a 55 % wash
+ * (multiply-style tint). Internal rhymes stay quieter (small wash plus a
+ * dotted underline in the marker colour); groups beyond eight add underline
+ * variants. Never colour alone: the gutter chip repeats the letter.
+ */
+
+.cm-lwh-rhyme {
+  border-radius: 3px 6px 3px 6px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  color: var(--lwh-marker);
+  background-color: color-mix(in srgb, var(--lwh-marker) 16%, transparent);
+}
+.cm-lwh-rhyme.is-dimmed {
+  opacity: 0.4;
+}
+.cm-lwh-rhyme.is-hovered {
+  outline: 1px solid var(--lwh-marker);
+  outline-offset: 1px;
+}
+.cm-lwh-rhyme.is-internal {
+  color: inherit;
+  background-color: color-mix(in srgb, var(--lwh-marker) 10%, transparent);
+  text-decoration: underline dotted var(--lwh-marker) 2px;
+  text-underline-offset: 3px;
+}
+.cm-lwh-rhyme.is-variant-1 {
+  text-decoration-line: underline;
+  text-decoration-style: solid;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+.cm-lwh-rhyme.is-variant-2 {
+  text-decoration-line: underline;
+  text-decoration-style: wavy;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+.cm-lwh-rhyme.is-variant-3 {
+  text-decoration-line: underline;
+  text-decoration-style: double;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+
+/* New groups sweep in once (plan §3.7); reduced motion fades instead. */
+@keyframes lwh-marker-reveal {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}
+.cm-lwh-rhyme.is-new {
+  animation: lwh-marker-reveal 160ms var(--lwh-ease-out);
+}
+
+/* Vowel mode: unstressed vowels washed, stressed vowels underlined. */
+.cm-lwh-vowel {
+  background-color: var(--lwh-ink-wash);
+  border-radius: 3px;
+}
+.cm-lwh-vowel.is-stressed {
+  font-weight: 600;
+  text-decoration: underline solid var(--lwh-ink) 2px;
+  text-underline-offset: 3px;
+}
+
+/* Right gutter widget: schema chip + syllable count + flow mini-bar. */
+.cm-lwh-lineinfo {
+  position: absolute;
+  right: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--lwh-font-mono);
+  font-size: var(--lwh-text-caption);
+  font-variant-numeric: tabular-nums;
+  color: var(--lwh-text-3);
+  line-height: calc(var(--lwh-editor-font-size, 17px) * var(--lwh-leading-lyrics));
+  pointer-events: none;
+  white-space: nowrap;
+}
+.cm-lwh-schema {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--lwh-font-ui);
+  font-weight: 600;
+  color: var(--lwh-marker, var(--lwh-text-2));
+  background-color: color-mix(in srgb, var(--lwh-marker, transparent) 22%, transparent);
+  border: 1px solid var(--lwh-marker, var(--lwh-border-strong));
+}
+.cm-lwh-schema.is-variant-1 {
+  border-style: dashed;
+}
+.cm-lwh-schema.is-variant-2 {
+  border-style: dotted;
+  border-width: 1.5px;
+}
+.cm-lwh-flowbar {
+  width: 28px;
+  height: 4px;
+  border-radius: 2px;
+  background-color: color-mix(in srgb, var(--lwh-text-1) 14%, transparent);
+  overflow: hidden;
+}
+.cm-lwh-flowfill {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background-color: var(--lwh-text-2);
+  transform-origin: left center;
+}
+.cm-lwh-flowfill.is-dense,
+.cm-lwh-flowfill.is-too-fast {
+  background-color: var(--lwh-warning);
+}
+.cm-lwh-flowwarn {
+  color: var(--lwh-warning);
+  font-size: 11px;
+  line-height: 1;
+}
+.cm-lwh-stress {
+  letter-spacing: 0.08em;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-stage]) .cm-lwh-rhyme {
+    color: inherit;
+    background-color: color-mix(in srgb, var(--lwh-marker) 55%, transparent);
+  }
+  :root:not([data-stage]) .cm-lwh-rhyme.is-internal {
+    background-color: color-mix(in srgb, var(--lwh-marker) 30%, transparent);
+  }
+  :root:not([data-stage]) .cm-lwh-schema {
+    color: var(--lwh-text-1);
+    background-color: color-mix(in srgb, var(--lwh-marker, transparent) 45%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cm-lwh-rhyme.is-new {
+    animation: lwh-fade-in 120ms ease;
+  }
+}

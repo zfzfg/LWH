@@ -341,6 +341,20 @@ pub struct ProjectLoop {
     pub enabled: bool,
 }
 
+/// Flow density target of a project (plan S11): relaxed ≈ 2 syllables per
+/// beat, normal ≈ 3, double-time ≈ 4+.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub enum FlowTarget {
+    /// Relaxed flow (about 2 syllables per beat).
+    Relaxed,
+    /// Normal flow (about 3 syllables per beat).
+    Normal,
+    /// Double-time flow (about 4+ syllables per beat).
+    Double,
+}
+
 /// Optional per-project UI state saved alongside the document (plan S09, B20).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -370,6 +384,10 @@ pub struct ProjectUiState {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "specta", specta(optional))]
     pub find_whole_word: Option<bool>,
+    /// Flow density target (S11).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "specta", specta(optional))]
+    pub flow_target: Option<FlowTarget>,
 }
 
 /// Complete LWH project (plan §2.3).
@@ -788,6 +806,7 @@ mod tests {
             key: None,
             find_case_sensitive: Some(true),
             find_whole_word: Some(false),
+            flow_target: Some(FlowTarget::Normal),
         });
         let bytes = serialize_project_json(&project).unwrap();
         let raw: Value = serde_json::from_slice(&bytes).unwrap();

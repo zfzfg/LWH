@@ -34,7 +34,8 @@
     "structure": "Structure",
     "window": "Window",
     "help": "Help",
-    "openRecent": "Open Recent"
+    "openRecent": "Open Recent",
+    "rhymes": "Rhyme Highlighting"
   },
   "commands": {
     "app": {
@@ -65,7 +66,8 @@
       "paste_mac": "Paste",
       "selectAll": "Select All",
       "find": "Find…",
-      "replace": "Replace…"
+      "replace": "Replace…",
+      "wordInfo": "Show Word Details"
     },
     "view": {
       "toggleSidebar": "Toggle Sidebar",
@@ -84,7 +86,13 @@
       "lyricsActualSize": "Default Lyrics Size",
       "stageWindow": "Stage Window",
       "fullscreen": "Full Screen",
-      "followLyrics": "Follow Playback in Lyrics"
+      "followLyrics": "Follow Playback in Lyrics",
+      "rhymeOff": "Rhymes: Off",
+      "rhymeEnd": "End Rhymes Only",
+      "rhymeAll": "All Rhymes",
+      "rhymeVowels": "Show Vowels",
+      "rhymeModeCycle": "Cycle Rhyme Highlighting",
+      "openRhymes": "Open Rhymes Tab…"
     },
     "playback": {
       "playPause": "Play/Pause",
@@ -129,6 +137,62 @@
     "bridge": "Bridge",
     "drop": "Drop",
     "outro": "Outro"
+  },
+  "rhymeKind": {
+    "perfect": "Perfect",
+    "slant": "Slant",
+    "assonance": "Assonance",
+    "identical": "Identical",
+    "none": "None"
+  },
+  "phonetics": {
+    "source": {
+      "lexicon": "Lexicon",
+      "rules": "Rules",
+      "user": "Your Dictionary"
+    }
+  },
+  "wordPopover": {
+    "title": "Word Details: {{word}}",
+    "rhymeGroup": "Rhyme Group {{letter}}",
+    "failed": "No pronunciation found for “{{word}}”.",
+    "loading": "Looking up pronunciation…",
+    "ipa": "IPA",
+    "syllables": "Syllables",
+    "count": "Count",
+    "vowels": "Vowels",
+    "source": "Source",
+    "rhyme": "Rhyme",
+    "stress": "Stress",
+    "adjust": "Adjust Pronunciation…",
+    "findRhymes": "Find Rhymes",
+    "adjustTitle": "Adjust Pronunciation of “{{word}}”",
+    "adjustHint": "Enter the pronunciation in IPA (ˈ for primary stress, . between syllables) or only a syllable count. This replaces the automatic reading for this word.",
+    "ipaLabel": "Pronunciation (IPA)",
+    "ipaPlaceholder": "ˈreː.ɡən",
+    "syllablesLabel": "Syllable Count",
+    "cancel": "Cancel",
+    "save": "Save",
+    "saved": "Pronunciation saved",
+    "invalidSyllables": "The syllable count must be between 1 and 20."
+  },
+  "rhymesTab": {
+    "placeholder": "Search a word …",
+    "inputLabel": "Word for rhymes and synonyms",
+    "pin": "Pin Query",
+    "unpin": "Unpin Query",
+    "kindsLabel": "Rhyme Kinds",
+    "multiSyllable": "Multi-Syllable",
+    "syllablesLabel": "Filter by Syllable Count",
+    "syllablesAny": "Any Syllable Count",
+    "syllablesFourPlus": "4+ Syllables",
+    "failed": "Rhymes could not be loaded. Please try again in a moment.",
+    "loading": "Searching rhymes…",
+    "emptyHint": "Place the cursor on a word or type one in.",
+    "noResults": "No rhymes found for “{{word}}”.",
+    "matched_one": "{{value}}-syllable",
+    "matched_other": "{{value}}-syllable",
+    "synonyms": "Synonyms"
   },
   "units": {
     "bars_one": "{{count}} bar",
@@ -215,6 +279,29 @@
       "barsPerLineHalf": "2 Lines per Bar",
       "barsPerLineOne": "1 Line per Bar",
       "barsPerLineTwo": "1 Line per 2 Bars",
+      "rhymeHighlighting": "Rhymes",
+      "rhymeModes": {
+        "off": "Off",
+        "end": "End Rhymes",
+        "all": "All",
+        "vowels": "Vowels"
+      },
+      "flowTarget": "Flow Target",
+      "flow": {
+        "title": "{{perBeat}} syllables per beat · {{perSecond}}/s at {{bpm}} BPM",
+        "delta": "{{delta}} vs. previous line",
+        "targetHit": "Target: {{target}}",
+        "targets": {
+          "relaxed": "Relaxed ≈ 2/Beat",
+          "normal": "Normal ≈ 3/Beat",
+          "double": "Double-Time ≈ 4+/Beat"
+        },
+        "level": {
+          "sparse": "sparse",
+          "dense": "very dense",
+          "tooFast": "barely rappable"
+        }
+      },
       "orphaned": {
         "title": "Unassigned",
         "hint": "Lyrics from deleted sections. Move them into a section or discard them.",
@@ -455,7 +542,9 @@
       "preview": "Neon light in the rain, the city breathes slow",
       "countAdlibs": "Count Ad-Libs",
       "countAdlibsHint": "Words in parentheses like “(yeah)” count toward syllables. Turn off to count only the main lyrics.",
-      "comingSoon": "Rhymes and the flow meter arrive with rhyme analysis."
+      "flowWarnPerSecond": "Flow Warning From (Syllables/s)",
+      "flowWarnPerSecondHint": "Lines above this many syllables per second count as barely rappable and are marked.",
+      "comingSoon": "More editor settings are on the way."
     },
     "audio": {
       "outputDevice": "Output Device",

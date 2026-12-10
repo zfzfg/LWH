@@ -5,8 +5,8 @@
 
 use lwh_core::phonetics::{
     LinePhonetics, MAX_LINES_PER_REQUEST, PhoneticBackend, RhymeCandidate, RhymeQuery,
-    UserLexiconEntry, WordPhonetics, engine, remove_user_entry, save_user_lexicon,
-    upsert_user_entry,
+    SectionRhymeAnalysis, UserLexiconEntry, WordPhonetics, engine, remove_user_entry,
+    save_user_lexicon, upsert_user_entry,
 };
 use lwh_core::project::SongLanguage;
 use tauri::State;
@@ -16,6 +16,10 @@ use crate::state::AppState;
 
 /// Most characters `rhymes_find`/`phonetics_word` accept for the word.
 const MAX_QUERY_CHARS: usize = 64;
+/// Most lines one section rhyme analysis accepts (plan S11).
+const MAX_RHYME_LINES: usize = 2000;
+/// Most synonyms one query returns (plan S11).
+const MAX_SYNONYMS: usize = 32;
 
 fn invalid(message: String) -> CommandError {
     CommandError::from(lwh_core::Error::InvalidArgument(message))
@@ -66,6 +70,35 @@ pub async fn rhymes_find(
     tauri::async_runtime::spawn_blocking(move || engine().rhymes(language, &word, &query))
         .await
         .map_err(|e| invalid(format!("rhyme search failed: {e}")))
+}
+
+/// Rhyme analysis of one section's lines: end/internal spans with scheme
+/// groups, per-line stress patterns and vowel spans (plan S11).
+#[tauri::command]
+pub async fn rhymes_analyze(
+    language: SongLanguage,
+    lines: Vec<String>,
+) -> Result<SectionRhymeAnalysis, CommandError> {
+    if lines.len() > MAX_RHYME_LINES {
+        return Err(invalid(format!(
+            "too many lines ({} > {MAX_RHYME_LINES})",
+            lines.len()
+        )));
+    }
+    tauri::async_runtime::spawn_blocking(move || engine().analyze_rhymes(language, &lines))
+        .await
+        .map_err(|e| invalid(format!("rhyme analysis failed: {e}")))
+}
+
+/// Synonyms of `word` (WordNet EN embedded, OpenThesaurus DE resource; S11).
+#[tauri::command]
+pub fn synonyms_find(language: SongLanguage, word: String) -> Result<Vec<String>, CommandError> {
+    if word.chars().count() > MAX_QUERY_CHARS {
+        return Err(invalid("word too long".into()));
+    }
+    let mut synonyms = engine().synonyms(language, &word);
+    synonyms.truncate(MAX_SYNONYMS);
+    Ok(synonyms)
 }
 
 /// The user dictionary of `language`, sorted by word.
@@ -127,5 +160,20 @@ mod tests {
                 .is_none()
         );
         assert!(phonetics_word(SongLanguage::De, "a".repeat(65)).is_err());
+    }
+
+    #[test]
+    fn rhyme_analysis_and_synonyms_commands() {
+        let lines = vec![
+            "Die Nacht ist kalt und fern".into(),
+            "Ich hab dich so gern".into(),
+        ];
+        let analysis = rhymes_analyze(SongLanguage::De, lines);
+        let analysis = tauri::async_runtime::block_on(analysis).unwrap();
+        assert_eq!(analysis.lines.len(), 2);
+        assert_eq!(analysis.lines[0].schema.as_deref(), Some("A"));
+        assert!(synonyms_find(SongLanguage::En, "a".repeat(65)).is_err());
+        let happy = synonyms_find(SongLanguage::En, "happy".into()).unwrap();
+        assert!(happy.iter().any(|w| w == "glad"), "{happy:?}");
     }
 }

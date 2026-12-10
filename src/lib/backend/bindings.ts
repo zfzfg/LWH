@@ -97,6 +97,13 @@ export const commands = {
 	phoneticsWord: (language: SongLanguage, word: string, options?: InvokeOptions) => __TAURI_INVOKE<WordPhonetics | null>("phonetics_word", { language, word }, options),
 	/** Rhyme suggestions for `word`, best first (score weighted by frequency). */
 	rhymesFind: (language: SongLanguage, word: string, query: RhymeQuery_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<RhymeCandidate_Serialize[]>("rhymes_find", { language, word, query }, options),
+	/**
+	 * Rhyme analysis of one section's lines: end/internal spans with scheme
+	 * groups, per-line stress patterns and vowel spans (plan S11).
+	 */
+	rhymesAnalyze: (language: SongLanguage, lines: string[], options?: InvokeOptions) => __TAURI_INVOKE<SectionRhymeAnalysis_Serialize>("rhymes_analyze", { language, lines }, options),
+	/** Synonyms of `word` (WordNet EN embedded, OpenThesaurus DE resource; S11). */
+	synonymsFind: (language: SongLanguage, word: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("synonyms_find", { language, word }, options),
 	/** The user dictionary of `language`, sorted by word. */
 	userLexiconList: (language: SongLanguage, options?: InvokeOptions) => __TAURI_INVOKE<UserLexiconEntry_Serialize[]>("user_lexicon_list", { language }, options),
 	/** Adds or replaces a user dictionary entry and saves the dictionary. */
@@ -496,6 +503,18 @@ export type ExportTextOptions_Serialize = {
 	barsUnitOther: string,
 };
 
+/**
+ *  Flow density target of a project (plan S11): relaxed ≈ 2 syllables per
+ *  beat, normal ≈ 3, double-time ≈ 4+.
+ */
+export type FlowTarget = 
+/**  Relaxed flow (about 2 syllables per beat). */
+"relaxed" | 
+/**  Normal flow (about 3 syllables per beat). */
+"normal" | 
+/**  Double-time flow (about 4+ syllables per beat). */
+"double";
+
 /**  Musical beat grid (plan D09; variable tempo via `tempo_segments`, S06b). */
 export type Grid = Grid_Serialize | Grid_Deserialize;
 
@@ -650,6 +669,37 @@ export type LinePhonetics = {
 	syllables: number,
 	/**  Words in reading order with their syllable counts. */
 	words: WordSyllables[],
+};
+
+/**  Per-line rhyme info for the editor's right gutter. */
+export type LineRhymeInfo = LineRhymeInfo_Serialize | LineRhymeInfo_Deserialize;
+
+/**  Per-line rhyme info for the editor's right gutter. */
+export type LineRhymeInfo_Deserialize = {
+	/**  0-based line index. */
+	line: number,
+	/**  Scheme letter when the line ends a rhyme group. */
+	schema?: string | null,
+	/**  Group id of the line's end rhyme, if any. */
+	group?: number | null,
+	/**  Syllables of the line's words (without ad-libs). */
+	syllables: number,
+	/**  Stress pattern over syllables, words separated by spaces („●○ ●○○“). */
+	stressPattern: string,
+};
+
+/**  Per-line rhyme info for the editor's right gutter. */
+export type LineRhymeInfo_Serialize = {
+	/**  0-based line index. */
+	line: number,
+	/**  Scheme letter when the line ends a rhyme group. */
+	schema?: string | null,
+	/**  Group id of the line's end rhyme, if any. */
+	group?: number | null,
+	/**  Syllables of the line's words (without ad-libs). */
+	syllables: number,
+	/**  Stress pattern over syllables, words separated by spaces („●○ ●○○“). */
+	stressPattern: string,
 };
 
 /**  Manual timing override for a single lyric line (tap-to-sync, S08). */
@@ -953,6 +1003,8 @@ export type ProjectUiState_Deserialize = {
 	findCaseSensitive?: boolean | null,
 	/**  Find & replace: whole-word toggle (B20). */
 	findWholeWord?: boolean | null,
+	/**  Flow density target (S11). */
+	flowTarget?: FlowTarget | null,
 };
 
 /**  Optional per-project UI state saved alongside the document (plan S09, B20). */
@@ -969,6 +1021,8 @@ export type ProjectUiState_Serialize = {
 	findCaseSensitive?: boolean,
 	/**  Find & replace: whole-word toggle (B20). */
 	findWholeWord?: boolean,
+	/**  Flow density target (S11). */
+	flowTarget?: FlowTarget,
 };
 
 /**  Complete LWH project (plan §2.3). */
@@ -1091,6 +1145,8 @@ export type RhymeCandidate_Deserialize = {
 	matchedSyllables: number,
 	/**  Frequency rank (1 = most common), if known. */
 	frequencyRank?: number | null,
+	/**  German candidates that are nouns (display capitalized, B22/S11). */
+	capitalized: boolean,
 };
 
 /**  One rhyme suggestion. */
@@ -1112,6 +1168,45 @@ export type RhymeCandidate_Serialize = {
 	matchedSyllables: number,
 	/**  Frequency rank (1 = most common), if known. */
 	frequencyRank?: number | null,
+	/**  German candidates that are nouns (display capitalized, B22/S11). */
+	capitalized: boolean,
+};
+
+/**  One rhyme group of a section. */
+export type RhymeGroupInfo = RhymeGroupInfo_Serialize | RhymeGroupInfo_Deserialize;
+
+/**  One rhyme group of a section. */
+export type RhymeGroupInfo_Deserialize = {
+	/**  Group id (matches `RhymeSpan.group`). */
+	id: number,
+	/**  Scheme letter for groups with an end rhyme (`A`, `B`, …, `AA`). */
+	letter?: string | null,
+	/**
+	 *  Stable identity of the rhyme (perfect tail or vowel pattern);
+	 *  the frontend keeps marker colours stable per key while typing.
+	 */
+	key: string,
+	/**  Best rhyme kind inside the group. */
+	kind: RhymeKind,
+	/**  Most agreeing trailing syllables inside the group. */
+	syllables: number,
+};
+
+/**  One rhyme group of a section. */
+export type RhymeGroupInfo_Serialize = {
+	/**  Group id (matches `RhymeSpan.group`). */
+	id: number,
+	/**  Scheme letter for groups with an end rhyme (`A`, `B`, …, `AA`). */
+	letter?: string | null,
+	/**
+	 *  Stable identity of the rhyme (perfect tail or vowel pattern);
+	 *  the frontend keeps marker colours stable per key while typing.
+	 */
+	key: string,
+	/**  Best rhyme kind inside the group. */
+	kind: RhymeKind,
+	/**  Most agreeing trailing syllables inside the group. */
+	syllables: number,
 };
 
 /**  Kind of a rhyme between two words. */
@@ -1126,6 +1221,17 @@ export type RhymeKind =
 "assonance" | 
 /**  No rhyme. */
 "none";
+
+/**  Rhyme highlighting mode of the editor (S11). */
+export type RhymeMode = 
+/**  No highlighting. */
+"off" | 
+/**  End rhymes only (default). */
+"end" | 
+/**  End and internal rhymes. */
+"all" | 
+/**  Vowel groups and stress instead of rhyme groups. */
+"vowels";
 
 /**  Options of a rhyme search. */
 export type RhymeQuery = RhymeQuery_Serialize | RhymeQuery_Deserialize;
@@ -1148,6 +1254,31 @@ export type RhymeQuery_Serialize = {
 	syllables?: number | null,
 	/**  Most results (default 50, at most [`MAX_RHYME_LIMIT`]). */
 	limit?: number | null,
+};
+
+/**  Role of a highlighted rhyme span. */
+export type RhymeRole = 
+/**  Rhyme at the end of a line (gets a scheme letter). */
+"end" | 
+/**  Rhyme inside a line (Binnenreim). */
+"internal";
+
+/**  One highlighted rhyme span (UTF-16 offsets inside `line`). */
+export type RhymeSpan = {
+	/**  0-based line index inside the section. */
+	line: number,
+	/**  Start offset in the line (UTF-16 code units). */
+	start: number,
+	/**  End offset in the line (UTF-16 code units, exclusive). */
+	end: number,
+	/**  Group id (index into `groups` of the analysis, in output order). */
+	group: number,
+	/**  Rhyme kind of this span's best match. */
+	kind: RhymeKind,
+	/**  Trailing syllables that agree with the group's other members. */
+	syllables: number,
+	/**  End rhyme or internal rhyme. */
+	role: RhymeRole,
 };
 
 /**  A structural section of the song, coupled to bars and lyrics. */
@@ -1186,6 +1317,33 @@ export type SectionKind =
 "drop" | 
 /**  Outro. */
 "outro";
+
+/**  Complete rhyme analysis of one section's lines. */
+export type SectionRhymeAnalysis = SectionRhymeAnalysis_Serialize | SectionRhymeAnalysis_Deserialize;
+
+/**  Complete rhyme analysis of one section's lines. */
+export type SectionRhymeAnalysis_Deserialize = {
+	/**  Highlighted spans (end and internal rhymes). */
+	spans: RhymeSpan[],
+	/**  Rhyme groups in first-appearance order. */
+	groups: RhymeGroupInfo_Deserialize[],
+	/**  Per-line info in line order (only lines with words). */
+	lines: LineRhymeInfo_Deserialize[],
+	/**  Vowel-letter spans of every word token. */
+	vowels: VowelSpan[],
+};
+
+/**  Complete rhyme analysis of one section's lines. */
+export type SectionRhymeAnalysis_Serialize = {
+	/**  Highlighted spans (end and internal rhymes). */
+	spans: RhymeSpan[],
+	/**  Rhyme groups in first-appearance order. */
+	groups: RhymeGroupInfo_Serialize[],
+	/**  Per-line info in line order (only lines with words). */
+	lines: LineRhymeInfo_Serialize[],
+	/**  Vowel-letter spans of every word token. */
+	vowels: VowelSpan[],
+};
 
 /**  All persisted settings. */
 export type Settings = Settings_Serialize | Settings_Deserialize;
@@ -1232,6 +1390,10 @@ export type SettingsPatch_Deserialize = {
 	stageTextScale?: number | null,
 	/**  Count ad-libs on/off. */
 	countAdlibs?: boolean | null,
+	/**  Rhyme highlighting mode (S11). */
+	rhymeMode?: RhymeMode | null,
+	/**  Flow warning threshold in syllables per second (clamped to 3–15). */
+	flowWarnPerSecond?: number | null,
 };
 
 /**  A partial update from the frontend; `None` fields stay unchanged. */
@@ -1260,6 +1422,10 @@ export type SettingsPatch_Serialize = {
 	stageTextScale?: number | null,
 	/**  Count ad-libs on/off. */
 	countAdlibs?: boolean | null,
+	/**  Rhyme highlighting mode (S11). */
+	rhymeMode?: RhymeMode | null,
+	/**  Flow warning threshold in syllables per second (clamped to 3–15). */
+	flowWarnPerSecond?: number | null,
 };
 
 /**  All persisted settings. */
@@ -1290,6 +1456,10 @@ export type Settings_Deserialize = {
 	stageTextScale?: number,
 	/**  Count ad-libs in parentheses in syllable totals and flow (S10). */
 	countAdlibs?: boolean,
+	/**  Rhyme highlighting mode (S11). */
+	rhymeMode?: RhymeMode,
+	/**  Flow warning above this many syllables per second (S11, 3–15). */
+	flowWarnPerSecond?: number,
 };
 
 /**  All persisted settings. */
@@ -1320,6 +1490,10 @@ export type Settings_Serialize = {
 	stageTextScale: number,
 	/**  Count ad-libs in parentheses in syllable totals and flow (S10). */
 	countAdlibs: boolean,
+	/**  Rhyme highlighting mode (S11). */
+	rhymeMode: RhymeMode,
+	/**  Flow warning above this many syllables per second (S11, 3–15). */
+	flowWarnPerSecond: number,
 };
 
 /**  Song language used for phonetics and spell checking (plan §2.5). */
@@ -1440,6 +1614,18 @@ export type UserLexiconEntry_Serialize = {
 	ipa?: string | null,
 	/**  Syllable count override. */
 	syllables?: number | null,
+};
+
+/**  One vowel-letter group inside a word (editor vowel mode). */
+export type VowelSpan = {
+	/**  0-based line index. */
+	line: number,
+	/**  Start offset in the line (UTF-16 code units). */
+	start: number,
+	/**  End offset in the line (UTF-16 code units, exclusive). */
+	end: number,
+	/**  Whether this vowel group carries syllable stress. */
+	stressed: boolean,
 };
 
 /**  Full phonetic description of a word (`phonetics_word`). */

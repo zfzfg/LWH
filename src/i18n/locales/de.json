@@ -34,7 +34,8 @@
     "structure": "Struktur",
     "window": "Fenster",
     "help": "Hilfe",
-    "openRecent": "Zuletzt geöffnet"
+    "openRecent": "Zuletzt geöffnet",
+    "rhymes": "Reime hervorheben"
   },
   "commands": {
     "app": {
@@ -65,7 +66,8 @@
       "paste_mac": "Einsetzen",
       "selectAll": "Alles auswählen",
       "find": "Suchen…",
-      "replace": "Ersetzen…"
+      "replace": "Ersetzen…",
+      "wordInfo": "Wortdetails anzeigen"
     },
     "view": {
       "toggleSidebar": "Seitenleiste ein/aus",
@@ -84,7 +86,13 @@
       "lyricsActualSize": "Lyrics in Standardgröße",
       "stageWindow": "Bühnenfenster",
       "fullscreen": "Vollbild",
-      "followLyrics": "Lyrics mitlaufen lassen"
+      "followLyrics": "Lyrics mitlaufen lassen",
+      "rhymeOff": "Reime: Aus",
+      "rhymeEnd": "Nur Endreime",
+      "rhymeAll": "Alle Reime",
+      "rhymeVowels": "Vokale anzeigen",
+      "rhymeModeCycle": "Reim-Hervorhebung wechseln",
+      "openRhymes": "Reime-Tab öffnen…"
     },
     "playback": {
       "playPause": "Wiedergabe/Pause",
@@ -129,6 +137,62 @@
     "bridge": "Bridge",
     "drop": "Drop",
     "outro": "Outro"
+  },
+  "rhymeKind": {
+    "perfect": "Perfekt",
+    "slant": "Unrein",
+    "assonance": "Assonanz",
+    "identical": "Gleichlautend",
+    "none": "Keine"
+  },
+  "phonetics": {
+    "source": {
+      "lexicon": "Lexikon",
+      "rules": "Regeln",
+      "user": "Eigenes Wörterbuch"
+    }
+  },
+  "wordPopover": {
+    "title": "Wortdetails: {{word}}",
+    "rhymeGroup": "Reimgruppe {{letter}}",
+    "failed": "Keine Aussprache für „{{word}}“ gefunden.",
+    "loading": "Suche Aussprache…",
+    "ipa": "IPA",
+    "syllables": "Silben",
+    "count": "Anzahl",
+    "vowels": "Vokale",
+    "source": "Quelle",
+    "rhyme": "Reim",
+    "stress": "Betonung",
+    "adjust": "Aussprache anpassen…",
+    "findRhymes": "Reime finden",
+    "adjustTitle": "Aussprache von „{{word}}“ anpassen",
+    "adjustHint": "Gib die Aussprache in IPA an (ˈ für Hauptbetonung, . zwischen Silben) oder nur die Silbenzahl. Das ersetzt die automatische Erkennung für dieses Wort.",
+    "ipaLabel": "Aussprache (IPA)",
+    "ipaPlaceholder": "ˈreː.ɡən",
+    "syllablesLabel": "Silbenzahl",
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "saved": "Aussprache gespeichert",
+    "invalidSyllables": "Die Silbenzahl muss zwischen 1 und 20 liegen."
+  },
+  "rhymesTab": {
+    "placeholder": "Wort suchen …",
+    "inputLabel": "Wort für Reime und Synonyme",
+    "pin": "Abfrage anheften",
+    "unpin": "Abfrage loslösen",
+    "kindsLabel": "Reimarten",
+    "multiSyllable": "Mehrsilbig",
+    "syllablesLabel": "Silbenzahl filtern",
+    "syllablesAny": "Alle Silbenzahlen",
+    "syllablesFourPlus": "4+ Silben",
+    "failed": "Reime konnten nicht geladen werden. Versuche es gleich noch einmal.",
+    "loading": "Suche Reime…",
+    "emptyHint": "Setze den Cursor auf ein Wort oder tippe eins ein.",
+    "noResults": "Keine Reime für „{{word}}“ gefunden.",
+    "matched_one": "{{value}}-silbig",
+    "matched_other": "{{value}}-silbig",
+    "synonyms": "Synonyme"
   },
   "units": {
     "bars_one": "{{count}} Takt",
@@ -215,6 +279,29 @@
       "barsPerLineHalf": "2 Zeilen pro Takt",
       "barsPerLineOne": "1 Zeile pro Takt",
       "barsPerLineTwo": "1 Zeile pro 2 Takte",
+      "rhymeHighlighting": "Reime",
+      "rhymeModes": {
+        "off": "Aus",
+        "end": "Endreime",
+        "all": "Alle",
+        "vowels": "Vokale"
+      },
+      "flowTarget": "Flow-Ziel",
+      "flow": {
+        "title": "{{perBeat}} Silben pro Schlag · {{perSecond}}/s bei {{bpm}} BPM",
+        "delta": "{{delta}} ggü. voriger Zeile",
+        "targetHit": "Ziel: {{target}}",
+        "targets": {
+          "relaxed": "Entspannt ≈ 2/Schlag",
+          "normal": "Normal ≈ 3/Schlag",
+          "double": "Double-Time ≈ 4+/Schlag"
+        },
+        "level": {
+          "sparse": "spärlich",
+          "dense": "sehr dicht",
+          "tooFast": "kaum rappbar"
+        }
+      },
       "orphaned": {
         "title": "Nicht zugeordnet",
         "hint": "Text aus gelöschten Sektionen. Verschieb ihn in eine Sektion oder verwirf ihn.",
@@ -455,7 +542,9 @@
       "preview": "Neonlicht im Regen, die Stadt atmet leise",
       "countAdlibs": "Ad-libs mitzählen",
       "countAdlibsHint": "Wörter in Klammern wie „(yeah)“ zählen bei den Silben mit. Ausgeschaltet zählt nur der Haupttext.",
-      "comingSoon": "Reime und Flow-Anzeige folgen mit der Reim-Analyse."
+      "flowWarnPerSecond": "Flow-Warnung ab (Silben/s)",
+      "flowWarnPerSecondHint": "Zeilen mit mehr Silben pro Sekunde gelten als kaum rappbar und werden markiert.",
+      "comingSoon": "Weitere Editor-Einstellungen folgen."
     },
     "audio": {
       "outputDevice": "Ausgabegerät",

@@ -50,6 +50,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::phonetics::phonetics_analyze_lines,
             commands::phonetics::phonetics_word,
             commands::phonetics::rhymes_find,
+            commands::phonetics::rhymes_analyze,
+            commands::phonetics::synonyms_find,
             commands::phonetics::user_lexicon_list,
             commands::phonetics::user_lexicon_set,
             commands::phonetics::user_lexicon_remove,

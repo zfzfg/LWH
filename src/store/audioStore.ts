@@ -960,6 +960,7 @@ export async function loadAudioForSavedProject(
       caseSensitive: nextProject.ui?.findCaseSensitive ?? false,
       wholeWord: nextProject.ui?.findWholeWord ?? false,
     });
+    editorUi.setFlowTarget(nextProject.ui?.flowTarget ?? 'normal');
 
     useProjectStore.getState().open(nextProject, {
       filePath: options.filePath ?? null,
