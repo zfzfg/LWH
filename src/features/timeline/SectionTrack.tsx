@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useSectionTypesVersion } from '@/lib/structure/section-types';
 import { useTranslation } from 'react-i18next';
 import { formatTime } from '@/lib/format/time';
 import { barStartSec, type Project, type Section } from '@/lib/project/types';
@@ -41,6 +42,7 @@ export function SectionTrack({
   onContextSection,
 }: SectionTrackProps) {
   const { t, i18n } = useTranslation();
+  useSectionTypesVersion();
   const grid = project.grid;
   const selectedSectionId = useProjectStore((s) => s.selectedSectionId);
   const highlightedSectionId = useProjectStore((s) => s.highlightedSectionId);

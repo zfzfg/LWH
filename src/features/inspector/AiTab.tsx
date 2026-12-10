@@ -63,7 +63,10 @@ function SuggestionRow({
     suggestion.targetSyllables !== null ? (
       <span
         className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong px-1.5 text-caption text-fg-2"
-        title={t(suggestion.matchesSyllables ? 'aiTab.syllableMatch' : 'aiTab.syllableMiss')}
+        title={t(suggestion.matchesSyllables ? 'aiTab.syllableMatch' : 'aiTab.syllableMiss', {
+          min: Math.max(1, suggestion.targetSyllables - suggestion.syllableTolerance),
+          max: suggestion.targetSyllables + suggestion.syllableTolerance,
+        })}
       >
         {suggestion.matchesSyllables ? (
           <Check className="size-3 text-success" strokeWidth={1.75} aria-hidden />
@@ -71,18 +74,25 @@ function SuggestionRow({
           <X className="size-3 text-warning" strokeWidth={1.75} aria-hidden />
         )}
         {t('shell.editor.syllables', { count: suggestion.syllables })} ·{' '}
-        {suggestion.targetSyllables}
+        {suggestion.syllableTolerance > 0
+          ? t('aiTab.syllableRange', {
+              target: suggestion.targetSyllables,
+              tolerance: suggestion.syllableTolerance,
+            })
+          : suggestion.targetSyllables}
       </span>
     ) : (
       <span className="inline-flex shrink-0 items-center rounded-full border border-line-strong px-1.5 text-caption text-fg-2">
         {t('shell.editor.syllables', { count: suggestion.syllables })}
       </span>
     );
+  // The check may have used the scheme's rhyme partner (S15).
+  const rhymeWord = suggestion.rhymeTarget ?? rhymeTarget;
   const rhymeBadge =
-    rhymeTarget && suggestion.rhymeKind ? (
+    rhymeWord && suggestion.rhymeKind ? (
       <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong px-1.5 text-caption text-fg-2">
         <Check className="size-3 text-success" strokeWidth={1.75} aria-hidden />
-        {t('aiTab.rhymeFit', { word: rhymeTarget })} · {t(`rhymeKind.${suggestion.rhymeKind}`)}
+        {t('aiTab.rhymeFit', { word: rhymeWord })} · {t(`rhymeKind.${suggestion.rhymeKind}`)}
       </span>
     ) : null;
   return (

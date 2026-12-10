@@ -7,6 +7,11 @@ export { DEFAULT_SETTINGS, SETTINGS_LIMITS, applySettingsPatch } from './default
 // import it from `@/lib/backend/mock-backend` directly.
 export { createBackend } from './select';
 export type {
+  ReleaseNotes,
+  UpdateCheckResult,
+  UpdateInfo,
+  UpdateProgress,
+  UpdateStatus,
   AnalysisMethod,
   MlDownloadProgress,
   MlModelStatus,
@@ -63,6 +68,9 @@ export type {
   RecordingStatus,
   Settings,
   SettingsPane,
+  SectionColor,
+  SectionTypes,
+  SectionTypeStyle,
   SettingsPatch,
   StructureAnalysis,
   SystemAppearance,

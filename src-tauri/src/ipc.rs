@@ -93,6 +93,10 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::ml::ml_model_install,
             commands::ml::ml_model_install_cancel,
             commands::ml::ml_model_remove,
+            commands::updates::update_check,
+            commands::updates::update_install,
+            commands::updates::update_open_download,
+            commands::updates::releases_changelog,
         ])
         .typ::<CommandError>()
         // Payload of the `settings://changed` event.
@@ -102,6 +106,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
         // Payload of the `recents://changed` event and recovery list.
         .typ::<RecentProjectEntry>()
         .typ::<RecoveryEntry>()
+        // Payload of the `update://available` event (S15).
+        .typ::<crate::updates::UpdateInfo>()
         // Domain project model (plan D14).
         .typ::<Project>()
 }

@@ -45,6 +45,8 @@ pub const RECORDING_OFFSET_MS_RANGE: (i32, i32) = (-2_000, 2_000);
 pub const DISMISSED_TIP_MAX_CHARS: usize = 48;
 /// Maximum number of remembered dismissed tips (S14e2).
 pub const DISMISSED_TIPS_MAX: usize = 64;
+/// Maximum length of a custom section-type name in characters (S15).
+pub const SECTION_LABEL_MAX_CHARS: usize = 32;
 
 /// UI language preference.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
@@ -104,6 +106,106 @@ pub enum SettingsPane {
     Ai,
     /// Update checks (S15).
     Updates,
+}
+
+/// Colour of a section type (S15). Names a palette entry backed by design
+/// tokens (`--lwh-section-*`, plan §3.4) – never a raw colour value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum SectionColor {
+    /// Warm grey (default intro).
+    Sand,
+    /// Cyan (default verse).
+    Sky,
+    /// Green (default pre-chorus).
+    Lime,
+    /// Gold (default hook).
+    Amber,
+    /// Pink (default bridge).
+    Rose,
+    /// Red (default drop).
+    Coral,
+    /// Grey-green (default outro).
+    Sage,
+    /// Purple (extra).
+    Violet,
+    /// Blue-green (extra).
+    Teal,
+}
+
+/// User adjustments of one section type (S15): display name, colour and the
+/// default bars per line of new sections. Empty/`None` = built-in default.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SectionTypeStyle {
+    /// Custom name (≤ 32 characters); empty = translated default name.
+    pub label: String,
+    /// Custom colour; `None` = the type's default colour. Unknown values
+    /// (newer LWH) fall back to `None` instead of discarding the file.
+    #[serde(deserialize_with = "deserialize_lenient_option")]
+    #[specta(type = Option<SectionColor>)]
+    pub color: Option<SectionColor>,
+    /// Bars per line for new sections of this type (0.5, 1 or 2); `None` = 1.
+    pub bars_per_line: Option<f64>,
+}
+
+impl SectionTypeStyle {
+    fn sanitized(&self) -> Self {
+        // Control characters out, whitespace runs collapsed, length capped.
+        let cleaned: String = self.label.chars().filter(|c| !c.is_control()).collect();
+        let label: String = cleaned
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .chars()
+            .take(SECTION_LABEL_MAX_CHARS)
+            .collect();
+        let bars_per_line = self.bars_per_line.filter(|v| {
+            [0.5, 1.0, 2.0]
+                .iter()
+                .any(|allowed| (v - allowed).abs() < 1e-9)
+        });
+        Self {
+            label: label.trim_end().to_owned(),
+            color: self.color,
+            bars_per_line,
+        }
+    }
+}
+
+/// Per-type section adjustments (S15). Projects keep storing only the kind
+/// (`.lwh` format unchanged); names/colours are an app preference.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SectionTypes {
+    /// Intro.
+    pub intro: SectionTypeStyle,
+    /// Verse.
+    pub verse: SectionTypeStyle,
+    /// Pre-chorus.
+    pub pre_chorus: SectionTypeStyle,
+    /// Hook / chorus.
+    pub hook: SectionTypeStyle,
+    /// Bridge.
+    pub bridge: SectionTypeStyle,
+    /// Drop.
+    pub drop: SectionTypeStyle,
+    /// Outro.
+    pub outro: SectionTypeStyle,
+}
+
+impl SectionTypes {
+    fn sanitized(&self) -> Self {
+        Self {
+            intro: self.intro.sanitized(),
+            verse: self.verse.sanitized(),
+            pre_chorus: self.pre_chorus.sanitized(),
+            hook: self.hook.sanitized(),
+            bridge: self.bridge.sanitized(),
+            drop: self.drop.sanitized(),
+            outro: self.outro.sanitized(),
+        }
+    }
 }
 
 /// Sizes and visibility of the main window panels.
@@ -223,6 +325,11 @@ pub struct Settings {
     pub tips_enabled: bool,
     /// Contextual tips the user dismissed; each shows once until reset.
     pub dismissed_tips: Vec<String>,
+    /// Name, colour and line length per section type (S15). Unreadable
+    /// values fall back to the defaults instead of discarding the file.
+    #[serde(deserialize_with = "deserialize_lenient_default")]
+    #[specta(type = SectionTypes)]
+    pub section_types: SectionTypes,
     /// Main window bounds; managed by Rust only (not part of the IPC type).
     #[specta(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -261,6 +368,7 @@ impl Default for Settings {
             ml_model_variant: MlModelVariant::Small0,
             tips_enabled: true,
             dismissed_tips: Vec::new(),
+            section_types: SectionTypes::default(),
             window_state: None,
             stage_window_state: None,
         }
@@ -346,6 +454,9 @@ pub struct SettingsPatch {
     /// Replaces the dismissed-tips list (S14e2; sanitized in `normalized`).
     #[specta(optional)]
     pub dismissed_tips: Option<Vec<String>>,
+    /// Replaces all section-type adjustments (S15; sanitized in `normalized`).
+    #[specta(optional)]
+    pub section_types: Option<SectionTypes>,
 }
 
 fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
@@ -358,6 +469,24 @@ where
 
 fn deserialize_lenient_variant<'de, D>(deserializer: D) -> Result<MlModelVariant, D::Error>
 where
+    D: Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
+fn deserialize_lenient_option<'de, T, D>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    T: serde::de::DeserializeOwned,
+    D: Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).ok())
+}
+
+fn deserialize_lenient_default<'de, T, D>(deserializer: D) -> Result<T, D::Error>
+where
+    T: serde::de::DeserializeOwned + Default,
     D: Deserializer<'de>,
 {
     let value = serde_json::Value::deserialize(deserializer)?;
@@ -452,6 +581,7 @@ impl Settings {
             ai_providers: providers,
             ai_default_provider_id: default_provider_id,
             dismissed_tips: sanitize_dismissed_tips(&self.dismissed_tips),
+            section_types: self.section_types.sanitized(),
             panel_layout: self.panel_layout.clamped(),
             window_state: self.window_state.filter(valid_window_state),
             stage_window_state: self.stage_window_state.filter(valid_window_state),
@@ -533,6 +663,9 @@ impl Settings {
         }
         if let Some(v) = patch.dismissed_tips {
             next.dismissed_tips = v;
+        }
+        if let Some(v) = patch.section_types {
+            next.section_types = v;
         }
         next.normalized()
     }
@@ -988,6 +1121,49 @@ mod tests {
         }
         .normalized();
         assert_eq!(broken.stage_window_state, None);
+    }
+
+    #[test]
+    fn section_types_are_sanitized_and_patched() {
+        let mut types = SectionTypes::default();
+        types.hook.label = "  Refrain\u{7}  mit einem sehr langen Namen, der zu lang ist  ".into();
+        types.hook.color = Some(SectionColor::Violet);
+        types.hook.bars_per_line = Some(2.0);
+        types.verse.bars_per_line = Some(3.0);
+        types.bridge.label = "   ".into();
+        let next = Settings::default().apply(SettingsPatch {
+            section_types: Some(types),
+            ..SettingsPatch::default()
+        });
+        assert_eq!(
+            next.section_types.hook.label.chars().count(),
+            SECTION_LABEL_MAX_CHARS
+        );
+        assert!(next.section_types.hook.label.starts_with("Refrain mit"));
+        assert_eq!(next.section_types.hook.color, Some(SectionColor::Violet));
+        assert_eq!(next.section_types.hook.bars_per_line, Some(2.0));
+        assert_eq!(next.section_types.verse.bars_per_line, None);
+        assert_eq!(next.section_types.bridge.label, "");
+    }
+
+    #[test]
+    fn section_types_read_leniently_and_old_files_stay_valid() {
+        // Files from before S15 have no `sectionTypes` at all.
+        let old: Settings = serde_json::from_str(r#"{"uiScale": 150}"#).unwrap();
+        assert_eq!(old.section_types, SectionTypes::default());
+        // An unknown colour (newer LWH) only drops that colour.
+        let newer: Settings = serde_json::from_str(
+            r#"{"sectionTypes": {"hook": {"label": "Chorus", "color": "neonGreen"}, "outro": {"color": "teal"}}}"#,
+        )
+        .unwrap();
+        assert_eq!(newer.section_types.hook.label, "Chorus");
+        assert_eq!(newer.section_types.hook.color, None);
+        assert_eq!(newer.section_types.outro.color, Some(SectionColor::Teal));
+        // A broken value keeps the rest of the file.
+        let broken: Settings =
+            serde_json::from_str(r#"{"uiScale": 120, "sectionTypes": 42}"#).unwrap();
+        assert_eq!(broken.ui_scale, 120);
+        assert_eq!(broken.section_types, SectionTypes::default());
     }
 
     /// The browser demo (`MockBackend`) reads its defaults from this JSON file;

@@ -2,10 +2,17 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Microphone access for scratch-track recording (plan S13). macOS shows
-	     this string in the permission prompt; localized .strings variants can
-	     be added with the S15 release localization. -->
+	<!-- Merged into the bundle's Info.plist by Tauri. Microphone access for
+	     scratch-track recording (plan S13); the localized prompt strings live
+	     in macos/{en,de}.lproj/InfoPlist.strings (S15). -->
 	<key>NSMicrophoneUsageDescription</key>
 	<string>LWH uses the microphone to record your voice over the beat (scratch takes).</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>de</string>
+	</array>
 </dict>
 </plist>

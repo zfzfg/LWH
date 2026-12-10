@@ -5,6 +5,7 @@
 //! the webview. The frontend only learns whether a key is set.
 
 pub mod check;
+pub mod craft;
 pub mod harness;
 pub mod keys;
 pub mod parse;
@@ -189,6 +190,23 @@ pub struct AiRunRequest {
     pub rhyme_scheme: Option<String>,
     /// Local rhyme candidates (`RhymesInContext` picks from these).
     pub rhyme_candidates: Vec<String>,
+    /// 0-based start bar of the section (bar labels in the context, S15).
+    #[specta(optional)]
+    pub section_start_bar: Option<u32>,
+    /// Bars per line of the section (0.5, 1 or 2; S15).
+    #[specta(optional)]
+    pub bars_per_line: Option<f64>,
+    /// Beats per bar of the grid (syllables per beat, S15).
+    #[specta(optional)]
+    pub beats_per_bar: Option<u32>,
+    /// 0-based section line index of the first context line (S15).
+    #[specta(optional)]
+    pub context_start_line: Option<u32>,
+    /// Last lines of the previous section (text context only, S15).
+    pub previous_section_lines: Vec<String>,
+    /// Display name of the previous section (S15).
+    #[specta(optional)]
+    pub previous_section_name: Option<String>,
 }
 
 impl Default for AiRunRequest {
@@ -216,6 +234,12 @@ impl Default for AiRunRequest {
             keywords: Vec::new(),
             rhyme_scheme: None,
             rhyme_candidates: Vec::new(),
+            section_start_bar: None,
+            bars_per_line: None,
+            beats_per_bar: None,
+            context_start_line: None,
+            previous_section_lines: Vec::new(),
+            previous_section_name: None,
         }
     }
 }
@@ -230,8 +254,14 @@ pub struct AiSuggestion {
     pub syllables: u32,
     /// Target syllables the request aimed at, if any.
     pub target_syllables: Option<u32>,
-    /// Whether `syllables` hits the target exactly.
+    /// Accepted deviation from the target in both directions (S15: derived
+    /// from the context instead of an exact count; 0 = exact).
+    pub syllable_tolerance: u32,
+    /// Whether `syllables` lies within target ± tolerance.
     pub matches_syllables: bool,
+    /// Word the local rhyme check compared against (S15: the rhyme
+    /// scheme's partner, which may differ from the previous line).
+    pub rhyme_target: Option<String>,
     /// Rhyme kind against the rhyme target (local check), if checked.
     pub rhyme_kind: Option<RhymeKind>,
     /// Rhyme strength 0…1 against the rhyme target, if checked.

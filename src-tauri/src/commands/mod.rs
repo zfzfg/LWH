@@ -10,3 +10,4 @@ pub mod phonetics;
 pub mod project;
 pub mod recording;
 pub mod settings;
+pub mod updates;

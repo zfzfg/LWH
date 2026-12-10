@@ -1,4 +1,4 @@
-import { translate } from '@/i18n';
+import { defaultBarsPerLine, sectionKindLabel } from './section-types';
 import { barIndexAtSec as gridBarIndexAtSec, nearestBarIndex } from '@/lib/grid/grid-math';
 import { barStartSec, type Grid, type Section, type SectionKind } from '@/lib/project/types';
 
@@ -55,7 +55,7 @@ export function isValidPartition(sections: readonly Section[], totalBars?: numbe
  * occurrence („Hook“, „Hook 2“) (plan S06 automatic names).
  */
 export function defaultSectionName(kind: SectionKind, occurrence: number): string {
-  const base = translate(`sections.${kind}`);
+  const base = sectionKindLabel(kind);
   if (kind === 'verse') return `${base} ${String(occurrence)}`;
   return occurrence > 1 ? `${base} ${String(occurrence)}` : base;
 }
@@ -88,7 +88,7 @@ export function makeEmptySection(
     name,
     startBar,
     barCount: Math.max(1, barCount),
-    barsPerLine: 1,
+    barsPerLine: defaultBarsPerLine(kind),
     lyrics: '',
     timing: [],
   };

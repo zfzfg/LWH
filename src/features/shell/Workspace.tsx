@@ -17,6 +17,7 @@ import { useAiStore } from '@/store/aiStore';
 import { updateSettings, useSetting } from '@/store/settingsStore';
 import { timelineHeightCap, workspaceGeometry } from './layout';
 import { useStructuralProject } from './structural-project';
+import { UpdateBanner } from '@/features/updates/UpdateBanner';
 import { Toolbar } from './Toolbar';
 import { useViewportHeight, useViewportWidth } from './useViewportWidth';
 
@@ -160,6 +161,7 @@ export function Workspace({ project }: { project: Project }) {
         sidebarShown={sidebarShown}
         inspectorShown={inspectorShown}
       />
+      <UpdateBanner />
       <MemoTimeline key={project.id} project={structural} height={timelineHeight} />
       <ResizeHandle
         orientation="horizontal"

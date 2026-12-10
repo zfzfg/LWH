@@ -74,6 +74,8 @@
   --color-section-bridge: var(--lwh-section-bridge);
   --color-section-drop: var(--lwh-section-drop);
   --color-section-outro: var(--lwh-section-outro);
+  --color-section-violet: var(--lwh-section-violet);
+  --color-section-teal: var(--lwh-section-teal);
 
   --font-ui: var(--lwh-font-ui);
   --font-lyrics: var(--lwh-font-lyrics);

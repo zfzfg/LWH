@@ -106,4 +106,26 @@ describe('buildAiRequest (S12)', () => {
     expect(lastWordOfLine('  …')).toBeNull();
     expect(lastWordOfLine('rollin’ home!')).toBe('home');
   });
+
+  it('sends the bar layout and the previous section for the context analysis (S15)', () => {
+    const project = createDemoProject();
+    const index = project.sections.findIndex((s, i) => i > 0 && s.lyrics.trim() !== '');
+    const section = project.sections[index];
+    if (!section) throw new Error('demo project needs a second section with lyrics');
+    const request = buildAiRequest({
+      project,
+      cursor: { section, lineIndex: 0, lineText: '', word: null },
+      task: 'nextLine',
+      providerId: 'p1',
+      flowTarget: 'normal',
+    });
+    expect(request.sectionStartBar).toBe(section.startBar);
+    expect(request.barsPerLine).toBe(section.barsPerLine);
+    expect(request.beatsPerBar).toBe(project.grid?.beatsPerBar);
+    expect(request.contextStartLine).toBe(0);
+    const previous = project.sections[index - 1];
+    const previousLines = (previous?.lyrics ?? '').split('\n').filter((l) => l.trim() !== '');
+    expect(request.previousSectionLines).toEqual(previousLines.slice(-4));
+    if (previousLines.length > 0) expect(request.previousSectionName).toBe(previous?.name);
+  });
 });

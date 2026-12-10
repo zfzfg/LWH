@@ -66,6 +66,10 @@ import type {
   SystemAppearance,
   TakeMixInput,
   Unlisten,
+  UpdateCheckResult,
+  UpdateInfo,
+  UpdateProgress,
+  ReleaseNotes,
   WindowKind,
 } from './types';
 
@@ -130,6 +134,10 @@ export interface MockBackendOptions {
   ) => Promise<AiSuggestion[]>;
   /** Simulated input devices (S13). */
   recordingDevices?: InputDeviceInfo[];
+  /** Simulated update check result (S15; default: up to date). */
+  update?: 'available' | 'none' | 'error' | 'notConfigured';
+  /** Delay per simulated update download step in ms (S15). */
+  updateStepMs?: number;
   /** Simulate a blocked microphone: monitor/record calls reject (S13 tests). */
   failRecording?: boolean;
   /** Build with the `ml` feature (default `true`; `false` = disabled UI, S14). */
@@ -292,6 +300,33 @@ function loadStored(): Partial<Settings> {
   } catch {
     return {};
   }
+}
+
+/** Demo release notes for the update banner and changelog (S15, own text). */
+const DEMO_RELEASE_NOTES = [
+  '### Neu',
+  '',
+  '- **Sektionstypen** lassen sich in den Einstellungen umbenennen und einfärben.',
+  '- Die KI achtet auf Takte, Silben, Reimschema und Bilder der Zeilen davor.',
+  '',
+  '### Behoben',
+  '',
+  '- Lange Projektnamen werden in der Titelleiste mit `…` gekürzt.',
+].join('\n');
+
+function bumpVersion(version: string, part: 'minor' | 'patch'): string {
+  const [major = 0, minor = 0, patch = 0] = version
+    .split('.')
+    .map((n) => Number.parseInt(n, 10) || 0);
+  return part === 'minor' ? `${major}.${minor + 1}.0` : `${major}.${minor}.${patch + 1}`;
+}
+
+function nextMinorVersion(version: string): string {
+  return bumpVersion(version, 'minor');
+}
+
+function nextPatchVersion(version: string): string {
+  return bumpVersion(version, 'patch');
 }
 
 class MockCommandError extends Error implements CommandErrorLike {
@@ -479,6 +514,10 @@ export class MockBackend implements Backend {
   /** Last take mix handed to the mock engine (tests, S13). */
   lastTakeMix: TakeMixInput[] = [];
   private readonly aiKeys = new Map<string, string>();
+  private readonly updateMode: NonNullable<MockBackendOptions['update']>;
+  private readonly updateStepMs: number;
+  private readonly updateListeners = new Set<(info: UpdateInfo) => void>();
+  private pendingUpdate: UpdateInfo | null = null;
   private readonly aiRunSignals = new Map<string, { cancelled: boolean }>();
   private readonly customAiRun?: MockBackendOptions['onAiRun'];
   private pickedProjectFile: string | null = '/demo/Nachtlicht.lwh';
@@ -532,6 +571,8 @@ export class MockBackend implements Backend {
       { id: 'mock-line', name: 'Demo Line-In', isDefault: false },
     ];
     this.failRecording = options.failRecording ?? false;
+    this.updateMode = options.update ?? 'none';
+    this.updateStepMs = options.updateStepMs ?? 150;
     if (options.recents) this.recents = options.recents.map((r) => ({ ...r }));
     this.importStepMs = options.importStepMs ?? 0;
     this.mlSupported = options.mlSupported ?? true;
@@ -749,6 +790,83 @@ export class MockBackend implements Backend {
     this.closeListeners.add(listener);
     return Promise.resolve(() => {
       this.closeListeners.delete(listener);
+    });
+  }
+
+  async updateCheck(): Promise<UpdateCheckResult> {
+    this.calls.push('updateCheck');
+    const currentVersion = this.info.version;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    if (this.updateMode === 'error') {
+      throw commandError('updateFailed', 'release manifest unreachable (demo)');
+    }
+    if (this.updateMode === 'notConfigured') {
+      return { status: 'notConfigured', currentVersion, update: null };
+    }
+    if (this.updateMode === 'none') {
+      return { status: 'upToDate', currentVersion, update: null };
+    }
+    const info: UpdateInfo = {
+      version: nextMinorVersion(currentVersion),
+      currentVersion,
+      notes: DEMO_RELEASE_NOTES,
+      date: '2026-12-10T12:00:00Z',
+      portable: this.info.portable,
+    };
+    this.pendingUpdate = info;
+    for (const listener of this.updateListeners) listener(info);
+    return { status: 'available', currentVersion, update: info };
+  }
+
+  async updateInstall(onProgress?: (progress: UpdateProgress) => void): Promise<void> {
+    this.calls.push('updateInstall');
+    if (this.info.portable) {
+      throw commandError('updatePortable', 'portable builds update by ZIP');
+    }
+    if (!this.pendingUpdate) throw commandError('updateNone', 'no pending update');
+    const total = 18_000_000;
+    for (let step = 1; step <= 4; step++) {
+      await new Promise((resolve) => setTimeout(resolve, this.updateStepMs));
+      onProgress?.({ phase: 'download', downloaded: (total * step) / 4, total });
+    }
+    onProgress?.({ phase: 'installing' });
+    // The real app restarts here; the demo just stays.
+  }
+
+  updateOpenDownload(): Promise<void> {
+    this.calls.push('updateOpenDownload');
+    return this.pendingUpdate
+      ? Promise.resolve()
+      : Promise.reject(commandError('updateNone', 'no pending update'));
+  }
+
+  async releasesChangelog(since: string): Promise<ReleaseNotes[]> {
+    this.calls.push(`releasesChangelog:${since}`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    if (this.updateMode === 'error') {
+      throw commandError('updateFailed', 'release list unreachable (demo)');
+    }
+    const latest = this.pendingUpdate?.version ?? nextMinorVersion(since);
+    return [
+      {
+        version: latest,
+        name: `LWH ${latest}`,
+        date: '2026-12-10T12:00:00Z',
+        notes: DEMO_RELEASE_NOTES,
+      },
+      {
+        version: nextPatchVersion(since),
+        name: `LWH ${nextPatchVersion(since)}`,
+        date: '2026-12-01T12:00:00Z',
+        notes: '### Behoben\n\n- Der Einzähler startet wieder exakt auf der Eins.',
+      },
+    ];
+  }
+
+  onUpdateAvailable(listener: (info: UpdateInfo) => void): Promise<Unlisten> {
+    this.updateListeners.add(listener);
+    return Promise.resolve(() => {
+      this.updateListeners.delete(listener);
     });
   }
 
@@ -1438,6 +1556,11 @@ export class MockBackend implements Backend {
     this.menu = items;
     this.menuAction = onAction;
     this.menuRecentAction = onRecent ?? null;
+    // Browser demo / E2E (S15): menu-only commands such as „Über LWH“ have
+    // no shortcut; Playwright clicks them through this hook (mock only).
+    if (this.persist) {
+      (globalThis as { __lwhMenu?: (id: CommandId) => void }).__lwhMenu = onAction;
+    }
     return Promise.resolve();
   }
 
@@ -1822,13 +1945,17 @@ export class MockBackend implements Backend {
       }
       const language = request.language ?? 'de';
       const target = request.targetSyllables ?? null;
+      // Like Rust (S15): a flexible range instead of an exact count.
+      const tolerance = target === null ? 0 : target >= 14 ? 2 : 1;
       return texts.map((text) => {
         const syllables = analyzeLineHeuristic(language, text).syllables;
         return {
           text,
           syllables,
           targetSyllables: target,
-          matchesSyllables: target === syllables,
+          syllableTolerance: tolerance,
+          matchesSyllables: target !== null && Math.abs(syllables - target) <= tolerance,
+          rhymeTarget: null,
           rhymeKind: null,
           rhymeScore: null,
         };

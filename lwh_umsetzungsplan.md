@@ -2,7 +2,7 @@
 
 > **Zweck:** Ausführbarer Bauplan für LWH auf Basis von [`lwh_konzept_architektur.md`](lwh_konzept_architektur.md).
 > **Ausführung:** Verschiedene KI-Agenten arbeiten die Schritte **nacheinander** ab – ein großer Schritt pro Sitzung, **genau ein Commit pro Schritt auf `main`**, danach wird der Schritt hier abgehakt und dokumentiert.
-> **Stand:** Plan v2.0 · kompakte Neufassung vom 2026-12-10 nach S14e2 (D60) · wird von jedem Schritt fortgeschrieben.
+> **Stand:** Plan v2.0 · kompakte Neufassung vom 2026-12-10, fortgeschrieben bis S15 (D63) · wird von jedem Schritt fortgeschrieben.
 > **Archiv:** Plan v1.0 mit allen Aufgaben, Erledigt-Blöcken, Messwerten und Begründungen von S00–S14c liegt **unverändert** unter [`docs/archive/lwh_umsetzungsplan.md`](docs/archive/lwh_umsetzungsplan.md). Die Datei ist ein historischer Stand: **nie bearbeiten, kürzen oder umformatieren** (sie ist deshalb in `.prettierignore`). Nachschlagen per Suche nach `### S0x` bzw. `| D4x |`.
 > **Das Konzept bleibt unverändert** (Referenz). Abweichungen und Präzisierungen stehen ausschließlich in diesem Plan.
 
@@ -15,7 +15,7 @@
 | S14e | Frontend-UI-Check, Polishing & Verbesserungsimplementierung *(Zwischenschritt vor S15)* | ✅ erledigt | 2026-12-10 | Muse Ember 1.1 (Muse Code) |
 | S14e1 | Review-Werkzeuge + Critical-/High-/Medium-Fixes (Text-Passform, 200 %, Keyring-Korrektur) | ✅ erledigt | 2026-12-10 | Muse Ember 1.1 (Muse Code) |
 | S14e2 | Onboarding-Hinweise, Microcopy-/Terminologie-Liste, Zustandsinventar, Low-/Motion-Polish | ✅ erledigt | 2026-12-10 | Muse Ember 1.1 (Muse Code) |
-| S15 | Distribution: Icons, Portable, Updater, Release-Pipeline | ⬜ offen | | |
+| S15 | Distribution: Icons, Portable, Updater, Release-Pipeline (+ Sektionstypen von Hand, kontextbewusste KI) | ✅ erledigt | 2026-12-10 | Claude Opus 5.5 (Claude Code) |
 | S16 | Abschluss: Final-Check, A11y-/Edge-Case-Audit, Performance, Doku, v1.0.0 | ⬜ offen | | |
 
 Legende: ⬜ offen · ✅ erledigt · ⚠️ teilweise erledigt (Rest eingeplant) · ⏭️ übersprungen (mit Begründung) · 🔀 in Teilschritte aufgeteilt
@@ -47,7 +47,7 @@ Legende: ⬜ offen · ✅ erledigt · ⚠️ teilweise erledigt (Rest eingeplant
 2. **Umgebung prüfen:** Werkzeugversionen (§4.1), `pnpm install`, `pnpm check` muss vor Beginn grün sein. Ist es rot, reparierst du das zuerst und dokumentierst es als 🔧.
 3. **Umsetzen:** alle Aufgaben des Schritts, Tests parallel schreiben. Bibliotheksversionen und APIs gegen die aktuelle Doku prüfen – der Plan nennt bewusst kaum Versionsnummern.
 4. **Verifizieren:** Quality-Gates (§0.5), Akzeptanzkriterien, bei UI-Schritten die Design-Checkliste (§3.11) und Screenshot-Prüfung im Browser-Demo-Modus (`pnpm test:ui`, Screenshots unter `test-results/screens/` ansehen).
-5. **Plan fortschreiben:** Checkboxen abhaken, Statusübersicht aktualisieren, Erledigt-Block ausfüllen (§0.6), neue Entscheidungen in §1 anhängen (fortlaufend, nächste freie Nummer **D60**), spätere Schritte anpassen falls nötig (markiert mit `✎ S1x:`), Ideen ins Backlog (§6, nächste freie Nummer **B38**).
+5. **Plan fortschreiben:** Checkboxen abhaken, Statusübersicht aktualisieren, Erledigt-Block ausfüllen (§0.6), neue Entscheidungen in §1 anhängen (fortlaufend, nächste freie Nummer **D64**), spätere Schritte anpassen falls nötig (markiert mit `✎ S1x:`), Ideen ins Backlog (§6, nächste freie Nummer **B42**).
 6. **Committen** (§0.7): genau ein Commit auf `main` mit Code **und** Plan-Update.
 7. **Berichten:** kurze Zusammenfassung an den Nutzer – was gebaut wurde, was abweicht, was als Nächstes kommt und was der Nutzer ggf. selbst tun muss (z. B. API-Schlüssel, GitHub-Secrets, Signaturschlüssel sichern).
 
@@ -139,7 +139,7 @@ Typen: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`
 
 ## 1. Leitentscheidungen
 
-Kompakte Übersicht der aktiven Entscheidungen; ausführliche Fassungen mit Begründung und Messwerten stehen im Archiv (§1 dort). Neue Entscheidungen fortlaufend anhängen (**ab D60**), ersetzte nicht löschen, sondern markieren. Bei Konflikt zwischen Kurzfassung und Archiv-Langfassung gilt die Langfassung, außer eine spätere D-Nummer ersetzt sie ausdrücklich.
+Kompakte Übersicht der aktiven Entscheidungen; ausführliche Fassungen mit Begründung und Messwerten stehen im Archiv (§1 dort). Neue Entscheidungen fortlaufend anhängen (**ab D64**), ersetzte nicht löschen, sondern markieren. Bei Konflikt zwischen Kurzfassung und Archiv-Langfassung gilt die Langfassung, außer eine spätere D-Nummer ersetzt sie ausdrücklich.
 
 | ID | Entscheidung (Kurzfassung) | Seit |
 |---|---|---|
@@ -203,6 +203,9 @@ Kompakte Übersicht der aktiven Entscheidungen; ausführliche Fassungen mit Begr
 | D58 | **KI-Provider-Profile ohne Schemawechsel** (S14d, live verifiziert 2026-12-10): Eigenheiten je Anbieter+Modell stehen zentral in `ai/profiles.rs`, erkannt über `AiProviderKind` + Host der Basis-URL + Modellmuster (OpenAI-Reasoning: kein `temperature`, `max_completion_tokens`; Z.ai: Temperatur 0..1, `max_tokens`, JSON-Mode, `thinking:disabled` + `reasoning_effort:low`; Meta/Muse: OpenAI-kompatibel, JSON-Mode; Experiential/Ollama: prompt-only-JSON). Gelernte Parameter-Ablehnungen (400) merkt sich der Service je Provider+Modell für die Sitzung (max. 2 begrenzte Fallbacks). Kein neues Feld an `AiProviderConfig`; einziger IPC-Zuwachs: `AiTestResult.modelListAvailable/configuredModelListed`. Gemeinsamer Codepfad für App + Live-Harness: `ai::runner` (Commands sind dünne Wrapper). | S14d |
 | D59 | **UI-Review-Werkzeuge & Text-Passform-Regeln** (S14e1, 2026-12-10): Volle Review-Matrix als statischer Build (`pnpm test:ui:review`, `e2e/ui-review.spec.ts`, ~38 Szenen × Größen × Projekte) + Overflow-Detektor (`e2e/helpers/overflow.ts`, Allowlist mit Begründung); Kern-Reggressionen kompakter in `pnpm test:ui` (`e2e/text-fit.spec.ts`). Worst-Case-Daten als `?demo=worst` nur im Mock. Verbindliche Layout-Regeln: Dialoge/Popover/Menüs/Selects nie höher als das Fenster (verfügbare Höhe + Scrollen); Select-Auslöser einzeilig mit `title` (Volltext erreichbar); Timeline-Höhenobergrenze `timelineHeightCap`; Einstellungsfenster wächst mit `uiScale` (≤ 92 % des Arbeitsbereichs); `keyring` nur mit Plattform-Features (`windows-native`, `apple-native`, `linux-native`) – ohne sie war der Schlüssel-Speicher ein flüchtiger In-Memory-Mock. Token-Nutzung per Test abgesichert (`src/styles/token-usage.test.ts`). | S14e1 |
 | D60 | **Onboarding-Tipps als Settings** (S14e2, 2026-12-10): `tipsEnabled` (Default an) + `dismissedTips` (sanitisiert: getrimmt, ≤ 48 Zeichen, dedupliziert, ≤ 64 Einträge) in `settings.json` nach dem §5.2-Muster (Rust + `default-settings.json` + Bindings + Mock-Klemmung in `defaults.ts`). Willkommens-Hinweise als ein schließbarer Block (unter den Primäraktionen) plus drei kontextuelle Einmal-Tipps (`bpm-half-double`, `editor-lines`, `structure-edit`) – jeder nur bis zum Schließen oder bis „Tipps zurücksetzen“ (löscht die Liste und schaltet `tipsEnabled` wieder an). Keine modalen Touren, keine neuen Animationen; Tipps stehen nur in Scrollbereichen oder Popovern, nie in fester Chrome-Höhe (Review-Befund bei 200 %). Der Ungesichert-Dialog nutzt Plattform-Wortlaut per `_mac`-Varianten (Titel, Text, `save`/`dontSave`, §3.10). | S14e2 |
+| D61 | **Distribution & signierte Updates** (S15): eine Versionsquelle `package.json` (`tauri.conf.json` `"version": "../package.json"`, Cargo-Workspace folgt per `pnpm release:version`, Rust-Test `versions_come_from_one_source`). Updater (`tauri-plugin-updater` 2.14, nur Rust-API, keine JS-Plugin-Rechte): Commands `update_check`, `update_install(Channel<UpdateProgress>)`, `update_open_download`, `releases_changelog(since)` + Event `update://available`; Repository wird aus dem **einen** Endpunkt `https://github.com/<owner>/<repo>/releases/latest/download/latest.json` abgeleitet (`updates::repo_from_endpoint`; Platzhalter `OWNER` = „nicht eingerichtet“); der Release-Workflow schreibt `GITHUB_REPOSITORY` hinein (`scripts/release-config.mjs`). Neustart über `AppHandle::restart` statt `tauri-plugin-process`. Portabel: nie installieren, Link zur ZIP `LWH_<v>_windows_x64-portable.zip`. UI: nicht-modales Banner (D60-Muster, „Später“ je Version, `role=status`), Changelog-Dialog (alle Versionen seit der installierten, sicherer Markdown-Renderer ohne Roh-HTML/Links), „Über LWH“, Updates-Tab. Lizenz MIT (Nutzerentscheidung). | S15 |
+| D62 | **Sektionstypen von Hand** (S15, Nutzerwunsch): App-Einstellung `sectionTypes` (je Typ `label` ≤ 32 Zeichen, `color` aus der Token-Palette `SectionColor` – 7 Originalfarben + `violet`/`teal`, keine Rohwerte –, `barsPerLine` ½·1·2 für **neue** Sektionen); tolerant gelesen (unbekannte Farbe → Standard, kaputter Wert → Standard, alte Dateien ohne Feld gültig). `.lwh` unverändert (speichert nur `kind`); bestehende Sektionsnamen werden nie umbenannt. Frontend-Quelle `lib/structure/section-types.ts` (vom Settings-Store gespiegelt, `useSectionTypesVersion()` für Re-Render); PDF-Export folgt der Farbwahl. | S15 |
+| D63 | **Kontextbewusste KI** (S15, Nutzerwunsch): `ai::craft` analysiert die Kontextzeilen mit der Offline-Phonetik – Takte je Zeile, Silben, Silben/Schlag, Betonungsmuster, Reimbuchstaben, Muster (AABB/ABAB/AAAA → **Reimpartner** statt immer „vorige Zeile“), Stilmittel (Binnen-/mehrsilbige Reime, Alliteration, Anapher, Wiederholung, Vergleich, Frage) und wiederkehrende Bilder – und leitet ein **Silbenziel mit Toleranz** ab (Reimpartner → eigene letzte Zeilen → Raster-Flow-Ziel). Prompt v3 enthält die Analyse; die festen Regeln (Originaltexte, keine Künstler-Imitation, Sprache, nur JSON) bleiben. Lokale Prüfung nutzt dieselbe Analyse (`AiSuggestion.syllableTolerance`, `rhymeTarget`). Neue optionale Request-Felder: `sectionStartBar`, `barsPerLine`, `beatsPerBar`, `contextStartLine`, `previousSectionLines`, `previousSectionName`. | S15 |
 
 ---
 
@@ -225,7 +228,7 @@ Die vollständige Zielarchitektur (Diagramm, Repository-Struktur, Domänenmodell
 | KI (Frontend) | `src/lib/ai/{provider-presets,context,insert}.ts`, `src/store/aiStore.ts`, `src/features/inspector/AiTab.tsx`, KI-Bereich `AiPane` in `src/features/settings/SettingsApp.tsx` |
 | UI-Oberflächen | `src/features/{welcome,shell,timeline,transport,editor,inspector,karaoke,stage,settings,export,grid,structure,takes,shortcuts,project,import}/`, `src/components/ui/` |
 | E2E | `playwright.config.ts` (Viewport 1280 × 800, Projekte `dark-de`/`light-de`/`dark-en`/`light-en`, Webserver `pnpm dev` auf Port 1420): `e2e/shell.spec.ts` + `e2e/text-fit.spec.ts` (Text-Passform-Regressionen, ✎ S14e1) = 116 Tests in `pnpm test:ui`; volle Review-Matrix `e2e/ui-review.spec.ts` separat per `pnpm test:ui:review` (`playwright.review.config.ts`, statischer Build auf Port 1421, ✎ S14e1, D59). Demo-URLs `/?demo=1`, `&tempoMap=1`, `&platform=windows|macos`, `?demo=worst` (Worst-Case-Daten, ✎ S14e1), Einstellungen `/#/settings` |
-| Distribution (S15) | `src-tauri/tauri.conf.json`, `src-tauri/icons/`, `src-tauri/Info.plist`, `.github/workflows/ci.yml`, `docs/THIRD_PARTY_NOTICES.md` |
+| Distribution (S15) | `src-tauri/tauri.conf.json`, `src-tauri/icons/` (Master `design/icon/`), `src-tauri/Info.plist` + `src-tauri/macos/`, `src-tauri/portable/LIESMICH-portable.txt`, `src-tauri/src/updates.rs` + `commands/updates.rs`, `src/features/updates/`, `src/store/updateStore.ts`, `.github/workflows/{ci,release}.yml`, `scripts/{release-version,release-config,portable-zip,changelog-notes,third-party-notices}.mjs`, `CHANGELOG.md`, `docs/RELEASING.md`, `docs/THIRD_PARTY_NOTICES.md` |
 
 ### 2.3 Domänenmodell (Kern)
 
@@ -237,7 +240,7 @@ Die vollständige Zielarchitektur (Diagramm, Repository-Struktur, Domänenmodell
 |---|---|---|
 | KI | `ai_set_key`, `ai_provider_statuses`, `ai_list_models`, `ai_test_connection` (derzeit = Modellliste), `ai_run(request, channel<String>)`, `ai_cancel` | S12 → S14d |
 | Präzise Analyse | `ml_status`, `ml_model_install(variant, progress)`, `ml_model_install_cancel`, `ml_model_remove` | S14 |
-| Updates | Updater-Plugin + `releases_changelog` | S15 (neu) |
+| Updates | `update_check`, `update_install(onProgress)`, `update_open_download`, `releases_changelog(since)`, Event `update://available` (D61) | S15 |
 
 Fehler gehen als `{ code, message, details? }` mit stabilen Codes ans Frontend und werden dort übersetzt (`errors.<code>`; KI-Codes `aiNotConfigured`, `aiInvalidUrl`, `aiNoKey`, `aiUnauthorized`, `aiRateLimited`, `aiOffline`, `aiTimeout`, `aiModelNotFound`, `aiBadResponse`, `aiProviderUnavailable`, `cancelled`).
 
@@ -421,7 +424,7 @@ Kontraste (automatisiert getestet): text-1 ≥ 11,6:1 · text-2 ≥ 6,0:1 · tex
 | CMake | 4.4.4 (libopus-Build) |
 | ffmpeg | 9.1 (nur Fixtures/optionaler Fallback, nie gebündelt) |
 | Python | 3.14 (Hilfsskripte) |
-| GitHub CLI | 2.106.1 (kein Remote konfiguriert) · `actionlint` lokal nicht installiert |
+| GitHub CLI | 2.106.1 (kein Remote konfiguriert) · `actionlint` 1.7.12 nicht installiert, in S15 als Release-Binary in einen temporären Ordner geladen; die CI-Job „Workflow lint“ führt es aus |
 
 Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledigt-Block.
 
@@ -441,16 +444,16 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 
 ### 4.4 Abhängigkeiten (Ist-Stand, Versionen bei Änderungen aktuell prüfen)
 
-- **Frontend:** React 19, Vite 8 (Rolldown), TypeScript 6.0, Tailwind v4, radix-ui, cva/clsx/tailwind-merge, lucide-react, zustand, i18next/react-i18next, CodeMirror 6, sonner, pdf-lib + fontkit (lazy), `@tauri-apps/api` + Plugins (dialog, log; S15: updater, process, opener).
+- **Frontend:** React 19, Vite 8 (Rolldown), TypeScript 6.0, Tailwind v4, radix-ui, cva/clsx/tailwind-merge, lucide-react, zustand, i18next/react-i18next, CodeMirror 6, sonner, pdf-lib + fontkit (lazy), `@tauri-apps/api` + Plugins (dialog, log). ✎ S15: Updater/Opener laufen nur in Rust – keine JS-Plugin-Pakete nötig.
 - **Frontend-Dev:** Vitest, Testing Library, jsdom, fast-check, ESLint 9 (typescript-eslint, react-hooks, jsx-a11y, i18next), Prettier, Playwright.
-- **Rust:** tauri 2 (+ Plugins), serde, thiserror, anyhow, uuid, time, blake3, symphonia 0.6 (+ libopus-Adapter), rubato, cpal, hound, realfft/rustfft, unicode-*, reqwest 0.12 (rustls, stream), futures-util, tokio, keyring 3 (Features `windows-native`, `apple-native`, `linux-native` – ohne Plattform-Feature fällt der Speicher auf einen flüchtigen In-Memory-Mock zurück, ✎ S14e1/D59; persistenter Linux-Store 🔧 S15, B34), zip, lru, specta/tauri-specta, rtrb, `ort` =2.0.0-rc.15 (Feature `ml`, Standard), sha2.
+- **Rust:** tauri 2 (+ Plugins), serde, thiserror, anyhow, uuid, time, blake3, symphonia 0.6 (+ libopus-Adapter), rubato, cpal, hound, realfft/rustfft, unicode-*, reqwest 0.12 (rustls, stream), futures-util, tokio, keyring 3 (Features `windows-native`, `apple-native`, `linux-native-sync-persistent` – ohne Plattform-Feature fällt der Speicher auf einen flüchtigen In-Memory-Mock zurück, ✎ S14e1/D59; persistenter Linux-Store seit S15, B34 erledigt), zip, lru, specta/tauri-specta, rtrb, `ort` =2.0.0-rc.15 (Feature `ml`, Standard), sha2, ✎ S15: `tauri-plugin-updater` 2.14 (rustls, ohne System-Proxy), `semver`; keyring Linux jetzt `linux-native-sync-persistent` (B34).
 - **Ausgeschlossen:** GPL-Crates/-Daten, aubio-rs, Online-CDNs, Telemetrie-SDKs.
 
 ### 4.5 Lizenzen & Drittanbieter-Daten
 
-- Projektlizenz legt der Nutzer fest – keine LICENSE-Datei erfinden; nur permissive bzw. kompatible Abhängigkeiten (MIT, Apache-2.0, BSD, ISC, Zlib, MPL-2.0, OFL; LGPL nur für separat austauschbare Datendateien).
+- ✎ S15: Projektlizenz **MIT** (Nutzerentscheidung, `LICENSE` © 2026 Collin Lerche (zfzfg)); nur permissive bzw. kompatible Abhängigkeiten (MIT, Apache-2.0, BSD, ISC, Zlib, MPL-2.0, OFL; LGPL nur für separat austauschbare Datendateien).
 - Daten: CMUdict, hyph-utf8-Muster, WordNet (eingebettet), OpenThesaurus (LGPL, separate Ressource), Atkinson Hyperlegible (OFL), *Beat This!* (MIT, Download auf Klick, Trainingsdaten-Hinweis).
-- Jede neue Quelle: Lizenz prüfen, in `docs/THIRD_PARTY_NOTICES.md` eintragen, Quelle + Abrufdatum + Build-Skript dokumentieren.
+- Jede neue Quelle: Lizenz prüfen, in `docs/THIRD_PARTY_NOTICES.md` eintragen, Quelle + Abrufdatum + Build-Skript dokumentieren. ✎ S15: Software-Abhängigkeiten danach mit `pnpm notices` neu erzeugen (Release-Workflow und CI prüfen `--check`).
 
 ---
 
@@ -519,10 +522,19 @@ Stand nach S14c: Vitest 60 Dateien / 506 Tests · Rust 239 aktive Tests + 1 igno
 - Live-Harness `pnpm test:ai:live` (`src-tauri/tests/ai_live.rs`, `#[ignore]` + `LWH_AI_LIVE=1`, optional `LWH_AI_LIVE_ONLY=<slug>`): liest `env/api-keys.env` nur in-memory (`ai::harness`), redigiert jede Ausgabe gegen alle Schlüssel-Werte, Bericht `target/ai-live-report.md` (gitignored), max. ~12 Anfragen/Anbieter. ✎ S14d-Auftrag für S15/S16: vor Releases erneut laufen lassen.
 - Frontend: Presets nur je Familie (`lib/ai/provider-presets.ts`: OpenAI, Anthropic, Gemini, OpenAI-kompatibel = Ollama `http://localhost:11434/v1`); `backend.aiSetKey/aiProviderStatuses/aiListModels/aiTestConnection/aiRun/aiCancel`; `lib/ai/context.ts` (`buildAiRequest`), `lib/ai/insert.ts`, `store/aiStore.ts`; Combobox `components/ui/Combobox.tsx`; Demo-Provider nur im Browser-Mock.
 
+**Distribution, Updates & Release (✎ S15, D61)**
+- Version nur über `pnpm release:version x.y.z [--no-git]` ändern (package.json → Cargo-Workspace + `Cargo.lock` + `CHANGELOG.md`, lokaler Commit + Tag, nie Push). `CHANGELOG.md` „Unreleased“ ist die Quelle der Release-Notes (`scripts/changelog-notes.mjs`).
+- Release: Tag `v*` → `.github/workflows/release.yml` (Entwurf, Matrix Windows/macOS arm64+x64/Linux via `tauri-apps/tauri-action@v1`, `latest.json`, Job „portable“). Updater-Endpunkt schreibt der Workflow aus `GITHUB_REPOSITORY`; im Repo steht `zfzfg/LWH`. Lokale `pnpm tauri build` brauchen `TAURI_SIGNING_PRIVATE_KEY` (Inhalt oder Pfad von `%USERPROFILE%\.tauri\lwh-updater.key`) + `TAURI_SIGNING_PRIVATE_KEY_PASSWORD=""`, weil `createUpdaterArtifacts` aktiv ist; `beforeBuildCommand` erzeugt `target/licenses/THIRD_PARTY_LICENSES.txt` (Bundle-Ressource).
+- Portable-ZIP lokal: `pnpm release:portable` nach `pnpm tauri build` (prüft: kein `data/`, keine Modelle, `portable.flag` + LIESMICH vorhanden).
+- Drittanbieter: `pnpm notices` (Inventar in `docs/THIRD_PARTY_NOTICES.md`, Datei ist von Prettier ausgenommen); CI-Frontend-Job und Release prüfen `--check`.
+- Browser-Demo: `?update=available|none|error|notConfigured`, `&portable=1`; Menü-only-Befehle (z. B. `app.about`) in E2E über `globalThis.__lwhMenu(id)` (nur MockBackend). Die Start-Prüfung läuft 4 s nach dem Start (`STARTUP_CHECK_DELAY_MS`).
+- Sektionstypen (D62): Labels/Farben nie über `t('sections.<kind>')` oder feste Tokens holen, sondern `sectionKindLabel`/`sectionColor`/`defaultBarsPerLine` aus `lib/structure/section-types.ts` (+ `useSectionTypesVersion()` in Komponenten).
+- KI-Kontext (D63): Prompt-Änderungen erhöhen `PROMPT_VERSION` (jetzt 3); Analyse und lokale Prüfung teilen `ai::craft::analyze`.
+
 **Offene Prüfpunkte aus früheren Schritten**
 - Manuelle Stimmaufnahme über einen Loop (±10 ms nach Kalibrierung, B26) → S16.
 - LRC-Datei in einem externen Player prüfen (S09) → S16.
-- macOS/Linux bisher nur per Code/CI geprüft; CI lief mangels Remote noch nie auf GitHub → S15.
+- macOS/Linux bisher nur per Code geprüft; CI und Release-Workflow liefen mangels Remote noch nie auf GitHub (✎ S15: Workflows mit actionlint geprüft; erster Lauf nach dem Push des Nutzers → S16).
 
 ---
 
@@ -786,42 +798,69 @@ Die Vorlage nennt Basis-URLs und Modelle; ob die Endpunkte genau so funktioniere
 **Voraussetzungen:** S14e (UI-Stand poliert; neue S15-UI folgt denselben Regeln). ✎ Plan v2: Der bisher hier geführte manuelle Echt-Anbieter-Test der KI (✎ S12) ist in **S14d** erledigt; vor dem Release nur `pnpm test:ai:live` erneut laufen lassen (S16).
 
 **Aufgaben**
-- [ ] App-Icon mit produktbezogenem Motiv (z. B. ein Textmarker-Strich über Taktlinien) als SVG/1024-px-Master unter `design/icon/`; macOS-Form und Rand nach Apple-Vorlage, Varianten für Windows/Linux; `pnpm tauri icon` (`app-icons.md`: klare Kanten, zentriert, kein Text, keine UI-Kopie).
-- [ ] Bundle-Metadaten (Beschreibung, Copyright, Kategorie Musik); Installer: Windows NSIS (+ MSI), macOS DMG, Linux AppImage + deb.
+- [x] App-Icon mit produktbezogenem Motiv (z. B. ein Textmarker-Strich über Taktlinien) als SVG/1024-px-Master unter `design/icon/`; macOS-Form und Rand nach Apple-Vorlage, Varianten für Windows/Linux; `pnpm tauri icon` (`app-icons.md`: klare Kanten, zentriert, kein Text, keine UI-Kopie).
+- [x] Bundle-Metadaten (Beschreibung, Copyright, Kategorie Musik); Installer: Windows NSIS (+ MSI), macOS DMG, Linux AppImage + deb.
   ✎ S13: `src-tauri/Info.plist` (`NSMicrophoneUsageDescription`) beim macOS-Bundle verifizieren/übernehmen und lokalisierte Prompt-Strings (DE/EN) ergänzen; prüfen, ob der Mac-Build eine Entitlement für Audio-Input verlangt (dann in `docs/RELEASING.md` unter „Mikrofon-Sandboxing“ dokumentieren).
-- [ ] Portable: Windows-ZIP (Exe + Ressourcen + `portable.flag` + `LIESMICH-portable.txt`), getestet aus einem beliebigen Ordner; Linux-AppImage dokumentiert; optional macOS-ZIP des `.app` (Marker neben dem Bundle).
+- [x] Portable: Windows-ZIP (Exe + Ressourcen + `portable.flag` + `LIESMICH-portable.txt`), getestet aus einem beliebigen Ordner; Linux-AppImage dokumentiert; optional macOS-ZIP des `.app` (Marker neben dem Bundle).
   ✎ S13b: `settings.json` enthält neben `windowState` jetzt `stageWindowState` (Bühnenfenster, nur Rust); beide gehören beim Portable-Modus in `data/config/`.
   ✎ S12: Das Release-ZIP enthält nie einen `data/`-Ordner (also nie `data/ai-keys.json`); `LIESMICH-portable.txt` erklärt, dass bei aktivem Opt-in „Schlüssel im Portable-Ordner speichern“ die Datei `data/ai-keys.json` unverschlüsselt im Ordner liegt und beim Weitergeben/Kopieren des Ordners mitwandert.
   ✎ S14/S14c: ML-Modelle (`small0`/`final0`) bleiben On-Demand-Downloads unter `data/user/models/` und gehören nie ins Portable-ZIP.
-- [ ] Updater: `tauri-plugin-updater` + `tauri-plugin-process`; Signaturschlüssel lokal erzeugen (`pnpm tauri signer generate`), **privaten Schlüssel nie ins Repo** (Speicherort außerhalb, Nutzer informieren); Public Key in der Konfiguration; Endpoint `https://github.com/<OWNER>/LWH/releases/latest/download/latest.json`; `createUpdaterArtifacts` aktivieren.
-- [ ] Update-UX (✎ S02: Einstellung `checkUpdatesOnStart` und Befehle `help.checkForUpdates`/`app.about` existieren): Prüfung beim Start (Einstellung, Standard an, still bei Fehlern) und „Nach Updates suchen…“ (Hilfe-Menü, Einstellungen); nicht-modales Banner unter der Toolbar „LWH 0.x ist verfügbar“ [Änderungen ansehen] [Jetzt aktualisieren] [Später]; Changelog-Ansicht rendert die Release-Notes (Markdown ohne Roh-HTML), auf Wunsch aller Versionen seit der installierten (GitHub-Releases-API über Rust). Installiert: Download mit Fortschritt → vorher ungesicherte Änderungen sichern → installieren → Neustart. Portabel: Link zum neuen ZIP (Opener-Plugin) + Kurzanleitung. Neue UI nach §3 inkl. Text-Passform-Regeln aus S14e (Overflow-Detektor auf Banner, Changelog und „Über LWH“ anwenden). ✎ S14e2: Der Updates-Tab bekommt hier seinen Inhalt statt `comingSoon`; das Banner folgt dem Onboarding-Muster D60 (nicht-modal, schließbar, kein Auto-Fokus).
+- [x] Updater: `tauri-plugin-updater` + `tauri-plugin-process`; Signaturschlüssel lokal erzeugen (`pnpm tauri signer generate`), **privaten Schlüssel nie ins Repo** (Speicherort außerhalb, Nutzer informieren); Public Key in der Konfiguration; Endpoint `https://github.com/<OWNER>/LWH/releases/latest/download/latest.json`; `createUpdaterArtifacts` aktivieren.
+- [x] Update-UX (✎ S02: Einstellung `checkUpdatesOnStart` und Befehle `help.checkForUpdates`/`app.about` existieren): Prüfung beim Start (Einstellung, Standard an, still bei Fehlern) und „Nach Updates suchen…“ (Hilfe-Menü, Einstellungen); nicht-modales Banner unter der Toolbar „LWH 0.x ist verfügbar“ [Änderungen ansehen] [Jetzt aktualisieren] [Später]; Changelog-Ansicht rendert die Release-Notes (Markdown ohne Roh-HTML), auf Wunsch aller Versionen seit der installierten (GitHub-Releases-API über Rust). Installiert: Download mit Fortschritt → vorher ungesicherte Änderungen sichern → installieren → Neustart. Portabel: Link zum neuen ZIP (Opener-Plugin) + Kurzanleitung. Neue UI nach §3 inkl. Text-Passform-Regeln aus S14e (Overflow-Detektor auf Banner, Changelog und „Über LWH“ anwenden). ✎ S14e2: Der Updates-Tab bekommt hier seinen Inhalt statt `comingSoon`; das Banner folgt dem Onboarding-Muster D60 (nicht-modal, schließbar, kein Auto-Fokus).
   ✎ S14: Release-Builds mit `ml` – Exe 27,3 → 50,2 MB, MSI 12,0 → 19,2 MiB, NSIS 8,5 → 13,4 MiB; Modelle bleiben Download. `ort` lädt ONNX Runtime beim Bauen von pyke herunter (CI braucht Netz; macOS-/Linux-Builds mit `ml` in der Matrix prüfen).
   ✎ S14c: Standard-Builds (`pnpm tauri build`) enthalten `ml` automatisch (`default = ["ml"]`; MSI 19,18 MiB, NSIS 13,42 MiB, Exe 50,2 MB) – kein gesondertes `--features ml` und kein `target/ml`-Sonderpfad mehr nötig. Entscheidung „mit `ml` ausliefern“ damit gefallen; nur noch die Plattform-Matrix verifizieren.
-- [ ] `.github/workflows/release.yml`: Auslöser Tag `v*`; Matrix windows-latest, macos-latest (aarch64 + x86_64 bzw. universal), ubuntu-22.04; Node + pnpm, Rust stable, Rust-Cache, Linux-Abhängigkeiten; `tauri-apps/tauri-action` (Entwurfs-Release, Release-Notes aus `CHANGELOG.md`, `latest.json`); Secrets `TAURI_SIGNING_PRIVATE_KEY` und `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, optional Apple-/Windows-Codesigning; Job „portable“ lädt die ZIPs ins Release.
+- [x] `.github/workflows/release.yml`: Auslöser Tag `v*`; Matrix windows-latest, macos-latest (aarch64 + x86_64 bzw. universal), ubuntu-22.04; Node + pnpm, Rust stable, Rust-Cache, Linux-Abhängigkeiten; `tauri-apps/tauri-action` (Entwurfs-Release, Release-Notes aus `CHANGELOG.md`, `latest.json`); Secrets `TAURI_SIGNING_PRIVATE_KEY` und `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, optional Apple-/Windows-Codesigning; Job „portable“ lädt die ZIPs ins Release.
   ✎ S14c: `.github/workflows/ci.yml` lief mangels Remote noch nie auf GitHub Actions – beim ersten Push (nur auf Anweisung des Nutzers) CI und Release-Workflow gemeinsam prüfen; `actionlint` lokal installieren oder per Container/Action nutzen.
   ✎ S14b: `pnpm check` läuft über `scripts/check.mjs`; die Chunk-Warngrenze 1150 kB ist durch den lazy `pdf-export`-Chunk bestimmt (App-Chunk 424 kB) – Release-Builds dürfen keine neuen Warnungen erzeugen.
-- [ ] Versionierung mit einer Quelle der Wahrheit (`package.json`; `tauri.conf.json` verweist darauf; Workspace-Version in Cargo synchron); Skript `pnpm release:version <x.y.z>` (aktualisiert Versionen + CHANGELOG, legt einen lokalen Tag an – Push nur auf Anweisung).
-- [ ] `CHANGELOG.md` (Keep a Changelog) aus den Erledigt-Blöcken nachtragen (S00–S14c aus dem Archiv, ab S14d aus diesem Plan).
-- [ ] `docs/RELEASING.md`: GitHub-Repo „LWH“ anlegen (`gh repo create LWH --private --source=. --remote=origin` – nur durch bzw. auf Wunsch des Nutzers), Secrets setzen, Tag pushen, Release veröffentlichen, Updater testen.
-- [ ] `docs/THIRD_PARTY_NOTICES.md` vervollständigen (Rust z. B. `cargo about`, JS `pnpm licenses list`, Daten, Fonts) + Fenster „Über LWH“ mit Version, Lizenzen und Portable-Hinweis.
+- [x] Versionierung mit einer Quelle der Wahrheit (`package.json`; `tauri.conf.json` verweist darauf; Workspace-Version in Cargo synchron); Skript `pnpm release:version <x.y.z>` (aktualisiert Versionen + CHANGELOG, legt einen lokalen Tag an – Push nur auf Anweisung).
+- [x] `CHANGELOG.md` (Keep a Changelog) aus den Erledigt-Blöcken nachtragen (S00–S14c aus dem Archiv, ab S14d aus diesem Plan).
+- [x] `docs/RELEASING.md`: GitHub-Repo „LWH“ anlegen (`gh repo create LWH --private --source=. --remote=origin` – nur durch bzw. auf Wunsch des Nutzers), Secrets setzen, Tag pushen, Release veröffentlichen, Updater testen.
+- [x] `docs/THIRD_PARTY_NOTICES.md` vervollständigen (Rust z. B. `cargo about`, JS `pnpm licenses list`, Daten, Fonts) + Fenster „Über LWH“ mit Version, Lizenzen und Portable-Hinweis.
   ✎ S12: Software-Abhängigkeiten um reqwest 0.12, keyring 3, futures-util, tokio ergänzt – Auswahlzeilen liegen vor, `cargo about` schließt ab.
   ✎ S14/S14c: Abschnitt „Präzise Analyse“ (ort, ONNX Runtime, *Beat This!*, Trainingsdaten-Hinweis) existiert; den Text „Nur in Builds mit dem Cargo-Feature `ml`“ an den Standard-Build-Umfang angleichen und die ML-Lizenzen regulär im „Über“-Fenster nennen.
   ✎ S14d: neue Abhängigkeiten aus S14d (falls hinzugekommen) aufnehmen.
   ✎ S14e1: `keyring`-Plattform-Features sind aktiv (D59) – persistenter Linux-Store (`linux-native-sync-persistent`, braucht libdbus zur Build-Zeit) mit den Linux-Release-Builds prüfen (B34) und die Plattform-Abhängigkeiten (windows-sys, security-framework, linux-keyutils) in `THIRD_PARTY_NOTICES` eintragen (B35); Einstellungsfenster wächst mit der Oberflächengröße (≤ 92 % Arbeitsbereich) – Höhenanpassung je Tab bleibt B13.
 
 **Tests**
-- [ ] Updater-Ablauf lokal gegen ein selbst gehostetes `latest.json` (localhost) geprüft und dokumentiert; Workflow-Syntax mit `actionlint`.
-- [ ] Neue UI (Banner, Changelog, „Über LWH“): Komponenten-Tests, E2E-Szenario im Demo-Modus (Mock-Update verfügbar/kein Update/Fehler), Overflow-Assertions aus S14e.
+- [x] Updater-Ablauf lokal gegen ein selbst gehostetes `latest.json` (localhost) geprüft und dokumentiert; Workflow-Syntax mit `actionlint`.
+- [x] Neue UI (Banner, Changelog, „Über LWH“): Komponenten-Tests, E2E-Szenario im Demo-Modus (Mock-Update verfügbar/kein Update/Fehler), Overflow-Assertions aus S14e.
 
 **Akzeptanzkriterien**
-- [ ] `pnpm tauri build` erzeugt NSIS/MSI; das Portable-ZIP läuft aus einem fremden Ordner und schreibt nur nach `data/`.
-- [ ] Keine Secrets im Repo (mit `git grep` geprüft; `env/` enthält versioniert nur `*.example`).
-- [ ] `RELEASING.md` ermöglicht dem Nutzer den ersten Release ohne weitere Hilfe.
-- [ ] Design-Checkliste §3.11 für die neue UI bestätigt.
+- [x] `pnpm tauri build` erzeugt NSIS/MSI; das Portable-ZIP läuft aus einem fremden Ordner und schreibt nur nach `data/`.
+- [x] Keine Secrets im Repo (mit `git grep` geprüft; `env/` enthält versioniert nur `*.example`).
+- [x] `RELEASING.md` ermöglicht dem Nutzer den ersten Release ohne weitere Hilfe.
+- [x] Design-Checkliste §3.11 für die neue UI bestätigt.
 
-**Commit:** `feat(S15): icons, portable build, signed updater and release pipeline`
+**Nutzerwünsche im selben Schritt (2026-12-10):**
+- [x] Sektionstypen von Hand anpassen (Name, Farbe, Takte pro Zeile für Intro, Strophe, Pre-Chorus, Hook, Bridge, Drop, Outro), bestehende Projekte und Format kompatibel (D62).
+- [x] Kontextbewusste KI: Takte, Silben, Betonung, Reimschema, Stilmittel und Bilder der Zeilen davor; flexibles Silbenziel statt starrer Zählung; Prompt-Regeln unverändert (D63).
+- [x] Projektlizenz MIT, GitHub-Owner `zfzfg` (Nutzerangaben während der Sitzung).
 
-> **Status:** ⬜ offen
+**Commit:** `feat(S15): distribution, signed updates, section types and smarter ai`
+
+> **Status:** ✅ erledigt · **Datum:** 2026-12-10 · **Ausgeführt von:** Claude Opus 5.5 (Claude Code) · **Commit:** `feat(S15): distribution, signed updates, section types and smarter ai`
+>
+> **Zusammenfassung:** LWH ist auslieferbar: neues App-Icon (Wellenform, die in einen Text-Cursor in Textmarker-Gelb übergeht; Master unter `design/icon/`), vollständige Bundle-Metadaten (MIT, Kategorie Musik, Dateizuordnungen, lokalisierte macOS-Mikrofon-Abfrage + Entitlement), Installer NSIS/MSI (Windows lokal gebaut), DMG/.app und AppImage/deb (CI), portable Windows-ZIP mit `portable.flag` und LIESMICH. Signierte Updates laufen komplett in Rust (D61): Start-Prüfung nach 4 s (abschaltbar), nicht-modales Banner unter der Werkzeugleiste, Changelog aller Versionen seit der installierten, Download mit Fortschritt nach vorherigem Speichern, Neustart; portabel stattdessen der Link zur neuen ZIP; dazu „Über LWH“ und ein echter Updates-Tab. Die Release-Pipeline (`release.yml`, Versionierung aus einer Quelle, CHANGELOG, RELEASING, vollständiges Drittanbieter-Inventar mit Lizenztexten) ist bereit – Repo anlegen, Push, Tag und Veröffentlichung bleiben Nutzerschritte. Auf Nutzerwunsch zusätzlich: Sektionstypen von Hand (Name, Farbe, Takte pro Zeile; D62) und eine kontextbewusste KI, die Takte, Silben, Betonung, Reimschema samt Reimpartner, Stilmittel und Bilder der Zeilen davor auswertet und ein Silbenziel mit Toleranz ableitet (D63).
+>
+> **Abweichungen vom Plan:**
+> - ✨ Verbesserung: Zwei Nutzerwünsche im selben Schritt umgesetzt (Sektionstypen D62, kontextbewusste KI D63) — Grund: ausdrücklicher Auftrag „alles in einem Schritt S15“. — Auswirkung: Commit-Betreff an den Umfang angepasst (`feat(S15): distribution, signed updates, section types and smarter ai`); Settings-Feld `sectionTypes`, `AiRunRequest`/`AiSuggestion` um optionale Felder erweitert (Bindings regeneriert), `PROMPT_VERSION` 3.
+> - ✨ Verbesserung: Updater ausschließlich über die Rust-API, **ohne** `tauri-plugin-process` und ohne JS-Plugin-Pakete/Capabilities — Grund: §2.6 (Netz nur in Rust), Neustart deckt `AppHandle::restart` ab. — Auswirkung: vier eigene Commands + Event (D61), keine neuen Webview-Rechte.
+> - ✨ Verbesserung: Repository wird aus dem **einen** Updater-Endpunkt abgeleitet (Changelog-API, ZIP-Link); der Release-Workflow schreibt `GITHUB_REPOSITORY` hinein (`scripts/release-config.mjs`) — Grund: eine Quelle, Forks funktionieren. — Auswirkung: Platzhalter-/fremde Endpunkte melden „nicht eingerichtet“ statt Fehler (Rust-Tests).
+> - 🔧 Korrektur: Der Plan nahm `<OWNER>` als offen an und „Projektlizenz legt der Nutzer fest“ — der Nutzer hat während der Sitzung MIT und den GitHub-Namen `zfzfg` festgelegt. — Auswirkung: `LICENSE` (Wortlaut aus der Vorlage des Nutzers), Lizenzfelder in package.json/Cargo/Bundle, Endpunkt `zfzfg/LWH`, §4.5 angepasst.
+> - ✨ Verbesserung: Icon-Motiv nach Nutzerhinweis neu entworfen (Wellenform → Text-Cursor statt „Textmarker über Taktlinien“; erster Entwurf wirkte wie ein „#“). Zwei Master: `icon.svg` (Windows/Linux, fast randlos) und `icon-macos.svg` (824-px-Kachel mit Apple-Rand) → `icon.icns` aus dem macOS-Master, alle PNG/ICO aus dem anderen.
+> - ✨ Verbesserung: Drittanbieter-Inventar ohne `cargo about` über ein eigenes, dependency-freies Skript (`pnpm notices`: `cargo metadata --filter-platform` für alle vier Release-Targets, nur normale Abhängigkeiten; JS über die Laufzeit-`dependencies`), mit `--check` in CI und Release, plus gesammelten Lizenztexten `THIRD_PARTY_LICENSES.txt` (Bundle-Ressource + Portable-ZIP, beim Build erzeugt, nicht eingecheckt) — Grund: kein zusätzliches Werkzeug, reproduzierbar, deckt Plattform-Crates (B35) automatisch ab. — Auswirkung: 495 Crates + 105 npm-Pakete gelistet; keine GPL; `docs/THIRD_PARTY_NOTICES.md` ist von Prettier ausgenommen.
+> - ✨ Verbesserung: Portable-Job im Release-Workflow baut nicht neu, sondern nimmt `lwh.exe` + Lizenztexte als Artefakt aus dem Windows-Build und lädt die ZIP in denselben Entwurf.
+> - 🔧 Korrektur (B34): Linux-Keyring `linux-native-sync-persistent` aktiviert — `dbus`/`libdbus-sys` sind über `tao` ohnehin Build-Abhängigkeit, das Feature fügt nur `dbus-secret-service` hinzu; `libdbus-1-dev` explizit in CI/Release. **Nur CI-verifiziert** (lokal kein Linux).
+> - 🔧 Korrektur: Die deutsche Synonym-Ressource wurde unter macOS/Linux im Bundle nicht gefunden (`resources/de_synonyms.tsv` liegt in `<resource_dir>/resources/`) — zusätzlicher Suchpfad in `find_german_synonyms`. Ebenso korrigiert: der Hinweis zum Portable-Schlüssel nannte `data/ai-keys.json` statt `data/user/ai-keys.json`.
+> - 🔧 Korrektur (vom lokalen Updater-Test gefunden): `update_check` meldete jeden Nicht-GitHub-Endpunkt als „nicht eingerichtet“ – damit hätte auch ein eigener Update-Server nie funktioniert. — Fix: `endpoint_is_configured` (nur der `OWNER`-Platzhalter ist „nicht eingerichtet“), Changelog/ZIP-Link brauchen weiterhin GitHub; Regressionstest. — Auswirkung: lokaler End-to-End-Test erst danach grün.
+> - 🔧 Korrektur: Das Log der bisherigen Installation zeigte `plugin:window|start_dragging not allowed by ACL` (Ziehen an der Werkzeugleiste, `data-tauri-drag-region`) — Berechtigung `core:window:allow-start-dragging` in `capabilities/default.json` ergänzt.
+> - ⏩ Verschoben: Windows-Codesignatur und aktive macOS-Signatur/Notarisierung → B39 (Secrets im Workflow vorbereitet, RELEASING erklärt SmartScreen/Gatekeeper); macOS-/Linux-Portable-Archive → B40; erweiterte Reimmuster/Bildsprache für die KI → B41.
+>
+> **Angepasste spätere Schritte:** S16 (✎ S15: Final-Design-Check umfasst Sektionstypen-Editor und Toleranz-Badge; `pnpm release:version 1.0.0` ggf. mit `--no-git`; erster GitHub-Lauf von CI/Release, B34 und Mac-Mikrofon nach dem Push des Nutzers nachtragen). §5.2 um „Distribution, Updates & Release“ ergänzt.
+> **Verifikation:** `pnpm check` ✅ (Vitest 67 Dateien / 548 Tests · Rust 293 bestanden + 2 ignoriert: Benchmark + `ai_live`) · `pnpm check:rust:no-ml` ✅ · `pnpm bindings` gelaufen (Bindings-Test grün) · `pnpm test:ui` ✅ (136 Tests, neu: Update-Banner/Changelog/Installationsfortschritt/„Über LWH“, stille Start-Prüfung bei „kein Update“/Fehler, Sektionstypen Einstellungen → Seitenleiste; Text-Fit: Banner portabel bei 200 %, „Über LWH“ mit Lizenzen bei 200 %; Screenshots angesehen) · `pnpm test:ui:review` ✅ (1180/1180 inkl. 9 neuer Szenen: Banner normal/worst/portabel, Changelog, „Über LWH“ ± Lizenzen, Editor-Sektionstypen, Updates-Tab leer/mit Update; keine Befunde außerhalb der Allowlist; Screenshots 100–200 % hell/dunkel angesehen) · `pnpm tauri build` ✅ Windows (NSIS 13,85 MiB, MSI 19,96 MiB, Exe ≈ 50 MB, beide mit `.sig`; braucht den Signaturschlüssel per `TAURI_SIGNING_PRIVATE_KEY`) · **Portable-Smoke** ✅: ZIP (19,7 MiB, 9 Einträge, ohne `data/`/Modelle) in `…\scratchpad\Fremder Ordner ä\` entpackt und gestartet – portabler Modus laut Log, `data/{config,user,cache,logs,recovery,webview}` neben der Exe, `%APPDATA%`/`%LOCALAPPDATA%` unverändert (Zeitstempel vor/nach gleich), keine Konsolenfehler, Start-Prüfung scheitert ohne öffentliches Repo still (nur Log) · **Updater lokal** ✅ gegen `http://127.0.0.1:8765/latest.json` (Testkonfiguration mit `dangerousInsecureTransportProtocol`, nicht committet): installierte 0.1.0 (NSIS `/S`) → nach 4 s Banner „LWH 0.1.1 is available“ → „Update Now“ → Download, Signaturprüfung, passive Installation, Neustart als 0.1.1 (Registry + Exe-Version 0.1.1, Log `update available` → `installing` → `LWH 0.1.1 starting` in 3 s); Negativtest mit fremder Signatur → Banner „signature doesn’t match – it was not installed“, Version bleibt 0.1.1 · `actionlint` 1.7.12 ✅ (ci.yml, release.yml; ohne lokales shellcheck – der CI-Job hat es) · `pnpm notices --check` ✅ · Skripte: `release:version 0.2.0 --no-git` und `changelog-notes` in einer Kopie geprüft · **Nicht lokal ausführbar (CI-verifiziert erst nach Tag-Push):** macOS-/Linux-Builds, DMG/AppImage/deb, `latest.json`-Upload, Portable-Job, Linux-Secret-Service (B34), Mac-Mikrofon-Abfrage · Geheimnisse: `git status` + `git grep` auf Schlüsselpräfixe und den privaten Schlüssel ohne Treffer; `env/api-keys.env` nie geöffnet; privater Signaturschlüssel nur unter `%USERPROFILE%\.tauri\`.
+> **Design-Checkliste §3.11:** ✅ für Banner, Changelog, „Über LWH“, Updates-Tab und Sektionstypen-Editor: hell/dunkel × DE/EN per Screenshots; Kontrast-Test inkl. der neuen Palettenfarben `violet`/`teal` (beide Themes) grün; nur Tokens (Token-Test grün); alles per Tastatur (Farbwahl als Radiogroup im Popover, Segmentsteuerung, Esc im Namensfeld setzt zurück statt das Fenster zu schließen); „Über LWH“ und „Nach Updates suchen…“ im nativen Menü (Befehle existierten seit S02, jetzt mit Handler); Banner ohne Animation und ohne Fokusverschiebung (`role=status`), Dialoge mit Standard-Bewegung §3.7; Loading (Skeleton), Empty („Keine veröffentlichten Änderungen“), Error (mit Lösungssatz, Fallback auf Manifest-Notes) vorhanden; 1000 px, 960 × 640 und 100–200 % in der Review-Matrix ohne Overflow-Befund; Review nach `/apple-design`-/`/emil-design-eng`-Regeln (§3) – kein Auto-Fokus im Banner, „Später“ statt Alert, keine Tour.
+> **Bekannte Probleme / offene Punkte:** macOS-/Linux-Builds, `latest.json`-Upload und der Portable-Job sind nur per actionlint und Code geprüft (**CI-verifiziert erst nach dem ersten Tag-Push**); ohne öffentliches Repo meldet die Start-Prüfung still einen Fehler (nur im Log). Die Mac-Mikrofon-Abfrage lässt sich nur auf einem Mac prüfen. Ohne Codesignatur warnen SmartScreen/Gatekeeper beim ersten Start (B39). Die lokale Installation unter `%LOCALAPPDATA%\LWH` wurde beim Updater-Test durch den aktuellen S15-Build ersetzt.
+> **Hinweise für den nächsten Schritt:** **Nutzer-Aktionen:** privaten Schlüssel `%USERPROFILE%\.tauri\lwh-updater.key` sichern (Passwort-Manager/verschlüsselter Datenträger; ohne ihn keine Updates für installierte Versionen), dann nach `docs/RELEASING.md` Repo anlegen, Secrets setzen, pushen, Tag pushen, Entwurf veröffentlichen. Für Auto-Updates muss das Repo öffentlich sein. S16: Ergebnisse des ersten CI-/Release-Laufs hier bzw. im S16-Block nachtragen; Lokale `pnpm tauri build` brauchen `TAURI_SIGNING_PRIVATE_KEY` (s. §5.2).
 
 ---
 
@@ -831,7 +870,7 @@ Die Vorlage nennt Basis-URLs und Modelle; ob die Endpunkte genau so funktioniere
 **Voraussetzungen:** S15. ✎ Plan v2: Das vollständige UI-/Design-Review mit Umsetzung ist in **S14e** erfolgt; S16 prüft nur noch das Delta (neue S15-UI) und sichert den S14e-Stand gegen Regressionen ab. Das Onboarding ist nach S14e vorgezogen.
 
 **Aufgaben**
-- [ ] **Final-Design-Check:** neue S15-UI (Update-Banner, Changelog-Ansicht, „Über LWH“, Update-Einstellungen) mit `/apple-design` und `/emil-design-eng`; Review-Matrix aus S14e (`pnpm test:ui:review` + Overflow-Detektor) erneut über die ganze App laufen lassen – keine neuen Befunde. ✎ S14e2: Terminologie-Liste und Zustandsinventar im S14e2-Erledigt-Block sind die Baseline; B37 (Mock-Take-Fixture für `?demo=worst`) hier schließen.
+- [ ] **Final-Design-Check:** neue S15-UI (Update-Banner, Changelog-Ansicht, „Über LWH“, Update-Einstellungen, ✎ S15: Sektionstypen-Editor im Editor-Tab, Toleranz-Badge im KI-Tab) mit `/apple-design` und `/emil-design-eng`; Review-Matrix aus S14e (`pnpm test:ui:review` + Overflow-Detektor) erneut über die ganze App laufen lassen – keine neuen Befunde. ✎ S14e2: Terminologie-Liste und Zustandsinventar im S14e2-Erledigt-Block sind die Baseline; B37 (Mock-Take-Fixture für `?demo=worst`) hier schließen.
 - [ ] **Barrierefreiheits-Audit:** reine Tastaturbedienung aller Abläufe, **Screenreader NVDA** unter Windows (VoiceOver unter macOS, falls verfügbar), Fokusreihenfolge, Kontraste, Reduced Motion, erhöhter Kontrast, 200 % Oberflächengröße, Zielgrößen; Befunde mit Schweregrad.
   ✎ S13b: Die Cursorzeile des Editors wird über eine Live-Region je Sektion angesagt (B19, D54) – mit NVDA prüfen (Verzögerung 350 ms, keine Doppelansagen); ebenso Analyse-Fortschritt, KI-Status, ML-Download und Update-Banner.
 - [ ] **Edge-Cases mit Worst-Case-Daten** (Worst-Case-Demo aus S14e wiederverwenden, ergänzt um echte Dateien): sehr lange Sektionsnamen und Zeilen, 40+ Sektionen, 0 Sektionen, 1000 Zeilen, Unicode/Emoji/CJK in Titeln **und Pfaden**, eingefügter RTL-Text; **Audio:** 2-s- und 20-min-Audio, Stille, Mono/8 kHz/96 kHz/24-bit, defekte Datei; **Dateisystem:** Datei während der Nutzung gelöscht oder verschoben, schreibgeschützter Speicherort, voller Datenträger (simuliert), Netzlaufwerk/langer Pfad, Projekt auf USB-Stick (Portable); **KI:** offline, kaputte Antworten, Abbruch mitten im Stream, `pnpm test:ai:live` erneut (S14d) → keine Abstürze, klare Meldungen.
@@ -842,6 +881,7 @@ Die Vorlage nennt Basis-URLs und Modelle; ob die Endpunkte genau so funktioniere
 - [ ] **Hilfe:** Tastenkürzel-Übersicht vollständig; `docs/USER_GUIDE.de.md` / `docs/USER_GUIDE.en.md` (Einstieg, Raster korrigieren, Struktur, Schreiben mit Reimen/Flow, Karaoke/Bühne, Aufnahme, KI einrichten inkl. Datenschutz, Präzise Analyse, Export, Portable, Updates), im Hilfe-Menü verlinkt.
 - [ ] **Doku:** `README.md` final (Funktionen, Screenshots, Installation, Portable, aus dem Quellcode bauen, Stand-Zeile aktualisieren), `docs/ARCHITECTURE.md` (Ist-Stand aus §2 + Archiv §2 + Abweichungen/Entscheidungen).
 - [ ] **Release:** Version 1.0.0 (Skript aus S15), `CHANGELOG.md`, lokaler Tag `v1.0.0` (Push nur auf Anweisung).
+  ✎ S15: `pnpm release:version 1.0.0` (setzt package.json, Cargo, `Cargo.lock`, `CHANGELOG.md`, committet `chore(release): v1.0.0` + Tag) – in S16 ggf. mit `--no-git`, damit Plan-Update und Version **ein** S16-Commit bleiben, und den Tag danach von Hand setzen. Vorher `pnpm notices` und `pnpm test:ai:live`. Der erste GitHub-Lauf von CI + Release (macOS/Linux-Builds, B34-Keyring, Mikrofon-Abfrage auf dem Mac) ist erst nach dem Push des Nutzers möglich – Ergebnisse dort nachtragen.
 
 **Akzeptanzkriterien**
 - [ ] Keine offenen Critical- oder High-Befunde aus Final-Design-Check und A11y-Audit (NVDA).
@@ -857,7 +897,7 @@ Die Vorlage nennt Basis-URLs und Modelle; ob die Endpunkte genau so funktioniere
 
 ## 6. Backlog & Ideen (offen)
 
-Erledigte Einträge (B01, B15, B16, B18, B19, B20, B21, B22, B36) stehen im Archiv §6 bzw. im jeweiligen Erledigt-Block. KIs ergänzen hier Ideen, die sie nicht umgesetzt haben (mit Quelle „aus S1x“), **nächste freie Nummer B39**.
+Erledigte Einträge (B01, B15, B16, B18, B19, B20, B21, B22, B34, B35, B36) stehen im Archiv §6 bzw. im jeweiligen Erledigt-Block. KIs ergänzen hier Ideen, die sie nicht umgesetzt haben (mit Quelle „aus S1x“), **nächste freie Nummer B42**.
 
 | ID | Idee | Quelle |
 |---|---|---|
@@ -886,10 +926,11 @@ Erledigte Einträge (B01, B15, B16, B18, B19, B20, B21, B22, B36) stehen im Arch
 | B31 | Strukturerkennung per ML erneut prüfen, sobald ein permissiver, ONNX-fähiger Segmentierer ohne Source-Separation existiert | aus S14 |
 | B32 | Installierte Modelle gelegentlich erneut per SHA-256 prüfen statt nur über die Dateigröße | aus S14 |
 | B33 | „Denkt nach…“ als typisiertes Stream-Event im KI-Tab anzeigen (Reasoning-Deltas aus `ai::service` statt nur Text über `Channel<String>`; braucht Event-Typ + Bindings + `aiStore`) | aus S14d |
-| B34 | Persistenter Linux-`keyring`-Store (`linux-native-sync-persistent`, braucht libdbus zur Build-Zeit) statt kernel-keyutils – mit den Linux-Release-Builds in S15 prüfen (✎ S14e1/D59) | aus S14e1 |
-| B35 | `docs/THIRD_PARTY_NOTICES.md` um die `keyring`-Plattform-Abhängigkeiten ergänzen (windows-sys, security-framework, linux-keyutils) – mit `cargo about` in S15 | aus S14e1 |
 | B37 | Worst-Case-Demo: Mock-Take ohne Datei zeigt „Datei fehlt“ + `console.warn` – Take-Fixture für `?demo=worst` im MockBackend ergänzen (nur Demo; S16) | aus S14e1 |
 | B38 | Weitere kontextuelle Tipps (Timing aufnehmen, Takes-Loop, KI einrichten) nur nach Nutzungsbeobachtung ergänzen – Zurückhaltung gegen Nagging (S14e2 hat drei Tipps + Willkommens-Hinweise gebaut, D60) | aus S14e2 |
+| B39 | Windows-Codesignatur (z. B. Azure Trusted Signing) gegen SmartScreen-Warnungen; macOS-Signatur/Notarisierung über die vorbereiteten `APPLE_*`-Secrets aktivieren | aus S15 |
+| B40 | Portable-ZIP auch für macOS (`.app` + `portable.flag` daneben) und ein Linux-Portable-Archiv (AppImage + Marker) im Release-Workflow | aus S15 |
+| B41 | KI-Kontext: Reimpartner-Erkennung für ABCB/AABCCB und Silbenziel über Abschnittsgrenzen hinweg (z. B. Hook-Wiederholung), Bildsprache per Wortarten-Lexikon statt Großschreibung/Wiederholung | aus S15 |
 
 ---
 
@@ -926,15 +967,15 @@ Erledigte Einträge (B01, B15, B16, B18, B19, B20, B21, B22, B36) stehen im Arch
 | 2.3 Silben- & Flow-Meter | S07 (Basis), S11 |
 | 2.3 Phonetik- & Reim-Engine | S10, S11 |
 | 2.3 Wortvorschläge offline | S11 |
-| 2.3 KI-Anbindung (BYOK) | S12; Echt-Anbieter-Verifikation und Anpassung S14d |
+| 2.3 KI-Anbindung (BYOK) | S12; Echt-Anbieter-Verifikation und Anpassung S14d; kontextbewusste Vorschläge S15 (D63) |
 | 2.4 Wellenform, Loop-Modus | S04, S06 |
 | 2.4 Karaoke-Preview, Metronom, Takt-Zähler | S05, S08 |
 | 2.4 Voice-Memo / Scratch-Track | S13, S13b |
 | 2.5 Internationalisierung, UI- vs. Song-Sprache | S02, S07, alle UI-Schritte; Text-Passform DE/EN S14e |
 | 2.6 Projektdateien und Export TXT/MD/LRC/PDF | S09 |
 | 3 Tech-Stack | S01–S03, D02–D16 |
-| 4.1 Installiert vs. portabel | S02 (Pfade), S15 (Pakete) |
-| 4.2 GitHub Releases & In-App-Updater | S15 |
+| 4.1 Installiert vs. portabel | S02 (Pfade), S15 (Installer NSIS/MSI/DMG/AppImage/deb, portable Windows-ZIP) |
+| 4.2 GitHub Releases & In-App-Updater | S15 (signierte Updates, Banner, Changelog, Release-Workflow; erster GitHub-Lauf nach Push des Nutzers) |
 | 5 Projektstruktur | Archiv §2.2, S01 |
 | 6 Roadmap Phase 1–5 | S01–S04 · S05–S06 · S07–S09 · S10–S12 · S14d–S16 |
 | Qualität, Design, Barrierefreiheit (übergreifend) | S06c, S13b (Reviews), S14e (UI-Review mit Umsetzung), S16 (Final-Check, NVDA, Edge-Cases, Performance) |
@@ -954,4 +995,5 @@ Frühere Einträge (S00–S14c) vollständig im Archiv §9; hier verdichtet.
 | 2026-12-10 | S14d | KI-Anbieter live verifiziert und angepasst (D58, B33): Provider-Profile, Runner als gemeinsamer Pfad, Parameter-Fallbacks, Stream-Härtung, Live-Harness `pnpm test:ai:live`; Z.ai-/Muse-/Experiential-Eigenheiten per Mock-Tests abgesichert |
 | 2026-12-10 | S14e1 | UI-Review-Werkzeuge + Critical-/High-/Medium-Fixes (D59, B34–B37; B13 teilweise): Review-Matrix `pnpm test:ui:review` (statischer Build) + Overflow-Detektor, `?demo=worst`-Worst-Case-Daten, `text-fit.spec.ts` in `pnpm test:ui`; Dialoge/Popover/Menüs/Selects fensterbegrenzt, Selects einzeilig mit `title`, `timelineHeightCap`, Einstellungsfenster skaliert mit `uiScale`; `keyring`-Plattform-Features (Schlüssel waren flüchtig im In-Memory-Mock); Token-Nutzungstest. Rest (Onboarding, Microcopy-Liste, Zustandsinventar) → S14e2 (§0.8) |
 | 2026-12-10 | S14e2 | Onboarding-Hinweise, Microcopy, Zustandsinventar & Polish-Reste (D60, B38; B36 erledigt): `tipsEnabled`/`dismissedTips` als Settings (sanitisiert in Rust + `defaults.ts`, Bindings regeneriert), drei Willkommens-Hinweise als schließbarer Block + drei Einmal-Tipps (`bpm-half-double`, `editor-lines`, `structure-edit`) nur in Scrollbereichen/Popover, „Tipps zurücksetzen“ in den Allgemein-Einstellungen; Microcopy nach §3.10 (Portable-Jargon „Schlüssel neben LWH speichern“, Budgets für `rhymeKind.identical`/`modelPlaceholder` eingehalten, Ungesichert-Dialog mit `_mac`-Speichern/Sichern-Varianten), Terminologie-Liste + Zustandsinventar im Erledigt-Block; Zustands-Fixes: Geräte-Ladezustand ohne Fehltext (Loaded-Flags, Regressionstest), Sidebar-Leertext mit nächster Aktion, Wort-Popover-Höhe reserviert, Reime-Live-Rollen; Motion-Audit §3.7 ohne neue Animationen. S14e damit ✅; S15-Voraussetzung „UI-Stand poliert“ erfüllt |
+| 2026-12-10 | S15 | Distribution, signierte Updates, Release-Pipeline (D61) plus zwei Nutzerwünsche im selben Schritt: Sektionstypen von Hand (D62) und kontextbewusste KI (D63); Projektlizenz MIT; B34/B35 erledigt, B39–B41 neu |
 | 2026-12-10 | Plan-Reorg (v2.0) | Plan v1.0 unverändert nach `docs/archive/lwh_umsetzungsplan.md` verschoben (`docs/archive/` in `.prettierignore`); neuer kompakter Plan mit Kurzübersicht S00–S14c, Übergabewissen (§5.2), Entscheidungs-Kurzfassungen D01–D56 + D57, Design-Kurzreferenz, offenem Backlog, Risiken R11–R13. Neue Zwischenschritte **S14d** (KI-Provider live testen und anpassen, inkl. Secrets-Regel für `env/api-keys.env`) und **S14e** (UI-Review mit Umsetzung, Text-Passform DE/EN) vor S15; S15-Voraussetzung → S14e, Echt-Anbieter-Test (✎ S12) → S14d; Onboarding von S16 nach S14e vorgezogen; S16 auf Final-Check (S15-UI, NVDA, Worst-Case-Audio/Dateisystem, Performance, Doku, v1.0.0) fokussiert; §3.11 um den Text-Passform-Punkt ergänzt; `env/api-keys.env.example` als Vorlage versioniert, `env/*.env` gitignored |

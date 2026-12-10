@@ -7,6 +7,9 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
 publish = false
+license = "MIT"
+authors = ["Collin Lerche (zfzfg)"]
+repository = "https://github.com/zfzfg/LWH"
 
 [workspace.dependencies]
 lwh-core = { path = "crates/lwh-core", default-features = false }
@@ -18,6 +21,9 @@ tauri-plugin-log = "2.10"
 tauri-plugin-opener = "2.7"
 tauri-plugin-dialog = "2.9"
 tauri-plugin-single-instance = "2.5"
+# Signed in-app updates (S15): checks/installs from Rust only (plan §2.6).
+tauri-plugin-updater = { version = "2.14", default-features = false, features = ["rustls-tls", "zip"] }
+semver = "1"
 
 # Typed IPC (D05). tauri-specta/specta are release candidates: pin exactly.
 tauri-specta = { version = "=2.0.0-rc.30", features = ["derive", "typescript"] }
@@ -51,9 +57,9 @@ lru = "0.19"
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
 # keyring 3 has no default store: without the platform features it silently
 # falls back to an in-memory mock and keys vanish on restart (found in S14e).
-# Linux: kernel keyutils (no extra build deps); a persistent secret-service
-# store is evaluated with the Linux release builds (✎ S15).
-keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native"] }
+# Linux (S15, B34): keyutils as session cache plus the persistent Secret
+# Service over libdbus (already a tao/WebKitGTK build dependency).
+keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native-sync-persistent"] }
 futures-util = "0.3"
 tokio = { version = "1", features = ["time"] }
 

@@ -23,7 +23,7 @@ env:
   CARGO_TERM_COLOR: always
   LINUX_DEPS: >-
     libwebkit2gtk-4.1-dev libxdo-dev libssl-dev libayatana-appindicator3-dev
-    librsvg2-dev libasound2-dev cmake
+    librsvg2-dev libasound2-dev libdbus-1-dev cmake
 
 jobs:
   frontend:
@@ -50,6 +50,20 @@ jobs:
       - run: pnpm run typecheck
       - run: pnpm run test
       - run: pnpm exec vite build
+      # Needs node_modules (JS inventory) and cargo metadata (Rust inventory).
+      - name: Third-party notices are current (S15)
+        run: node scripts/third-party-notices.mjs --check
+
+  # Workflow syntax (S15): actionlint over ci.yml and release.yml.
+  workflows:
+    name: Workflow lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: actionlint
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
+          ./actionlint -color
 
   # Default features include `ml` (S14c), so clippy, tests and bindings run
   # once with all components active, followed by a lean no-ml check.

@@ -8,6 +8,9 @@ import { useKaraokeCommands } from '@/features/karaoke/useKaraokeCommands';
 import { ProjectPrompts } from '@/features/project/ProjectPrompts';
 import { Workspace } from '@/features/shell/Workspace';
 import { ShortcutsDialog } from '@/features/shortcuts/ShortcutsDialog';
+import { AboutDialog } from '@/features/updates/AboutDialog';
+import { ChangelogDialog } from '@/features/updates/ChangelogDialog';
+import { useUpdates } from '@/features/updates/useUpdates';
 import { WelcomeScreen } from '@/features/welcome/WelcomeScreen';
 import { useBackend } from '@/lib/backend';
 import { currentPlatform, usePlatform } from '@/lib/platform';
@@ -31,6 +34,7 @@ export function MainApp() {
   const liveAnnouncement = useAudioStore((s) => s.liveAnnouncement);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
 
   useAppCommands(
     backend,
@@ -41,6 +45,9 @@ export function MainApp() {
       setExportOpen(true);
     },
   );
+  useUpdates(backend, () => {
+    setAboutOpen(true);
+  });
   useAudioBridge(backend);
   useKaraokeCommands(backend);
   useProjectLifecycle(backend);
@@ -105,6 +112,8 @@ export function MainApp() {
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       {project && <ExportDialog open={exportOpen} onOpenChange={setExportOpen} project={project} />}
       <ProjectPrompts />
+      <ChangelogDialog />
+      <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />
     </>
   );
 }

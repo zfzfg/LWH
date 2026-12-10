@@ -28,6 +28,8 @@ import {
   type Project_Serialize as BindingsProject,
   type ProjectOpenResult_Serialize as BindingsProjectOpenResult,
   type StructureAnalysis as BindingsStructureAnalysis,
+  type UpdateInfo_Serialize,
+  type UpdateProgress_Serialize,
 } from './bindings';
 import { TauriMenu } from './tauri-menu';
 import type {
@@ -68,6 +70,10 @@ import type {
   SystemAppearance,
   TakeMixInput,
   Unlisten,
+  UpdateCheckResult,
+  UpdateInfo,
+  UpdateProgress,
+  ReleaseNotes,
   WindowKind,
 } from './types';
 import { normalizeAiProvider, normalizeAiSuggestion, normalizeAiTestResult } from './types';
@@ -273,6 +279,13 @@ function normalizeRecordingStartInfo(raw: BindingsRecordingStartInfo): Recording
 }
 
 /** Normalizes AI provider temperature fields (`number | null` → `number`, S12). */
+/** Event: a check found a newer version (`update://available`, S15). */
+const UPDATE_AVAILABLE = 'update://available';
+
+function normalizeUpdateInfo(raw: UpdateInfo_Serialize): UpdateInfo {
+  return { ...raw, date: raw.date ?? null };
+}
+
 function normalizeSettings(raw: Settings_Serialize): Settings {
   return {
     ...raw,
@@ -332,6 +345,44 @@ export class TauriBackend implements Backend {
 
   takePendingOpenFile(): Promise<string | null> {
     return commands.appTakePendingFile();
+  }
+
+  async updateCheck(): Promise<UpdateCheckResult> {
+    const raw = await commands.updateCheck();
+    return {
+      status: raw.status,
+      currentVersion: raw.currentVersion,
+      update: raw.update ? normalizeUpdateInfo(raw.update) : null,
+    };
+  }
+
+  async updateInstall(onProgress?: (progress: UpdateProgress) => void): Promise<void> {
+    const channel = new Channel<UpdateProgress_Serialize>();
+    if (onProgress) {
+      channel.onmessage = (raw) => {
+        onProgress(
+          raw.phase === 'download'
+            ? { phase: 'download', downloaded: raw.downloaded ?? 0, total: raw.total ?? null }
+            : { phase: 'installing' },
+        );
+      };
+    }
+    await commands.updateInstall(channel);
+  }
+
+  async updateOpenDownload(): Promise<void> {
+    await commands.updateOpenDownload();
+  }
+
+  async releasesChangelog(since: string): Promise<ReleaseNotes[]> {
+    const raw = await commands.releasesChangelog(since);
+    return raw.map((entry) => ({ ...entry, date: entry.date ?? null }));
+  }
+
+  onUpdateAvailable(listener: (info: UpdateInfo) => void): Promise<Unlisten> {
+    return listen<UpdateInfo_Serialize>(UPDATE_AVAILABLE, (event) => {
+      listener(normalizeUpdateInfo(event.payload));
+    });
   }
 
   onOpenFile(listener: () => void): Promise<Unlisten> {

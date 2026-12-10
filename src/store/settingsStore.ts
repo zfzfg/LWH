@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { DEFAULT_SETTINGS, applySettingsPatch } from '@/lib/backend/defaults';
 import type { Backend, Settings, SettingsPatch, Unlisten } from '@/lib/backend';
+import { setSectionTypes } from '@/lib/structure/section-types';
 
 interface SettingsState {
   settings: Settings;
@@ -8,6 +9,13 @@ interface SettingsState {
 
 /** Settings of this window, kept in sync with Rust (plan D19). */
 export const useSettingsStore = create<SettingsState>(() => ({ settings: DEFAULT_SETTINGS }));
+
+// Non-React helpers (default section names, colours) follow the section-type
+// adjustments of this window (S15).
+setSectionTypes(DEFAULT_SETTINGS.sectionTypes);
+useSettingsStore.subscribe((state) => {
+  setSectionTypes(state.settings.sectionTypes);
+});
 
 let bound: Backend | null = null;
 

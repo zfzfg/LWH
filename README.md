@@ -62,6 +62,9 @@ Liegt neben der ausführbaren Datei eine Datei `portable.flag` oder ein Ordner `
 | `pnpm test:rust`                    | `cargo fmt --check`, `clippy -D warnings`, `cargo test` für den Workspace     |
 | `pnpm bindings`                     | TypeScript-Bindings für die IPC aus Rust neu erzeugen                         |
 | `pnpm test:ui`                      | Playwright gegen den Browser-Demo-Modus (Screenshots hell/dunkel × DE/EN)     |
+| `pnpm release:version <x.y.z>`      | Version setzen (package.json → Cargo, CHANGELOG), lokaler Commit + Tag        |
+| `pnpm release:portable`             | portable Windows-ZIP aus dem Release-Build packen                             |
+| `pnpm notices`                      | Drittanbieter-Inventar in `docs/THIRD_PARTY_NOTICES.md` neu erzeugen          |
 
 ## Typisierte IPC
 
@@ -69,4 +72,8 @@ Commands werden in Rust mit `#[tauri::command]` geschrieben und in [`src-tauri/s
 
 ## Lizenz
 
-Noch nicht festgelegt.
+[MIT](LICENSE) © 2026 Collin Lerche (zfzfg). Schriften, Daten und Bibliotheken anderer: [THIRD_PARTY_NOTICES](docs/THIRD_PARTY_NOTICES.md).
+
+## Releases
+
+Installer (Windows, macOS, Linux), portable Windows-ZIP und signierte Updates entstehen über GitHub Actions aus einem Tag – Ablauf in [docs/RELEASING.md](docs/RELEASING.md), Änderungen in [CHANGELOG.md](CHANGELOG.md).

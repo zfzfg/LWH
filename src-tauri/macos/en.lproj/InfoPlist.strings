@@ -1,0 +1,2 @@
+/* Microphone permission prompt (scratch takes, plan S13/S15). */
+"NSMicrophoneUsageDescription" = "LWH uses the microphone to record your voice over the beat (scratch takes).";

@@ -12,6 +12,7 @@ pub mod logging;
 pub mod ml;
 pub mod state;
 pub mod storage;
+pub mod updates;
 pub mod windows;
 
 use std::path::Path;
@@ -139,6 +140,7 @@ fn setup<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error
     });
     app.manage(windows::MainWindowBounds::default());
     app.manage(windows::StageWindowBounds::default());
+    commands::updates::manage(app);
 
     windows::create_main_window(app)?;
     Ok(())
@@ -151,6 +153,9 @@ fn find_german_synonyms<R: Runtime>(app: &AppHandle<R>) -> Option<std::path::Pat
     let mut candidates = Vec::new();
     if let Ok(dir) = app.path().resource_dir() {
         candidates.push(dir.join("de_synonyms.tsv"));
+        // Bundled as `resources/de_synonyms.tsv` (tauri.conf.json): inside
+        // `Contents/Resources/` on macOS and `/usr/lib/LWH/` on Linux (S15).
+        candidates.push(dir.join("resources").join("de_synonyms.tsv"));
     }
     if let Ok(exe) = std::env::current_exe()
         && let Some(dir) = exe.parent()
@@ -233,6 +238,7 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(invoke_handler)
         .setup(|app| setup(app.handle()))
         .on_window_event(windows::on_window_event)

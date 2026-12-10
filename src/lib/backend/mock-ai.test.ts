@@ -62,7 +62,9 @@ describe('MockBackend AI (S12)', () => {
     expect(suggestions[0]?.targetSyllables).toBe(12);
     for (const suggestion of suggestions) {
       expect(suggestion.syllables).toBeGreaterThan(0);
-      expect(suggestion.matchesSyllables).toBe(suggestion.syllables === 12);
+      // Flexible range like Rust (S15): 12 ± 1.
+      expect(suggestion.syllableTolerance).toBe(1);
+      expect(suggestion.matchesSyllables).toBe(Math.abs(suggestion.syllables - 12) <= 1);
     }
   });
 

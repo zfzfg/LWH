@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use super::check::enrich_suggestions;
+use super::craft::analyze;
 use super::parse::{ExtractionPath, extract_suggestions_report};
 use super::profiles::profile_for;
 use super::prompts::{DEFAULT_COUNT, MAX_COUNT, build_messages};
@@ -118,11 +119,15 @@ pub async fn run_task(
             "no suggestions in the provider reply".into(),
         ));
     }
+    // Same context analysis the prompt used (S15): flexible target and the
+    // scheme's rhyme partner instead of an exact count and the previous line.
+    let craft = analyze(request);
     let suggestions = enrich_suggestions(
         request.language,
         texts,
-        request.target_syllables,
-        request.rhyme_target.as_deref(),
+        craft.target.map(|target| target.value),
+        craft.target.map_or(0, |target| target.tolerance),
+        craft.rhyme_target(request),
     );
     Ok(RunOutcome {
         suggestions,

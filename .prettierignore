@@ -15,3 +15,6 @@ docs/archive/
 
 # Generated reference data (tools/ml/make_frontend_fixture.py)
 crates/lwh-core/tests/fixtures/beat_this/
+
+# Generated inventory (pnpm notices, --check in the release workflow)
+docs/THIRD_PARTY_NOTICES.md

@@ -25,6 +25,11 @@
     "e2e",
     "scripts/check.mjs",
     "scripts/test-ai-live.mjs",
-    "scripts/i18n-lengths.mjs"
+    "scripts/i18n-lengths.mjs",
+    "scripts/third-party-notices.mjs",
+    "scripts/portable-zip.mjs",
+    "scripts/release-config.mjs",
+    "scripts/release-version.mjs",
+    "scripts/changelog-notes.mjs"
   ]
 }

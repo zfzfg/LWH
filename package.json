@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "description": "LWH (Lyrics Write Helper) – write lyrics on top of a beat",
+  "license": "MIT",
+  "author": "Collin Lerche (zfzfg)",
+  "repository": "github:zfzfg/LWH",
   "type": "module",
   "packageManager": "pnpm@12.21.0",
   "engines": {
@@ -26,7 +29,10 @@
     "test:ai:live": "node scripts/test-ai-live.mjs",
     "test:ui": "playwright test",
     "test:ui:review": "playwright test --config playwright.review.config.ts",
-    "i18n:lengths": "node scripts/i18n-lengths.mjs"
+    "i18n:lengths": "node scripts/i18n-lengths.mjs",
+    "notices": "node scripts/third-party-notices.mjs",
+    "release:version": "node scripts/release-version.mjs",
+    "release:portable": "node scripts/portable-zip.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

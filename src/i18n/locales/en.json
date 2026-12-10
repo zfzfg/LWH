@@ -224,8 +224,8 @@
     "vary": "Vary",
     "insert": "Insert",
     "inserted": "Suggestion inserted.",
-    "syllableMatch": "Syllable target hit",
-    "syllableMiss": "Syllable target missed",
+    "syllableMatch": "Syllable target hit ({{min}}–{{max}})",
+    "syllableMiss": "Syllable target missed (fits: {{min}}–{{max}})",
     "rhymeFit": "Rhymes with “{{word}}”",
     "noSuggestions": "No suggestions received. Try again.",
     "failed": "The request failed.",
@@ -233,7 +233,8 @@
     "emptyHint": "Pick an action – suggestions appear here and can be inserted by click or Enter.",
     "needProject": "Open a project to use the AI.",
     "needCursor": "Place the cursor in a line.",
-    "needWord": "For rhymes in context, the cursor must be on a word."
+    "needWord": "For rhymes in context, the cursor must be on a word.",
+    "syllableRange": "{{target}} ±{{tolerance}}"
   },
   "units": {
     "bars_one": "{{count}} bar",
@@ -698,7 +699,7 @@
       "isDefault": "Default",
       "removeProvider": "Remove Provider",
       "portableKeys": "Store Key Next to LWH",
-      "portableKeysHint": "Warning: the key is then stored unencrypted in “data/ai-keys.json” in the program folder. Only turn this on if you keep the folder protected.",
+      "portableKeysHint": "Warning: the key is then stored unencrypted in “data/user/ai-keys.json” in the program folder. Only turn this on if you keep the folder protected.",
       "failed": "That didn't work.",
       "newFromTemplate": "New from Template",
       "templates": {
@@ -721,9 +722,39 @@
       "testModelUnknown": "That didn't work. The provider does not know this model – load the models and pick one from the list."
     },
     "updates": {
-      "comingSoon": "Update checks arrive with the first published releases."
+      "checkOnStart": "Check at Startup",
+      "checkOnStartHint": "A few seconds after starting, LWH looks for a new version and shows a notice if there is one. Without internet nothing happens.",
+      "version": "Installed Version",
+      "manual": "Updates",
+      "checkNow": "Check Now",
+      "checking": "Checking for updates…",
+      "availableInstalled": "LWH {{version}} is available. Click “Update Now” in the main window – unsaved changes are saved first.",
+      "availablePortable": "LWH {{version}} is available. Download the new ZIP, unpack it and copy your “data” folder into it.",
+      "privacy": "The check only downloads a small version file from GitHub. Updates are signed – LWH installs nothing whose signature doesn’t match."
     },
-    "saveFailed": "The setting couldn’t be saved. Check that the data folder is writable."
+    "saveFailed": "The setting couldn’t be saved. Check that the data folder is writable.",
+    "sections": {
+      "title": "Section Types",
+      "hint": "Name, color and bars per line for new sections. Existing sections keep their names; projects stay compatible with other LWH installations.",
+      "colorFor": "Color for {{kind}}",
+      "nameFor": "Name for {{kind}}",
+      "barsFor": "Bars per line for {{kind}}",
+      "resetFor": "Reset {{kind}}",
+      "barsHalf": "½ Bar",
+      "barsOne": "1 Bar",
+      "barsTwo": "2 Bars",
+      "colors": {
+        "sand": "Sand",
+        "sky": "Sky",
+        "lime": "Lime",
+        "amber": "Amber",
+        "rose": "Rose",
+        "coral": "Coral",
+        "sage": "Sage",
+        "violet": "Violet",
+        "teal": "Teal"
+      }
+    }
   },
   "import": {
     "dialogFilterName": "Audio Files",
@@ -784,7 +815,12 @@
     "mlUnavailable": "This edition of LWH does not include the ML analysis. The standard analysis is still available.",
     "mlDownloadFailed": "The model could not be downloaded. Check your internet connection and try again.",
     "mlChecksumMismatch": "The downloaded model file is damaged or incomplete (checksum mismatch) and was discarded. Try again.",
-    "mlInference": "The analysis model could not run. Remove it and download it again; until then LWH uses the standard analysis."
+    "mlInference": "The analysis model could not run. Remove it and download it again; until then LWH uses the standard analysis.",
+    "updateFailed": "The update source couldn’t be reached or sent no valid answer.",
+    "updateSignature": "The update’s signature doesn’t match – it was not installed.",
+    "updatePortable": "Portable versions update with the new ZIP.",
+    "updateNone": "No update is ready. Check for updates first.",
+    "updateNotConfigured": "This build has no update source."
   },
   "songInfo": {
     "open": "Edit Song Info",
@@ -937,5 +973,57 @@
     "missingShort": "missing",
     "laneLabel": "{{name}}, start {{start}} – jump to position",
     "nudgeStep": "10 ms"
+  },
+  "updates": {
+    "available": "LWH {{version}} is available.",
+    "portableHint": "Portable: download the new ZIP, unpack it and bring your “data” folder along.",
+    "showChanges": "View Changes",
+    "installNow": "Update Now",
+    "downloadZip": "Download ZIP",
+    "later": "Later",
+    "retry": "Try Again",
+    "downloading": "Downloading LWH {{version}}…",
+    "downloadingPercent": "Downloading LWH {{version}}… {{percent}} %",
+    "installing": "Installing LWH {{version}} – LWH restarts in a moment.",
+    "installFailed": "The update didn’t work: {{reason}}",
+    "saveFirst": "Save the project first – then you can update.",
+    "upToDate": "LWH is up to date (version {{version}}).",
+    "notConfigured": "This build doesn’t check for updates (built locally).",
+    "checkFailed": "Checking for updates didn’t work: {{reason}} Check the internet connection and try again later.",
+    "changesTitle": "Changes",
+    "changesSince": "Everything new since your version {{version}}.",
+    "changesNone": "No update is available right now.",
+    "close": "Close",
+    "loadingNotes": "Loading changes…",
+    "notesOffline": "The changes can’t be reached right now. Try again later.",
+    "notesOfflineFallback": "The full list can’t be reached right now – here are the notes of the new version.",
+    "notesEmpty": "No published changes found.",
+    "versionTitle": "Version {{version}}",
+    "noNotes": "There are no notes for this version."
+  },
+  "about": {
+    "title": "About LWH",
+    "tagline": "Lyrics Write Helper – write your lyrics right on the beat.",
+    "close": "Close",
+    "version": "Version",
+    "system": "System",
+    "systemValue": "{{platform}} ({{arch}})",
+    "platform": {
+      "windows": "Windows",
+      "macos": "macOS",
+      "linux": "Linux",
+      "other": "Other System"
+    },
+    "mode": "Storage",
+    "installed": "Installed",
+    "portable": "Portable",
+    "portableHint": "Portable: settings, the project list and models live in the “data” folder next to LWH. Copy the folder and they travel along – including keys saved next to LWH.",
+    "license": "License",
+    "licenseValue": "MIT · © 2026 Collin Lerche (zfzfg)",
+    "privacy": "LWH sends no usage data. The network is only used for AI requests, model downloads on click and the optional update check.",
+    "checkUpdates": "Check for Updates",
+    "notices": "Third-Party Licenses",
+    "noticesLoading": "Loading license notices…",
+    "noticesFailed": "The license notices couldn’t be loaded. They are also included as THIRD_PARTY_NOTICES in the program folder."
   }
 }

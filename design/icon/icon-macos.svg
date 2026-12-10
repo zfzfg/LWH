@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- LWH app icon (macOS: 824 px tile with the Apple template margin). Motif: a beat's waveform that ends in a text
+       cursor in highlighter yellow – writing lyrics right on the beat.
+       Royal-blue ink background (brand accent, plan §3.1). Master for
+       `pnpm tauri icon`; no text, no UI copy (plan S15). -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#6074F2"/>
+      <stop offset="1" stop-color="#2A349E"/>
+    </linearGradient>
+  </defs>
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+  <g fill="#F7F5F0">
+    <rect x="176.0" y="412.0" width="52.0" height="200.0" rx="26.0"/>
+    <rect x="264.0" y="342.0" width="52.0" height="340.0" rx="26.0"/>
+    <rect x="352.0" y="262.0" width="52.0" height="500.0" rx="26.0"/>
+    <rect x="440.0" y="362.0" width="52.0" height="300.0" rx="26.0"/>
+    <rect x="528.0" y="232.0" width="52.0" height="560.0" rx="26.0"/>
+    <rect x="616.0" y="322.0" width="52.0" height="380.0" rx="26.0"/>
+  </g>
+  <g fill="#FFE14D">
+    <rect x="762.0" y="212.0" width="52.0" height="600.0" rx="26.0"/>
+    <rect x="728.0" y="212.0" width="120.0" height="52.0" rx="26.0"/>
+    <rect x="728.0" y="760.0" width="120.0" height="52.0" rx="26.0"/>
+  </g>
+</svg>

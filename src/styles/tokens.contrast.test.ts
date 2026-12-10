@@ -35,7 +35,17 @@ function ratio(theme: Theme, fg: string, bg: string): number {
 }
 
 const SURFACES = ['bg-window', 'bg-sidebar', 'bg-surface', 'bg-raised', 'bg-overlay'];
-const SECTIONS = ['intro', 'verse', 'pre-chorus', 'hook', 'bridge', 'drop', 'outro'];
+const SECTIONS = [
+  'intro',
+  'verse',
+  'pre-chorus',
+  'hook',
+  'bridge',
+  'drop',
+  'outro',
+  'violet',
+  'teal',
+];
 const MARKERS = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `marker-${n}`);
 const SECTION_FILL = { dark: 0.22, light: 0.16 } as const;
 const SELECTION = { dark: 0.35, light: 0.22 } as const;

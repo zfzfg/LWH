@@ -47,6 +47,8 @@ import { describeError } from '@/lib/errors';
 import { usePlatform } from '@/lib/platform';
 import { cn } from '@/lib/utils/cn';
 import { updateSettings, useSetting, useSettingsStore } from '@/store/settingsStore';
+import { SectionTypesEditor } from './SectionTypesEditor';
+import { UpdatesPane } from './UpdatesPane';
 
 const PANES: { id: SettingsPane; icon: ReactNode }[] = [
   { id: 'general', icon: <Settings2 /> },
@@ -227,6 +229,7 @@ function EditorPane() {
   const size = useSetting('editorFontSize');
   const countAdlibs = useSetting('countAdlibs');
   const flowWarn = useSetting('flowWarnPerSecond');
+  const sectionTypes = useSetting('sectionTypes');
   const [dragSize, setDragSize] = useState<number | null>(null);
   const live = dragSize ?? size;
   const { save, error } = useSave();
@@ -294,20 +297,22 @@ function EditorPane() {
           </p>
         </div>
       </Row>
+      <section
+        aria-labelledby="settings-section-types-title"
+        className="flex flex-col gap-2 border-t border-line pt-5"
+      >
+        <h2 id="settings-section-types-title" className="text-headline text-fg-1">
+          {t('settings.sections.title')}
+        </h2>
+        <p className="max-w-[40rem] text-footnote text-fg-2">{t('settings.sections.hint')}</p>
+        <SectionTypesEditor
+          value={sectionTypes}
+          onChange={(next) => {
+            save({ sectionTypes: next });
+          }}
+        />
+      </section>
       <SaveError message={error} />
-    </div>
-  );
-}
-
-function ComingSoon({ text, icon }: { text: string; icon?: ReactNode }) {
-  return (
-    <div className="flex items-start gap-3 rounded-panel bg-fill-subtle p-4">
-      {icon && (
-        <span aria-hidden className="text-fg-3 [&_svg]:size-5">
-          {icon}
-        </span>
-      )}
-      <p className="text-footnote text-fg-2">{text}</p>
     </div>
   );
 }
@@ -1374,7 +1379,7 @@ export function SettingsApp() {
           <AiPane />
         </TabsPrimitive.Content>
         <TabsPrimitive.Content value="updates" className="outline-none">
-          <ComingSoon icon={<RefreshCw />} text={t('settings.updates.comingSoon')} />
+          <UpdatesPane />
         </TabsPrimitive.Content>
       </div>
     </TabsPrimitive.Root>

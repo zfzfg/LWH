@@ -56,6 +56,17 @@ export function buildAiRequest(input: BuildAiRequestInput): AiRunRequest {
   const lines = cursor.section.lyrics.split('\n');
   const before = lines.slice(0, cursor.lineIndex);
   const contextLines = before.slice(-8);
+  // Context analysis in Rust (S15): bars, syllables, scheme and devices of
+  // these lines; the previous section adds text context at a section start.
+  const sectionIndex = project.sections.findIndex((s) => s.id === cursor.section.id);
+  const previousSection = sectionIndex > 0 ? project.sections[sectionIndex - 1] : undefined;
+  const previousSectionLines =
+    previousSection && contextLines.filter((line) => line.trim() !== '').length < 4
+      ? previousSection.lyrics
+          .split('\n')
+          .filter((line) => line.trim() !== '')
+          .slice(-4)
+      : [];
   const previousLine = [...before].reverse().find((line) => line.trim() !== '');
 
   let rhymeTarget: string | null = null;
@@ -87,5 +98,13 @@ export function buildAiRequest(input: BuildAiRequestInput): AiRunRequest {
     keywords: project.meta.keywords,
     ...(input.rhymeScheme ? { rhymeScheme: input.rhymeScheme } : {}),
     rhymeCandidates: input.rhymeCandidates ?? [],
+    sectionStartBar: cursor.section.startBar,
+    barsPerLine: cursor.section.barsPerLine,
+    ...(project.grid ? { beatsPerBar: project.grid.beatsPerBar } : {}),
+    contextStartLine: before.length - contextLines.length,
+    previousSectionLines,
+    ...(previousSectionLines.length > 0 && previousSection
+      ? { previousSectionName: previousSection.name }
+      : {}),
   };
 }

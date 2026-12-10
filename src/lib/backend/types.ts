@@ -90,6 +90,7 @@ export type {
   LineRhymeInfo,
   VowelSpan,
   SettingsPane,
+  SectionColor,
   Stress,
   UiLanguageSetting,
   UserLexiconEntry,
@@ -132,7 +133,12 @@ export interface AiSuggestion {
   syllables: number;
   /** Target syllables of the request, if any. */
   targetSyllables: number | null;
+  /** Accepted deviation from the target (S15: derived from the context). */
+  syllableTolerance: number;
+  /** Whether the syllables lie within target ± tolerance. */
   matchesSyllables: boolean;
+  /** Word the rhyme check used (scheme partner, S15), if checked. */
+  rhymeTarget: string | null;
   /** Rhyme kind against the rhyme target, if checked. */
   rhymeKind: RhymeKind | null;
   /** Rhyme strength 0…1 against the rhyme target, if checked. */
@@ -144,7 +150,9 @@ function normalizeAiSuggestion(raw: AiSuggestion_Serialize): AiSuggestion {
     text: raw.text,
     syllables: raw.syllables,
     targetSyllables: raw.targetSyllables ?? null,
+    syllableTolerance: raw.syllableTolerance,
     matchesSyllables: raw.matchesSyllables,
+    rhymeTarget: raw.rhymeTarget ?? null,
     rhymeKind: raw.rhymeKind ?? null,
     rhymeScore: raw.rhymeScore ?? null,
   };
@@ -254,6 +262,11 @@ export type Settings = Omit<Settings_Serialize, 'aiProviders'> & {
 };
 /** Partial settings update; omitted fields stay unchanged. */
 export type SettingsPatch = SettingsPatch_Deserialize;
+
+/** Per-type section adjustments (name, colour, bars per line; S15). */
+export type SectionTypes = Settings['sectionTypes'];
+/** Adjustments of one section type (S15). */
+export type SectionTypeStyle = SectionTypes['intro'];
 export type PanelLayout = PanelLayout_Serialize;
 export type SystemAppearance = SystemAppearance_Serialize;
 
@@ -358,6 +371,40 @@ export type BackendKind = 'tauri' | 'mock';
 /** Which window this webview renders. */
 export type WindowKind = 'main' | 'settings' | 'stage';
 
+/** What an update check found (S15). */
+export type UpdateStatus = 'available' | 'upToDate' | 'notConfigured';
+
+/** A newer LWH version announced by the release manifest (S15). */
+export interface UpdateInfo {
+  version: string;
+  currentVersion: string;
+  /** Release notes (Markdown, rendered without raw HTML). */
+  notes: string;
+  /** Publication date (RFC 3339), if known. */
+  date: string | null;
+  /** Portable build: update by downloading the new ZIP. */
+  portable: boolean;
+}
+
+/** Result of `updateCheck` (S15). */
+export interface UpdateCheckResult {
+  status: UpdateStatus;
+  currentVersion: string;
+  update: UpdateInfo | null;
+}
+
+/** Progress of `updateInstall` (S15). */
+export type UpdateProgress =
+  { phase: 'download'; downloaded: number; total: number | null } | { phase: 'installing' };
+
+/** Release notes of one published version (S15). */
+export interface ReleaseNotes {
+  version: string;
+  name: string;
+  date: string | null;
+  notes: string;
+}
+
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
 
 /** Removes a listener. */
@@ -379,6 +426,19 @@ export interface Backend {
   systemAppearance(): Promise<SystemAppearance>;
   /** Opens an app folder (data, logs) in the file manager. */
   openFolder(folder: AppFolder): Promise<void>;
+  /** Checks the release manifest for a newer version (S15). */
+  updateCheck(): Promise<UpdateCheckResult>;
+  /**
+   * Downloads, verifies and installs the pending update, then restarts
+   * (installed builds only; S15). Save unsaved work before calling.
+   */
+  updateInstall(onProgress?: (progress: UpdateProgress) => void): Promise<void>;
+  /** Opens the download of the pending update (portable ZIP / release page, S15). */
+  updateOpenDownload(): Promise<void>;
+  /** Release notes of all published versions newer than `since` (S15). */
+  releasesChangelog(since: string): Promise<ReleaseNotes[]>;
+  /** Fires in every window when a check found a newer version (S15). */
+  onUpdateAvailable(listener: (info: UpdateInfo) => void): Promise<Unlisten>;
   /** Quits the app (prompts for confirmation if unsaved changes exist). */
   quit(): Promise<void>;
   /** Quits unconditionally after the user confirmed unsaved changes. */

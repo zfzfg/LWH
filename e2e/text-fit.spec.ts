@@ -128,3 +128,34 @@ test.describe('text fit: settings and inspector', () => {
     await expect(popover).toBeHidden();
   });
 });
+
+test.describe('text fit: updates and about (S15)', () => {
+  test('update banner wraps at 200 % with long names and portable hint', async ({ page }) => {
+    await page.setViewportSize(AT_200);
+    await page.goto('/?demo=worst&update=available&portable=1&platform=windows');
+    const banner = page.getByTestId('update-banner');
+    await banner.waitFor({ timeout: 15_000 });
+    await expectFits(page);
+    // Every banner action stays inside the window.
+    for (const button of await banner.getByRole('button').all()) {
+      const box = await button.boundingBox();
+      expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(AT_200.width);
+    }
+  });
+
+  test('about dialog with licence notices at 200 %', async ({ page }) => {
+    await page.setViewportSize(AT_200);
+    await page.goto('/?demo=1&portable=1&platform=windows');
+    await page.waitForFunction(() => '__lwhMenu' in globalThis);
+    await page.evaluate(() => {
+      (globalThis as unknown as { __lwhMenu: (id: string) => void }).__lwhMenu('app.about');
+    });
+    const dialog = page.getByRole('dialog');
+    await dialog.waitFor();
+    await dialog
+      .getByRole('button', { name: /Lizenzen von Drittanbietern|Third-Party Licenses/ })
+      .click();
+    await page.getByTestId('about-notices').getByRole('table').first().waitFor();
+    await expectFits(page, '[role="dialog"]');
+  });
+});

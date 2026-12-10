@@ -1,12 +1,13 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "LWH",
+  "version": "../package.json",
   "mainBinaryName": "lwh",
   "identifier": "com.lwh.lyricswritehelper",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm build",
+    "beforeBuildCommand": "pnpm build && node scripts/third-party-notices.mjs --licenses target/licenses/THIRD_PARTY_LICENSES.txt",
     "frontendDist": "../dist"
   },
   "app": {
@@ -30,8 +31,19 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
-    "resources": ["resources/de_synonyms.tsv"],
+    "targets": ["nsis", "msi", "dmg", "app", "appimage", "deb"],
+    "createUpdaterArtifacts": true,
+    "publisher": "Collin Lerche (zfzfg)",
+    "copyright": "Copyright © 2026 Collin Lerche (zfzfg) | STERRA · MIT License",
+    "category": "Music",
+    "shortDescription": "Write lyrics on top of a beat",
+    "longDescription": "LWH (Lyrics Write Helper) is a desktop editor for writing lyrics on top of a beat: tempo and bar detection, song structure, a bar-aware lyrics sheet with rhyme highlighting and flow meter, karaoke preview, scratch takes and an optional bring-your-own-key AI assistant.",
+    "resources": {
+      "resources/de_synonyms.tsv": "resources/de_synonyms.tsv",
+      "../LICENSE": "LICENSE",
+      "../docs/THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
+      "../target/licenses/THIRD_PARTY_LICENSES.txt": "THIRD_PARTY_LICENSES.txt"
+    },
     "fileAssociations": [
       {
         "ext": ["lwh"],
@@ -54,6 +66,44 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English", "German"],
+        "displayLanguageSelector": false
+      },
+      "wix": {
+        "language": ["en-US"]
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "entitlements": "./macos/Entitlements.plist",
+      "files": {
+        "Resources/en.lproj/InfoPlist.strings": "./macos/en.lproj/InfoPlist.strings",
+        "Resources/de.lproj/InfoPlist.strings": "./macos/de.lproj/InfoPlist.strings"
+      }
+    },
+    "linux": {
+      "deb": {
+        "section": "sound"
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    },
+    "license": "MIT",
+    "licenseFile": "../LICENSE",
+    "homepage": "https://github.com/zfzfg/LWH"
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDlCQTA1QkNGQjgzMkVDQjMKUldTejdESzR6MXVnbTVrSDA2b2MrZndvdkZVSU94U0RacVRaVXgvYi94dDlWbU5vTGNPUjV6VEwK",
+      "endpoints": ["https://github.com/zfzfg/LWH/releases/latest/download/latest.json"],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

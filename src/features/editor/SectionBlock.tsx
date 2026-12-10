@@ -1,4 +1,5 @@
 import { AlertTriangle, MoreHorizontal } from 'lucide-react';
+import { sectionKindLabel, useSectionTypesVersion } from '@/lib/structure/section-types';
 import { memo, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -93,7 +94,8 @@ export const SectionBlock = memo(function SectionBlock({
     start !== null && end !== null
       ? `${formatTime(start, i18n.language)}–${formatTime(end, i18n.language)}`
       : null;
-  const kindLabel = t(`sections.${section.kind}`);
+  useSectionTypesVersion();
+  const kindLabel = sectionKindLabel(section.kind);
   const titleId = `${sectionAnchorId(section.id)}-title`;
 
   const startRename = () => {

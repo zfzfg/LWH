@@ -5,7 +5,9 @@ import regularFontUrl from '@/assets/fonts/AtkinsonHyperlegibleNext-Regular.ttf?
 import semiboldFontUrl from '@/assets/fonts/AtkinsonHyperlegibleNext-SemiBold.ttf?url';
 import { sectionLineSlots } from '@/lib/editor/line-timing';
 import { formatTime } from '@/lib/format/time';
-import { tempoSegmentsOf, type Grid, type Project, type SectionKind } from '@/lib/project/types';
+import { tempoSegmentsOf, type Grid, type Project } from '@/lib/project/types';
+import type { SectionColor } from '@/lib/backend/types';
+import { sectionColorChoice } from '@/lib/structure/section-types';
 import { sectionSpanSec } from '@/lib/timing/timing-engine';
 
 export type PdfPageSize = 'a4' | 'letter';
@@ -38,14 +40,17 @@ const MARGIN_TOP = 52;
 const MARGIN_BOTTOM = 54;
 const BAR_COL_WIDTH = 36;
 
-const SECTION_HEX: Record<SectionKind, string> = {
-  intro: '#6E675B',
-  verse: '#1E6F9E',
-  preChorus: '#557A17',
-  hook: '#A06C00',
-  bridge: '#B0408A',
-  drop: '#C2413E',
-  outro: '#4A7A58',
+/** Light-theme section colours (print on white), mirroring `tokens.css`. */
+const SECTION_HEX: Record<SectionColor, string> = {
+  sand: '#6E675B',
+  sky: '#1E6F9E',
+  lime: '#557A17',
+  amber: '#A06C00',
+  rose: '#B0408A',
+  coral: '#C2413E',
+  sage: '#4A7A58',
+  violet: '#6A4CC2',
+  teal: '#16756A',
 };
 
 function hexToRgb(hex: string) {
@@ -263,7 +268,7 @@ export async function generateLyricsPdf(
       y: y - 1,
       width: 3,
       height: 11,
-      color: hexToRgb(SECTION_HEX[section.kind]),
+      color: hexToRgb(SECTION_HEX[sectionColorChoice(section.kind)]),
     });
     page.drawText(section.name.trim(), {
       x: MARGIN_X + 9,

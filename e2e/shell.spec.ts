@@ -548,3 +548,57 @@ test('word popover is reachable by pointer and keyboard (S13b)', async ({ page }
   await expect(page.locator('.cm-content:focus')).toHaveCount(1);
   expect(errors).toEqual([]);
 });
+
+test('update banner, changelog, install progress and about (S15)', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('/?demo=1&update=available&platform=windows');
+  const banner = page.getByTestId('update-banner');
+  await expect(banner).toBeVisible({ timeout: 15_000 });
+  await expect(banner).toHaveAttribute('role', 'status');
+  await page.screenshot(shot('update-banner'));
+  await banner.getByRole('button', { name: /Änderungen ansehen|View Changes/ }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: /^Version / })).toHaveCount(2);
+  await page.screenshot(shot('update-changelog'));
+  await page.keyboard.press('Escape');
+  await banner.getByRole('button', { name: /Jetzt aktualisieren|Update Now/ }).click();
+  await expect(banner.getByRole('progressbar')).toBeVisible();
+  await expect(banner).toContainText(/installiert|Installing/, { timeout: 5000 });
+  // „Über LWH“ is a menu command (Help menu / app menu).
+  await page.evaluate(() => {
+    (globalThis as unknown as { __lwhMenu: (id: string) => void }).__lwhMenu('app.about');
+  });
+  await expect(page.getByRole('dialog')).toContainText(/MIT/);
+  await page.screenshot(shot('about'));
+  expect(errors).toEqual([]);
+});
+
+test('no update and a failing check stay silent at start-up (S15)', async ({ page }) => {
+  const errors = trackErrors(page);
+  for (const mode of ['none', 'error']) {
+    await page.goto(`/?demo=1&update=${mode}&platform=windows`);
+    await page.getByRole('heading', { level: 1 }).waitFor();
+    await page.waitForTimeout(5000);
+    await expect(page.getByTestId('update-banner')).toHaveCount(0);
+  }
+  expect(errors).toEqual([]);
+});
+
+test('section types from the settings rename and recolour the structure (S15)', async ({
+  page,
+  context,
+}) => {
+  await page.goto('/?demo=1&platform=windows');
+  await page.getByRole('heading', { level: 1 }).waitFor();
+  const settings = await context.newPage();
+  await settings.goto('/?platform=windows#/settings');
+  await settings.getByRole('tab').nth(1).click();
+  const name = settings.getByRole('textbox', { name: /Name für Hook|Name for Hook/ });
+  await name.fill('Refrain');
+  await name.press('Enter');
+  await settings.screenshot(shot('settings-sections'));
+  // The main tab follows the settings (BroadcastChannel in the demo).
+  await expect(page.getByRole('navigation').getByText('Refrain').first()).toBeVisible();
+  await settings.getByRole('button', { name: /Hook zurücksetzen|Reset Hook/ }).click();
+  await settings.close();
+});

@@ -30,5 +30,42 @@
   "mlAnalysisEnabled": false,
   "mlModelVariant": "small0",
   "tipsEnabled": true,
-  "dismissedTips": []
+  "dismissedTips": [],
+  "sectionTypes": {
+    "intro": {
+      "label": "",
+      "color": null,
+      "barsPerLine": null
+    },
+    "verse": {
+      "label": "",
+      "color": null,
+      "barsPerLine": null
+    },
+    "preChorus": {
+      "label": "",
+      "color": null,
+      "barsPerLine": null
+    },
+    "hook": {
+      "label": "",
+      "color": null,
+      "barsPerLine": null
+    },
+    "bridge": {
+      "label": "",
+      "color": null,
+      "barsPerLine": null
+    },
+    "drop": {
+      "label": "",
+      "color": null,
+      "barsPerLine": null
+    },
+    "outro": {
+      "label": "",
+      "color": null,
+      "barsPerLine": null
+    }
+  }
 }

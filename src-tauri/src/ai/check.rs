@@ -30,11 +30,13 @@ fn rhyme_rank(kind: Option<RhymeKind>) -> i32 {
 }
 
 /// Enriches raw suggestion texts with syllable/rhyme checks and sorts by fit:
-/// exact syllables first, then rhyme quality, then closeness in syllables.
+/// within the syllable range (target ± `tolerance`, S15) first, then rhyme
+/// quality, then closeness in syllables.
 pub fn enrich_suggestions(
     language: SongLanguage,
     texts: Vec<String>,
     target_syllables: Option<u32>,
+    tolerance: u32,
     rhyme_target: Option<&str>,
 ) -> Vec<AiSuggestion> {
     let engine = engine();
@@ -64,7 +66,16 @@ pub fn enrich_suggestions(
                 _ => (None, None),
             };
             AiSuggestion {
-                matches_syllables: target_syllables == Some(syllables),
+                matches_syllables: target_syllables
+                    .is_some_and(|target| syllables.abs_diff(target) <= tolerance),
+                syllable_tolerance: if target_syllables.is_some() {
+                    tolerance
+                } else {
+                    0
+                },
+                rhyme_target: target_pron
+                    .as_ref()
+                    .and(rhyme_target.map(|word| word.trim().to_owned())),
                 text,
                 syllables,
                 target_syllables,
@@ -107,7 +118,7 @@ mod tests {
             "Die Nacht ist kalt und fern".to_owned(),
             "Kalt".to_owned(),
         ];
-        let out = enrich_suggestions(SongLanguage::De, texts, Some(6), Some("gern"));
+        let out = enrich_suggestions(SongLanguage::De, texts, Some(6), 0, Some("gern"));
         assert_eq!(out.len(), 3);
         for suggestion in &out {
             assert!(suggestion.syllables > 0, "{suggestion:?}");
@@ -125,6 +136,7 @@ mod tests {
             SongLanguage::De,
             vec!["Kalt".to_owned(), "Die Nacht ist kalt und fern".to_owned()],
             Some(6),
+            0,
             None,
         );
         // "Die Nacht ist kalt und fern" = 6 syllables (Die1 Nacht1 ist1 kalt1 und1 fern1).
@@ -134,9 +146,23 @@ mod tests {
     }
 
     #[test]
+    fn tolerance_accepts_nearby_counts() {
+        // 6 syllables against a target of 7: a miss when exact, a hit at ±1.
+        let text = vec!["Die Nacht ist kalt und fern".to_owned()];
+        let exact = enrich_suggestions(SongLanguage::De, text.clone(), Some(7), 0, None);
+        assert!(!exact[0].matches_syllables);
+        let flexible = enrich_suggestions(SongLanguage::De, text.clone(), Some(7), 1, None);
+        assert!(flexible[0].matches_syllables);
+        assert_eq!(flexible[0].syllable_tolerance, 1);
+        let untargeted = enrich_suggestions(SongLanguage::De, text, None, 1, None);
+        assert_eq!(untargeted[0].syllable_tolerance, 0);
+        assert!(!untargeted[0].matches_syllables);
+    }
+
+    #[test]
     fn empty_input_yields_empty_output() {
         assert!(
-            enrich_suggestions(SongLanguage::En, Vec::new(), Some(8), Some("night")).is_empty()
+            enrich_suggestions(SongLanguage::En, Vec::new(), Some(8), 1, Some("night")).is_empty()
         );
     }
 }

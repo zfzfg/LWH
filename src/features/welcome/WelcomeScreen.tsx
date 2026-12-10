@@ -1,3 +1,4 @@
+import { UpdateBanner } from '@/features/updates/UpdateBanner';
 import {
   AlignLeft,
   AlertTriangle,
@@ -65,6 +66,7 @@ export function WelcomeScreen() {
   return (
     <div className="flex h-full flex-col bg-window">
       {platform === 'macos' && <div data-tauri-drag-region className="h-11 shrink-0" />}
+      <UpdateBanner />
       {/* Auto margins centre the content but, unlike `justify-center`, never push
           it above the scroll origin when it is taller than the window (200 %, S14e). */}
       <main className="flex min-h-0 flex-1 overflow-auto p-8" data-testid="welcome-scroll">

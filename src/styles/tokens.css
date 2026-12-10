@@ -44,6 +44,9 @@
   --lwh-section-bridge: #e57bc1;
   --lwh-section-drop: #f07470;
   --lwh-section-outro: #7da98a;
+  /* Extra palette entries for user-coloured section types (S15) */
+  --lwh-section-violet: #b49cff;
+  --lwh-section-teal: #3fc4b4;
   --lwh-section-fill: 22%;
 
   /* Highlighters (rhyme groups, the signature element – used from S11) */
@@ -143,6 +146,8 @@
     --lwh-section-bridge: #b0408a;
     --lwh-section-drop: #c2413e;
     --lwh-section-outro: #4a7a58;
+    --lwh-section-violet: #6a4cc2;
+    --lwh-section-teal: #16756a;
     --lwh-section-fill: 16%;
 
     --lwh-ink-hover: color-mix(in srgb, var(--lwh-ink-strong) 86%, black);

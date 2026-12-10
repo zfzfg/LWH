@@ -1,0 +1,58 @@
+LWH (Lyrics Write Helper) – portable Version
+=============================================
+
+So startest du LWH
+------------------
+1. Entpacke die ZIP-Datei in einen beliebigen Ordner – z. B. auf einen
+   USB-Stick oder in "Dokumente\LWH".
+2. Starte "lwh.exe".
+
+LWH braucht keine Installation und keine Administratorrechte. Unter
+Windows 10/11 ist die nötige WebView2-Laufzeit bereits vorhanden; falls nicht,
+gibt es sie kostenlos bei Microsoft ("WebView2 Runtime").
+
+Wo LWH speichert
+----------------
+Die Datei "portable.flag" neben "lwh.exe" schaltet den portablen Modus ein:
+Einstellungen, die Liste "Zuletzt geöffnet", Wiederherstellungsdaten,
+Protokolle, Aufnahme-Takes und heruntergeladene Analyse-Modelle liegen dann
+im Ordner "data" neben LWH (er entsteht beim ersten Start). Auf dem Rechner
+selbst bleibt nichts zurück. Deine Projekte (.lwh/.lwhz) speicherst du, wo
+du möchtest.
+
+Wichtig zu KI-Schlüsseln
+------------------------
+Normalerweise liegen API-Schlüssel im Schlüsselbund des Betriebssystems –
+der wandert nicht mit. Schaltest du in den Einstellungen unter KI
+"Schlüssel neben LWH speichern" ein, landen die Schlüssel UNVERSCHLÜSSELT in
+"data\user\ai-keys.json". Wer den Ordner kopiert oder weitergibt, gibt
+damit auch die Schlüssel weiter. Gib den Ordner deshalb nur ohne diese Datei
+weiter oder schalte die Option vorher aus.
+
+Präzise Analyse (optional)
+--------------------------
+Die Modelle für die präzise Analyse sind nicht in der ZIP enthalten. Du
+lädst sie bei Bedarf in den Einstellungen unter Audio herunter; sie landen
+in "data\user\models".
+
+Neue Version
+------------
+Die portable Version installiert Updates nicht selbst. Wenn LWH eine neue
+Version meldet, klicke auf "ZIP herunterladen", entpacke die neue ZIP in
+einen neuen Ordner und kopiere deinen Ordner "data" hinein. Danach kannst
+du den alten Ordner löschen.
+
+Lizenz
+------
+LWH steht unter der MIT-Lizenz (LICENSE). Hinweise zu Schriften, Daten und
+Bibliotheken anderer: THIRD_PARTY_NOTICES.md und THIRD_PARTY_LICENSES.txt.
+
+
+LWH (Lyrics Write Helper) – portable version (English)
+======================================================
+Unzip anywhere and start "lwh.exe" – no installation needed. "portable.flag"
+keeps every setting, log, take and downloaded model in the "data" folder
+next to LWH. With "Store Key Next to LWH" turned on (Settings › AI), API
+keys are stored UNENCRYPTED in "data\user\ai-keys.json" and travel with the
+folder. Analysis models are downloaded on demand and never ship in the ZIP.
+Updates: download the new ZIP, unzip it and copy your "data" folder into it.

@@ -223,6 +223,28 @@ export const commands = {
 	mlModelInstallCancel: (variant: MlModelVariant, options?: InvokeOptions) => __TAURI_INVOKE<void>("ml_model_install_cancel", { variant }, options),
 	/** Deletes an installed model; resolves with the new status. */
 	mlModelRemove: (variant: MlModelVariant, options?: InvokeOptions) => __TAURI_INVOKE<MlStatus>("ml_model_remove", { variant }, options),
+	/**
+	 * Checks the release manifest for a newer version. Remembers it for
+	 * `update_install` and tells every window (`update://available`).
+	 */
+	updateCheck: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateCheckResult_Serialize>("update_check", undefined, options),
+	/**
+	 * Downloads the pending update, verifies its signature, installs it and
+	 * restarts LWH. The frontend saves unsaved work before calling this.
+	 * Portable builds refuse (they update by replacing the ZIP).
+	 */
+	updateInstall: (onProgress: Channel<UpdateProgress_Serialize>, options?: InvokeOptions) => __TAURI_INVOKE<null>("update_install", { onProgress }, options),
+	/**
+	 * Opens the download of the pending update in the browser: the portable ZIP
+	 * on Windows, otherwise the release page. Only URLs derived from the
+	 * configured repository are opened.
+	 */
+	updateOpenDownload: (options?: InvokeOptions) => __TAURI_INVOKE<null>("update_open_download", undefined, options),
+	/**
+	 * Release notes of every published version newer than `since` (newest
+	 * first), fetched from the GitHub Releases API.
+	 */
+	releasesChangelog: (since: string, options?: InvokeOptions) => __TAURI_INVOKE<ReleaseNotes_Serialize[]>("releases_changelog", { since }, options),
 };
 
 /** Built-in Tauri events */
@@ -375,6 +397,18 @@ export type AiRunRequest_Deserialize = {
 	rhymeScheme?: string | null,
 	/**  Local rhyme candidates (`RhymesInContext` picks from these). */
 	rhymeCandidates?: string[],
+	/**  0-based start bar of the section (bar labels in the context, S15). */
+	sectionStartBar?: number | null,
+	/**  Bars per line of the section (0.5, 1 or 2; S15). */
+	barsPerLine?: number | null,
+	/**  Beats per bar of the grid (syllables per beat, S15). */
+	beatsPerBar?: number | null,
+	/**  0-based section line index of the first context line (S15). */
+	contextStartLine?: number | null,
+	/**  Last lines of the previous section (text context only, S15). */
+	previousSectionLines?: string[],
+	/**  Display name of the previous section (S15). */
+	previousSectionName?: string | null,
 };
 
 /**
@@ -428,6 +462,18 @@ export type AiRunRequest_Serialize = {
 	rhymeScheme?: string | null,
 	/**  Local rhyme candidates (`RhymesInContext` picks from these). */
 	rhymeCandidates: string[],
+	/**  0-based start bar of the section (bar labels in the context, S15). */
+	sectionStartBar?: number | null,
+	/**  Bars per line of the section (0.5, 1 or 2; S15). */
+	barsPerLine?: number | null,
+	/**  Beats per bar of the grid (syllables per beat, S15). */
+	beatsPerBar?: number | null,
+	/**  0-based section line index of the first context line (S15). */
+	contextStartLine?: number | null,
+	/**  Last lines of the previous section (text context only, S15). */
+	previousSectionLines: string[],
+	/**  Display name of the previous section (S15). */
+	previousSectionName?: string | null,
 };
 
 /**  One generated suggestion after the local phonetic check (plan S12). */
@@ -441,8 +487,18 @@ export type AiSuggestion_Deserialize = {
 	syllables: number,
 	/**  Target syllables the request aimed at, if any. */
 	targetSyllables?: number | null,
-	/**  Whether `syllables` hits the target exactly. */
+	/**
+	 *  Accepted deviation from the target in both directions (S15: derived
+	 *  from the context instead of an exact count; 0 = exact).
+	 */
+	syllableTolerance: number,
+	/**  Whether `syllables` lies within target ± tolerance. */
 	matchesSyllables: boolean,
+	/**
+	 *  Word the local rhyme check compared against (S15: the rhyme
+	 *  scheme's partner, which may differ from the previous line).
+	 */
+	rhymeTarget?: string | null,
 	/**  Rhyme kind against the rhyme target (local check), if checked. */
 	rhymeKind?: RhymeKind | null,
 	/**  Rhyme strength 0…1 against the rhyme target, if checked. */
@@ -457,8 +513,18 @@ export type AiSuggestion_Serialize = {
 	syllables: number,
 	/**  Target syllables the request aimed at, if any. */
 	targetSyllables: number | null,
-	/**  Whether `syllables` hits the target exactly. */
+	/**
+	 *  Accepted deviation from the target in both directions (S15: derived
+	 *  from the context instead of an exact count; 0 = exact).
+	 */
+	syllableTolerance: number,
+	/**  Whether `syllables` lies within target ± tolerance. */
 	matchesSyllables: boolean,
+	/**
+	 *  Word the local rhyme check compared against (S15: the rhyme
+	 *  scheme's partner, which may differ from the previous line).
+	 */
+	rhymeTarget: string | null,
 	/**  Rhyme kind against the rhyme target (local check), if checked. */
 	rhymeKind: RhymeKind | null,
 	/**  Rhyme strength 0…1 against the rhyme target, if checked. */
@@ -1607,6 +1673,33 @@ export type RecoveryEntry_Serialize = {
 	savedAt: string,
 };
 
+/**  Release notes of one published version (`releases_changelog`). */
+export type ReleaseNotes = ReleaseNotes_Serialize | ReleaseNotes_Deserialize;
+
+/**  Release notes of one published version (`releases_changelog`). */
+export type ReleaseNotes_Deserialize = {
+	/**  Version without `v`. */
+	version: string,
+	/**  Release title. */
+	name: string,
+	/**  Publication date (RFC 3339), if published. */
+	date?: string | null,
+	/**  Release notes (Markdown). */
+	notes: string,
+};
+
+/**  Release notes of one published version (`releases_changelog`). */
+export type ReleaseNotes_Serialize = {
+	/**  Version without `v`. */
+	version: string,
+	/**  Release title. */
+	name: string,
+	/**  Publication date (RFC 3339), if published. */
+	date: string | null,
+	/**  Release notes (Markdown). */
+	notes: string,
+};
+
 /**  One rhyme suggestion. */
 export type RhymeCandidate = RhymeCandidate_Serialize | RhymeCandidate_Deserialize;
 
@@ -1785,6 +1878,30 @@ export type Section = {
 	timing: LineTiming[],
 };
 
+/**
+ *  Colour of a section type (S15). Names a palette entry backed by design
+ *  tokens (`--lwh-section-*`, plan §3.4) – never a raw colour value.
+ */
+export type SectionColor = 
+/**  Warm grey (default intro). */
+"sand" | 
+/**  Cyan (default verse). */
+"sky" | 
+/**  Green (default pre-chorus). */
+"lime" | 
+/**  Gold (default hook). */
+"amber" | 
+/**  Pink (default bridge). */
+"rose" | 
+/**  Red (default drop). */
+"coral" | 
+/**  Grey-green (default outro). */
+"sage" | 
+/**  Purple (extra). */
+"violet" | 
+/**  Blue-green (extra). */
+"teal";
+
 /**  Kind of a song section; drives colour and analysis heuristics. */
 export type SectionKind = 
 /**  Song intro. */
@@ -1827,6 +1944,92 @@ export type SectionRhymeAnalysis_Serialize = {
 	lines: LineRhymeInfo_Serialize[],
 	/**  Vowel-letter spans of every word token. */
 	vowels: VowelSpan[],
+};
+
+/**
+ *  User adjustments of one section type (S15): display name, colour and the
+ *  default bars per line of new sections. Empty/`None` = built-in default.
+ */
+export type SectionTypeStyle = SectionTypeStyle_Serialize | SectionTypeStyle_Deserialize;
+
+/**
+ *  User adjustments of one section type (S15): display name, colour and the
+ *  default bars per line of new sections. Empty/`None` = built-in default.
+ */
+export type SectionTypeStyle_Deserialize = {
+	/**  Custom name (≤ 32 characters); empty = translated default name. */
+	label?: string,
+	/**
+	 *  Custom colour; `None` = the type's default colour. Unknown values
+	 *  (newer LWH) fall back to `None` instead of discarding the file.
+	 */
+	color?: SectionColor | null,
+	/**  Bars per line for new sections of this type (0.5, 1 or 2); `None` = 1. */
+	barsPerLine?: number | null,
+};
+
+/**
+ *  User adjustments of one section type (S15): display name, colour and the
+ *  default bars per line of new sections. Empty/`None` = built-in default.
+ */
+export type SectionTypeStyle_Serialize = {
+	/**  Custom name (≤ 32 characters); empty = translated default name. */
+	label: string,
+	/**
+	 *  Custom colour; `None` = the type's default colour. Unknown values
+	 *  (newer LWH) fall back to `None` instead of discarding the file.
+	 */
+	color: SectionColor | null,
+	/**  Bars per line for new sections of this type (0.5, 1 or 2); `None` = 1. */
+	barsPerLine: number | null,
+};
+
+/**
+ *  Per-type section adjustments (S15). Projects keep storing only the kind
+ *  (`.lwh` format unchanged); names/colours are an app preference.
+ */
+export type SectionTypes = SectionTypes_Serialize | SectionTypes_Deserialize;
+
+/**
+ *  Per-type section adjustments (S15). Projects keep storing only the kind
+ *  (`.lwh` format unchanged); names/colours are an app preference.
+ */
+export type SectionTypes_Deserialize = {
+	/**  Intro. */
+	intro?: SectionTypeStyle_Deserialize,
+	/**  Verse. */
+	verse?: SectionTypeStyle_Deserialize,
+	/**  Pre-chorus. */
+	preChorus?: SectionTypeStyle_Deserialize,
+	/**  Hook / chorus. */
+	hook?: SectionTypeStyle_Deserialize,
+	/**  Bridge. */
+	bridge?: SectionTypeStyle_Deserialize,
+	/**  Drop. */
+	drop?: SectionTypeStyle_Deserialize,
+	/**  Outro. */
+	outro?: SectionTypeStyle_Deserialize,
+};
+
+/**
+ *  Per-type section adjustments (S15). Projects keep storing only the kind
+ *  (`.lwh` format unchanged); names/colours are an app preference.
+ */
+export type SectionTypes_Serialize = {
+	/**  Intro. */
+	intro: SectionTypeStyle_Serialize,
+	/**  Verse. */
+	verse: SectionTypeStyle_Serialize,
+	/**  Pre-chorus. */
+	preChorus: SectionTypeStyle_Serialize,
+	/**  Hook / chorus. */
+	hook: SectionTypeStyle_Serialize,
+	/**  Bridge. */
+	bridge: SectionTypeStyle_Serialize,
+	/**  Drop. */
+	drop: SectionTypeStyle_Serialize,
+	/**  Outro. */
+	outro: SectionTypeStyle_Serialize,
 };
 
 /**  All persisted settings. */
@@ -1898,6 +2101,8 @@ export type SettingsPatch_Deserialize = {
 	tipsEnabled?: boolean | null,
 	/**  Replaces the dismissed-tips list (S14e2; sanitized in `normalized`). */
 	dismissedTips?: string[] | null,
+	/**  Replaces all section-type adjustments (S15; sanitized in `normalized`). */
+	sectionTypes?: SectionTypes_Deserialize | null,
 };
 
 /**  A partial update from the frontend; `None` fields stay unchanged. */
@@ -1950,6 +2155,8 @@ export type SettingsPatch_Serialize = {
 	tipsEnabled?: boolean | null,
 	/**  Replaces the dismissed-tips list (S14e2; sanitized in `normalized`). */
 	dismissedTips?: string[] | null,
+	/**  Replaces all section-type adjustments (S15; sanitized in `normalized`). */
+	sectionTypes?: SectionTypes_Serialize | null,
 };
 
 /**  All persisted settings. */
@@ -2011,6 +2218,11 @@ export type Settings_Deserialize = {
 	tipsEnabled?: boolean,
 	/**  Contextual tips the user dismissed; each shows once until reset. */
 	dismissedTips?: string[],
+	/**
+	 *  Name, colour and line length per section type (S15). Unreadable
+	 *  values fall back to the defaults instead of discarding the file.
+	 */
+	sectionTypes?: SectionTypes_Deserialize,
 };
 
 /**  All persisted settings. */
@@ -2072,6 +2284,11 @@ export type Settings_Serialize = {
 	tipsEnabled: boolean,
 	/**  Contextual tips the user dismissed; each shows once until reset. */
 	dismissedTips: string[],
+	/**
+	 *  Name, colour and line length per section type (S15). Unreadable
+	 *  values fall back to the defaults instead of discarding the file.
+	 */
+	sectionTypes: SectionTypes_Serialize,
 };
 
 /**  Song language used for phonetics and spell checking (plan §2.5). */
@@ -2220,6 +2437,94 @@ export type UiLanguageSetting =
 "de" | 
 /**  English. */
 "en";
+
+/**  Result of `update_check`. */
+export type UpdateCheckResult = UpdateCheckResult_Serialize | UpdateCheckResult_Deserialize;
+
+/**  Result of `update_check`. */
+export type UpdateCheckResult_Deserialize = {
+	/**  What the check found. */
+	status: UpdateStatus,
+	/**  Installed version. */
+	currentVersion: string,
+	/**  The newer version (only with [`UpdateStatus::Available`]). */
+	update?: UpdateInfo_Deserialize | null,
+};
+
+/**  Result of `update_check`. */
+export type UpdateCheckResult_Serialize = {
+	/**  What the check found. */
+	status: UpdateStatus,
+	/**  Installed version. */
+	currentVersion: string,
+	/**  The newer version (only with [`UpdateStatus::Available`]). */
+	update: UpdateInfo_Serialize | null,
+};
+
+/**  A newer version announced by the release manifest. */
+export type UpdateInfo = UpdateInfo_Serialize | UpdateInfo_Deserialize;
+
+/**  A newer version announced by the release manifest. */
+export type UpdateInfo_Deserialize = {
+	/**  New version (semver, without `v`). */
+	version: string,
+	/**  Installed version. */
+	currentVersion: string,
+	/**  Release notes of the new version (Markdown, rendered without raw HTML). */
+	notes: string,
+	/**  Publication date (RFC 3339), if the manifest has one. */
+	date?: string | null,
+	/**  Portable build: no in-place install, the new ZIP is downloaded instead. */
+	portable: boolean,
+};
+
+/**  A newer version announced by the release manifest. */
+export type UpdateInfo_Serialize = {
+	/**  New version (semver, without `v`). */
+	version: string,
+	/**  Installed version. */
+	currentVersion: string,
+	/**  Release notes of the new version (Markdown, rendered without raw HTML). */
+	notes: string,
+	/**  Publication date (RFC 3339), if the manifest has one. */
+	date: string | null,
+	/**  Portable build: no in-place install, the new ZIP is downloaded instead. */
+	portable: boolean,
+};
+
+/**  Progress of `update_install`, streamed over a channel. */
+export type UpdateProgress = UpdateProgress_Serialize | UpdateProgress_Deserialize;
+
+/**  Progress of `update_install`, streamed over a channel. */
+export type UpdateProgress_Deserialize = 
+/**  Downloading the signed package. */
+{ phase: "download"; 
+/**  Bytes received so far. */
+downloaded: number | null; 
+/**  Total size if the server sent one. */
+total?: number | null } | 
+/**  Signature verified; the installer runs and the app restarts. */
+{ phase: "installing" };
+
+/**  Progress of `update_install`, streamed over a channel. */
+export type UpdateProgress_Serialize = 
+/**  Downloading the signed package. */
+{ phase: "download"; 
+/**  Bytes received so far. */
+downloaded: number | null; 
+/**  Total size if the server sent one. */
+total: number | null } | 
+/**  Signature verified; the installer runs and the app restarts. */
+{ phase: "installing" };
+
+/**  Outcome of an update check. */
+export type UpdateStatus = 
+/**  A newer version is available (`update` is set). */
+"available" | 
+/**  The installed version is the newest. */
+"upToDate" | 
+/**  This build has no update source (local/dev build). */
+"notConfigured";
 
 /**  An entry of the user dictionary: a pronunciation and/or a syllable count. */
 export type UserLexiconEntry = UserLexiconEntry_Serialize | UserLexiconEntry_Deserialize;

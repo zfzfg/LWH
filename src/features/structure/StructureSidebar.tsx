@@ -1,4 +1,5 @@
 import { RefreshCw } from 'lucide-react';
+import { sectionKindLabel, useSectionTypesVersion } from '@/lib/structure/section-types';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -76,6 +77,7 @@ function SectionRow({
   sectionsCount: number;
 }) {
   const { t, i18n } = useTranslation();
+  useSectionTypesVersion();
   const backend = useOptionalBackend();
   const selected = useProjectStore((s) => s.selectedSectionId === section.id);
   const highlighted = useProjectStore((s) => s.highlightedSectionId === section.id);
@@ -93,7 +95,7 @@ function SectionRow({
   const timeLabel = range
     ? `${formatTime(range.startSec, i18n.language)}–${formatTime(range.endSec, i18n.language)}`
     : null;
-  const metaLine = [t(`sections.${section.kind}`), barsLabel, timeLabel]
+  const metaLine = [sectionKindLabel(section.kind), barsLabel, timeLabel]
     .filter(Boolean)
     .join(' · ');
 
@@ -167,7 +169,7 @@ function SectionRow({
   // Second line: type and time range; the range never breaks inside (S06c).
   const meta = (
     <span className="flex min-w-0 gap-1 font-mono text-caption text-fg-2">
-      <span className="truncate">{t(`sections.${section.kind}`)}</span>
+      <span className="truncate">{sectionKindLabel(section.kind)}</span>
       {timeLabel ? (
         <>
           <span aria-hidden>·</span>
@@ -267,7 +269,7 @@ function SectionRow({
                   changeSectionKindById(section.id, kind);
                 }}
               >
-                {t(`sections.${kind}`)}
+                {sectionKindLabel(kind)}
               </ContextMenuItem>
             ))}
           </ContextMenuSubContent>

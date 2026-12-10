@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- LWH app icon (Windows/Linux: near full-bleed rounded square). Motif: a beat's waveform that ends in a text
+       cursor in highlighter yellow – writing lyrics right on the beat.
+       Royal-blue ink background (brand accent, plan §3.1). Master for
+       `pnpm tauri icon`; no text, no UI copy (plan S15). -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0.35" y2="1">
+      <stop offset="0" stop-color="#6074F2"/>
+      <stop offset="1" stop-color="#2A349E"/>
+    </linearGradient>
+  </defs>
+  <rect x="40" y="40" width="944" height="944" rx="200" fill="url(#bg)"/>
+  <g fill="#F7F5F0">
+    <rect x="127.1" y="397.4" width="59.6" height="229.1" rx="29.8"/>
+    <rect x="227.9" y="317.2" width="59.6" height="389.5" rx="29.8"/>
+    <rect x="328.7" y="225.6" width="59.6" height="572.8" rx="29.8"/>
+    <rect x="429.5" y="340.2" width="59.6" height="343.7" rx="29.8"/>
+    <rect x="530.3" y="191.2" width="59.6" height="641.6" rx="29.8"/>
+    <rect x="631.1" y="294.3" width="59.6" height="435.3" rx="29.8"/>
+  </g>
+  <g fill="#FFE14D">
+    <rect x="798.4" y="168.3" width="59.6" height="687.4" rx="29.8"/>
+    <rect x="759.5" y="168.3" width="137.5" height="59.6" rx="29.8"/>
+    <rect x="759.5" y="796.1" width="137.5" height="59.6" rx="29.8"/>
+  </g>
+</svg>

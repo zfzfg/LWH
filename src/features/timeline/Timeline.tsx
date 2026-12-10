@@ -1,4 +1,5 @@
 import { LocateFixed, Maximize2, ZoomIn, ZoomOut } from 'lucide-react';
+import { sectionKindLabel } from '@/lib/structure/section-types';
 import {
   useCallback,
   useEffect,
@@ -1095,7 +1096,7 @@ export function Timeline({ project, height }: TimelineProps) {
                       changeSectionKindById(contextSection.id, kind);
                     }}
                   >
-                    {t(`sections.${kind}`)}
+                    {sectionKindLabel(kind)}
                   </ContextMenuItem>
                 ))}
               </ContextMenuSubContent>

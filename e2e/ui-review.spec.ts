@@ -90,6 +90,26 @@ async function ensureSidebar(page: Page) {
   }
 }
 
+/** The start-up update check runs a few seconds after launch (S15). */
+async function waitForBanner(page: Page) {
+  await page.getByTestId('update-banner').waitFor({ timeout: 15_000 });
+}
+
+/** „Über LWH“ is menu-only; the mock exposes the menu action (S15). */
+async function openAbout(page: Page, notices: boolean) {
+  await page.waitForFunction(() => '__lwhMenu' in globalThis);
+  await page.evaluate(() => {
+    (globalThis as unknown as { __lwhMenu: (id: string) => void }).__lwhMenu('app.about');
+  });
+  await page.getByRole('dialog').waitFor();
+  if (notices) {
+    await page
+      .getByRole('button', { name: /Lizenzen von Drittanbietern|Third-Party Licenses/ })
+      .click();
+    await page.getByTestId('about-notices').getByRole('table').first().waitFor();
+  }
+}
+
 async function settingsTab(page: Page, index: number) {
   await page.getByRole('tab').nth(index).click();
 }
@@ -377,6 +397,50 @@ const SCENES: Scene[] = [
       await page.waitForTimeout(500);
     },
   },
+  // ── Updates & About (S15) ─────────────────────────────────────────────
+  {
+    name: 'update-banner',
+    window: 'main',
+    url: '/?demo=1&update=available&platform=windows',
+    prepare: (page) => waitForBanner(page),
+  },
+  {
+    name: 'update-banner-worst',
+    window: 'main',
+    url: '/?demo=worst&update=available&platform=windows',
+    prepare: (page) => waitForBanner(page),
+  },
+  {
+    name: 'update-banner-portable',
+    window: 'main',
+    url: '/?update=available&portable=1&platform=windows',
+    prepare: (page) => waitForBanner(page),
+  },
+  {
+    name: 'changelog-dialog',
+    window: 'main',
+    url: '/?demo=1&update=available&platform=windows',
+    prepare: async (page) => {
+      await waitForBanner(page);
+      await page.getByRole('button', { name: /Änderungen ansehen|View Changes/ }).click();
+      await page
+        .getByRole('heading', { name: /^Version / })
+        .first()
+        .waitFor();
+    },
+  },
+  {
+    name: 'about-dialog',
+    window: 'main',
+    url: '/?demo=1&platform=windows',
+    prepare: (page) => openAbout(page, false),
+  },
+  {
+    name: 'about-notices',
+    window: 'main',
+    url: '/?demo=1&portable=1&platform=windows',
+    prepare: (page) => openAbout(page, true),
+  },
   // ── Settings window ───────────────────────────────────────────────────
   { name: 'settings-general', window: 'settings', url: '/?worst=1&platform=windows#/settings' },
   {
@@ -422,10 +486,35 @@ const SCENES: Scene[] = [
     },
   },
   {
+    name: 'settings-editor-sections',
+    window: 'settings',
+    url: '/?worst=1&platform=windows#/settings',
+    prepare: async (page) => {
+      await settingsTab(page, 1);
+      await page
+        .getByRole('heading', { name: /Sektionstypen|Section Types/ })
+        .scrollIntoViewIfNeeded();
+    },
+  },
+  {
     name: 'settings-updates',
     window: 'settings',
     url: '/?worst=1&platform=windows#/settings',
     prepare: (page) => settingsTab(page, 4),
+  },
+  {
+    name: 'settings-updates-available',
+    window: 'settings',
+    url: '/?worst=1&update=available&platform=windows#/settings',
+    prepare: async (page) => {
+      await settingsTab(page, 4);
+      await page.getByRole('button', { name: /Jetzt suchen|Check Now/ }).click();
+      await page.getByRole('button', { name: /Änderungen ansehen|View Changes/ }).click();
+      await page
+        .getByRole('heading', { name: /^Version / })
+        .first()
+        .waitFor();
+    },
   },
   // ── Stage window ──────────────────────────────────────────────────────
   { name: 'stage-empty', window: 'stage', url: '/?platform=windows#/stage' },

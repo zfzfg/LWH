@@ -1,5 +1,11 @@
 import defaultSettings from './default-settings.json';
-import type { AiProviderConfig, Settings, SettingsPatch } from './types';
+import type {
+  AiProviderConfig,
+  SectionTypeStyle,
+  SectionTypes,
+  Settings,
+  SettingsPatch,
+} from './types';
 
 /**
  * `Settings::default()` from Rust. The JSON file is checked against Rust by the
@@ -39,6 +45,47 @@ export function sanitizeDismissedTips(tips: readonly string[]): string[] {
     if (out.length >= DISMISSED_TIPS_MAX) break;
   }
   return out;
+}
+
+/** Longest custom section-type name, mirroring Rust `SECTION_LABEL_MAX_CHARS` (S15). */
+export const SECTION_LABEL_MAX_CHARS = 32;
+const ALLOWED_BARS_PER_LINE = [0.5, 1, 2];
+
+/** Mirrors Rust `SectionTypeStyle::sanitized`: clean name, valid bars per line. */
+export function sanitizeSectionTypeStyle(
+  input: Partial<SectionTypeStyle> | undefined,
+): SectionTypeStyle {
+  const style: SectionTypeStyle = {
+    label: input?.label ?? '',
+    color: input?.color ?? null,
+    barsPerLine: input?.barsPerLine ?? null,
+  };
+  // eslint-disable-next-line no-control-regex -- strips control characters on purpose
+  const cleaned = style.label.replace(/[\u0000-\u001f\u007f-\u009f]/g, '');
+  // Code points, like Rust `chars()` (Rust caps by code point too).
+  const label = Array.from(cleaned.split(/\s+/).filter(Boolean).join(' '))
+    .slice(0, SECTION_LABEL_MAX_CHARS)
+    .join('');
+  const bars = style.barsPerLine;
+  return {
+    label,
+    color: style.color,
+    barsPerLine: bars !== null && ALLOWED_BARS_PER_LINE.includes(bars) ? bars : null,
+  };
+}
+
+type SectionTypesInput = { [K in keyof SectionTypes]?: Partial<SectionTypeStyle> };
+
+function sanitizeSectionTypes(types: SectionTypesInput): SectionTypes {
+  return {
+    intro: sanitizeSectionTypeStyle(types.intro),
+    verse: sanitizeSectionTypeStyle(types.verse),
+    preChorus: sanitizeSectionTypeStyle(types.preChorus),
+    hook: sanitizeSectionTypeStyle(types.hook),
+    bridge: sanitizeSectionTypeStyle(types.bridge),
+    drop: sanitizeSectionTypeStyle(types.drop),
+    outro: sanitizeSectionTypeStyle(types.outro),
+  };
 }
 
 /**
@@ -102,6 +149,7 @@ export function applySettingsPatch(settings: Settings, patch: SettingsPatch): Se
     mlModelVariant: patch.mlModelVariant ?? settings.mlModelVariant,
     tipsEnabled: patch.tipsEnabled ?? settings.tipsEnabled,
     dismissedTips: sanitizeDismissedTips(patch.dismissedTips ?? settings.dismissedTips),
+    sectionTypes: sanitizeSectionTypes(patch.sectionTypes ?? settings.sectionTypes),
     flowWarnPerSecond: clamp(
       patch.flowWarnPerSecond ?? settings.flowWarnPerSecond,
       SETTINGS_LIMITS.flowWarnPerSecond,

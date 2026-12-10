@@ -35,7 +35,27 @@ export async function createBackend(inTauri: boolean = isTauri()): Promise<Backe
       pickedAudioFile: worst.WORST_CASE_AUDIO_PATH,
       // Import stalls at each stage so the progress view can be inspected.
       importStepMs: 60_000,
+      ...demoUpdateOptions(search),
     });
   }
-  return new MockBackend({ window, persist: true });
+  return new MockBackend({ window, persist: true, ...demoUpdateOptions(search) });
+}
+
+/**
+ * `?update=available|none|error|notConfigured` and `&portable=1` (S15):
+ * simulated update states for the banner, changelog and settings demo.
+ */
+function demoUpdateOptions(search: URLSearchParams): {
+  update?: 'available' | 'none' | 'error' | 'notConfigured';
+  info?: { portable: boolean };
+} {
+  const mode = search.get('update');
+  const update =
+    mode === 'available' || mode === 'none' || mode === 'error' || mode === 'notConfigured'
+      ? mode
+      : undefined;
+  return {
+    ...(update ? { update } : {}),
+    ...(search.has('portable') ? { info: { portable: true } } : {}),
+  };
 }

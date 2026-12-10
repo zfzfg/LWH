@@ -2,14 +2,17 @@
 //!
 //! The rules are fixed for every task: invent original lines, never reproduce
 //! existing song lyrics or imitate a named artist, keep the song language and
-//! answer with JSON only. [`PROMPT_VERSION`] pins the template text so prompt
+//! answer with JSON only. Since version 3 (S15) the prompt also carries the
+//! context analysis of `craft.rs` (bars, syllables, stress, rhyme scheme,
+//! devices, images) and a flexible syllable range. [`PROMPT_VERSION`] pins the template text so prompt
 //! snapshots in tests detect accidental changes.
 
+use super::craft::{self, RhymePlan};
 use super::{AiRunRequest, AiTask};
 use lwh_core::project::SongLanguage;
 
 /// Version of the prompt templates below; bump on any wording change.
-pub const PROMPT_VERSION: u32 = 2;
+pub const PROMPT_VERSION: u32 = 3;
 
 /// Default number of alternatives when the request does not say otherwise.
 pub const DEFAULT_COUNT: u32 = 5;
@@ -57,16 +60,29 @@ pub fn build_messages(request: &AiRunRequest) -> (String, String) {
          Example shape (do not copy the example texts): \
          {{\"suggestions\": [\"first line\", \"second line\"]}}.",
     );
-    if let Some(target) = request.target_syllables {
-        system.push_str(&format!(" Aim for about {target} syllables per line."));
+    let analysis = craft::analyze(request);
+    if let Some(target) = &analysis.target {
+        system.push_str(&format!(
+            " Aim for about {} syllables per line ({}–{} is fine) so the line fits \
+             the flow of the lines before; follow the writer's rhythm rather than counting rigidly.",
+            target.value,
+            target.min(),
+            target.max()
+        ));
     }
-    if let Some(word) = request
-        .rhyme_target
-        .as_deref()
-        .map(str::trim)
-        .filter(|w| !w.is_empty())
-    {
+    if let Some(word) = analysis.rhyme_target(request) {
         system.push_str(&format!(" Lines should rhyme with “{word}”."));
+    } else if analysis.rhyme == RhymePlan::NewRhyme
+        && !matches!(request.task, AiTask::RhymesInContext)
+    {
+        system.push_str(" The rhyme scheme opens a new rhyme sound with this line.");
+    }
+    if !matches!(request.task, AiTask::RhymesInContext) && !analysis.lines.is_empty() {
+        system.push_str(
+            " Match the rhythm of the lines before (stress pattern, syllables per beat) and \
+             continue their imagery, perspective, tense and stylistic devices, \
+             without repeating a line verbatim.",
+        );
     }
     if matches!(request.task, AiTask::RhymesInContext) {
         system.push_str(
@@ -124,14 +140,20 @@ pub fn build_messages(request: &AiRunRequest) -> (String, String) {
         user.push_str(&context.join("\n"));
         user.push_str("\n\n");
     }
-    if !request.context_lines.is_empty() {
-        user.push_str("Text so far (oldest first):\n");
-        for line in &request.context_lines {
+    if !request.previous_section_lines.is_empty() {
+        let name = request
+            .previous_section_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+            .map_or_else(String::new, |n| format!(" (“{n}”)"));
+        user.push_str(&format!("The previous section{name} ended with:\n"));
+        for line in &request.previous_section_lines {
             user.push_str(&format!("- {line}\n"));
         }
         user.push('\n');
     }
-
+    user.push_str(&craft::render(&analysis));
     match request.task {
         AiTask::NextLine => {
             user.push_str(&format!(
@@ -196,7 +218,7 @@ mod tests {
         assert!(system.contains("Never reproduce"), "{system}");
         assert!(system.contains("imitate a named artist"), "{system}");
         assert!(system.contains("JSON only"), "{system}");
-        assert!(system.contains("12 syllables"), "{system}");
+        assert!(system.contains("syllables per line"), "{system}");
         assert!(system.contains("rhyme with “gern”"), "{system}");
     }
 
@@ -213,6 +235,34 @@ mod tests {
         custom.custom_prompt = Some("Reime auf Licht".into());
         let (_, free) = build_messages(&custom);
         assert!(free.contains("Reime auf Licht"), "{free}");
+    }
+
+    #[test]
+    fn context_analysis_reaches_the_prompt() {
+        let mut req = request(AiTask::NextLine);
+        req.context_lines = vec![
+            "Die Nacht ist kalt und fern".into(),
+            "ich laufe durch die leere Stadt".into(),
+            "doch hab ich dich so gern".into(),
+        ];
+        req.section_start_bar = Some(8);
+        req.bars_per_line = Some(1.0);
+        req.beats_per_bar = Some(4);
+        req.context_start_line = Some(0);
+        req.previous_section_lines = vec!["Ein Licht geht an".into()];
+        req.previous_section_name = Some("Intro".into());
+        let (system, user) = build_messages(&req);
+        // Fixed rules stay.
+        assert!(system.contains("Never reproduce"), "{system}");
+        assert!(system.contains("imitate a named artist"), "{system}");
+        // The scheme decides the partner: ABAB → rhyme with line 2, not "gern".
+        assert!(system.contains("rhyme with “Stadt”"), "{system}");
+        assert!(system.contains("is fine"), "{system}");
+        assert!(system.contains("imagery"), "{system}");
+        assert!(user.contains("[bar 9 · "), "{user}");
+        assert!(user.contains("ABAB"), "{user}");
+        assert!(user.contains("previous section (“Intro”)"), "{user}");
+        assert!(user.contains("Ein Licht geht an"), "{user}");
     }
 
     #[test]

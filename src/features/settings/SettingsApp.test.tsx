@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { followUiLanguageSetting } from '@/app/language';
+import { TooltipProvider } from '@/components/ui/Tooltip';
 import { i18n } from '@/i18n';
 import { BackendContext } from '@/lib/backend';
 import { MockBackend } from '@/lib/backend/mock-backend';
@@ -12,7 +13,9 @@ async function renderSettings(backend = new MockBackend({ window: 'settings' }))
   await bindSettings(backend, await backend.getSettings());
   render(
     <BackendContext value={backend}>
-      <SettingsApp />
+      <TooltipProvider>
+        <SettingsApp />
+      </TooltipProvider>
     </BackendContext>,
   );
   return backend;
@@ -324,5 +327,65 @@ describe('precise analysis (ML) settings (S14)', () => {
     expect(screen.getByRole('switch', { name: 'Use Precise Analysis' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Download (10.6 MB)' })).toBeDisabled();
     expect(screen.getByRole('radio', { name: 'small0 · Fast' })).toBeDisabled();
+  });
+
+  it('adjusts section types by hand and keeps them compatible (S15)', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({ window: 'settings', settings: { settingsPane: 'editor' } }),
+    );
+    const name = screen.getByRole('textbox', { name: 'Name for Hook' });
+    expect(name).toHaveAttribute('placeholder', 'Hook');
+    await user.type(name, '  Refrain  {Enter}');
+    await waitFor(async () => {
+      expect((await backend.getSettings()).sectionTypes.hook.label).toBe('Refrain');
+    });
+    await user.click(screen.getByRole('button', { name: /^Color for Hook/ }));
+    await user.click(await screen.findByRole('radio', { name: 'Violet' }));
+    const bars = screen.getByRole('radiogroup', { name: 'Bars per line for Hook' });
+    await user.click(within(bars).getByRole('radio', { name: '2 Bars' }));
+    const settings = await backend.getSettings();
+    expect(settings.sectionTypes.hook.color).toBe('violet');
+    expect(settings.sectionTypes.hook.barsPerLine).toBe(2);
+    // Other types stay untouched.
+    expect(settings.sectionTypes.verse).toEqual({ label: '', color: null, barsPerLine: null });
+    await user.click(screen.getByRole('button', { name: 'Reset Hook' }));
+    await waitFor(async () => {
+      expect((await backend.getSettings()).sectionTypes.hook).toEqual({
+        label: '',
+        color: null,
+        barsPerLine: null,
+      });
+    });
+  });
+
+  it('checks for updates in the Updates pane and shows the notes (S15)', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({
+        window: 'settings',
+        update: 'available',
+        settings: { settingsPane: 'updates' },
+      }),
+    );
+    expect(screen.getByRole('switch', { name: 'Check at Startup' })).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Check Now' }));
+    expect(await screen.findByText(/is available\. Click “Update Now”/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'View Changes' }));
+    expect(await screen.findAllByRole('heading', { name: /^Version / })).toHaveLength(2);
+    expect(backend.calls).toContain('updateCheck');
+  });
+
+  it('reports a failed and an up-to-date update check (S15)', async () => {
+    const user = userEvent.setup();
+    await renderSettings(
+      new MockBackend({
+        window: 'settings',
+        update: 'error',
+        settings: { settingsPane: 'updates' },
+      }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Check Now' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/didn’t work/);
   });
 });
