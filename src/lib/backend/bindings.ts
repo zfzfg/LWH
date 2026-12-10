@@ -200,9 +200,11 @@ export const commands = {
 	takeDeleteFile: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("take_delete_file", { path }, options),
 	/**
 	 * Moves take WAVs between takes folders (e.g. beside the project after the
-	 * first save); returns the file names that could not be moved.
+	 * first save); returns the file names that could not be moved. With
+	 * `keep_source` the files are copied instead (Save As of an already saved
+	 * project: the original `.lwh` keeps its takes, S13b).
 	 */
-	takesMoveFiles: (fromDir: string, toDir: string, fileNames: string[], options?: InvokeOptions) => __TAURI_INVOKE<string[]>("takes_move_files", { fromDir, toDir, fileNames }, options),
+	takesMoveFiles: (fromDir: string, toDir: string, fileNames: string[], keepSource: boolean, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("takes_move_files", { fromDir, toDir, fileNames, keepSource }, options),
 };
 
 /** Built-in Tauri events */
@@ -1428,7 +1430,7 @@ export type RecordingResult = {
 	deviceName: string,
 };
 
-/**  Confirmationreturned when a recording starts. */
+/**  Confirmation returned when a recording starts. */
 export type RecordingStartInfo = {
 	/**  Intended timeline start in seconds (before compensation). */
 	startSec: number | null,

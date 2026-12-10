@@ -21,6 +21,7 @@ import { Select } from '@/components/ui/Select';
 import { Slider } from '@/components/ui/Slider';
 import { useBackend } from '@/lib/backend';
 import type { InputDeviceInfo, RecordingMode } from '@/lib/backend';
+import { describeError } from '@/lib/errors';
 import { formatTime } from '@/lib/format/time';
 import type { Take } from '@/lib/project/types';
 import { playFrom } from '@/store/audioStore';
@@ -33,6 +34,7 @@ import {
   deleteTake,
   nudgeTake,
   refreshTakesMix,
+  setMonitoring,
   setRecordingMode,
   startRecording,
   stopAndSaveRecording,
@@ -196,10 +198,14 @@ export function TakesTab() {
         if (active) setDevices([]);
       });
     void refreshTakesMix(backend);
+    // The microphone opens only while this tab shows its meter (S13b).
+    void setMonitoring(backend, true);
     return () => {
       active = false;
+      void setMonitoring(backend, false);
     };
   }, [backend]);
+  const monitorError = useTakesStore((s) => s.monitorError);
 
   const recording = recordingState === 'recording';
   const defaultDev = devices.find((d) => d.isDefault);
@@ -234,7 +240,14 @@ export function TakesTab() {
           className="w-full"
         />
         <LevelMeter className="mt-1 w-full" />
-        <p className="text-footnote text-fg-3">{t('takes.levelHint')}</p>
+        {monitorError ? (
+          <p role="alert" className="flex items-start gap-1.5 text-footnote text-warning">
+            <TriangleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+            <span>{describeError(monitorError)}</span>
+          </p>
+        ) : (
+          <p className="text-footnote text-fg-3">{t('takes.levelHint')}</p>
+        )}
       </div>
 
       <div className="flex flex-col gap-2">

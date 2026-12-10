@@ -28,6 +28,13 @@ interface WordPopoverProps {
   onClose: () => void;
   /** Refocus the editor after closing (keyboard path). */
   onReturnFocus: () => void;
+  /** Move focus into the popover (opened by F2), not on hover (S13b). */
+  focusOnOpen?: boolean;
+  /** Pointer entered/left the panel (hover popovers stay while inside). */
+  onPanelPointerEnter?: () => void;
+  onPanelPointerLeave?: () => void;
+  /** The pronunciation dialog is open: the popover must not auto-close. */
+  onPinnedChange?: (pinned: boolean) => void;
 }
 
 /** Stress pattern („●○○“) of a word's syllables. */
@@ -48,6 +55,10 @@ export function WordPopover({
   rhymeGroup,
   onClose,
   onReturnFocus,
+  focusOnOpen = false,
+  onPanelPointerEnter,
+  onPanelPointerLeave,
+  onPinnedChange,
 }: WordPopoverProps) {
   const { t } = useTranslation();
   const backend = useBackend();
@@ -66,6 +77,7 @@ export function WordPopover({
   const editing = editingFor === anchor.word;
   const setEditing = (open: boolean) => {
     setEditingFor(open ? anchor.word : null);
+    onPinnedChange?.(open);
   };
 
   useEffect(() => {
@@ -144,11 +156,22 @@ export function WordPopover({
           align="start"
           aria-label={t('wordPopover.title', { word: anchor.word })}
           onOpenAutoFocus={(event) => {
+            // Hover must never steal the caret; F2 moves focus in (Tab reaches
+            // the buttons, Esc returns to the text).
+            if (!focusOnOpen) event.preventDefault();
+          }}
+          onCloseAutoFocus={(event) => {
+            if (!focusOnOpen) return;
             event.preventDefault();
+            onReturnFocus();
           }}
           onInteractOutside={(event) => {
             event.preventDefault();
           }}
+          // Mouse (not pointer) events: they fire after the editor's
+          // `mouseleave`, so entering the panel cancels its close timer.
+          onMouseEnter={onPanelPointerEnter}
+          onMouseLeave={onPanelPointerLeave}
         >
           <div className="flex flex-col gap-2">
             <p className="text-headline font-semibold break-all">

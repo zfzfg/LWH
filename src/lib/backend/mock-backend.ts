@@ -1821,6 +1821,9 @@ export class MockBackend implements Backend {
     if (this.recordingState === 'recording') {
       throw commandError('invalidArgument', 'Already recording');
     }
+    // Like the native recorder (S13b): a running transport stops first so
+    // the count-in applies.
+    if (this.clock.isPlaying) await this.playbackPause();
     let intentSec: number;
     if (mode === 'loop') {
       if (!(this.loopRange.enabled && this.loopRange.endSec > this.loopRange.startSec)) {
@@ -1902,20 +1905,30 @@ export class MockBackend implements Backend {
     return Promise.resolve(mockTakeEnvelope(path));
   }
 
+  /** Whether a mock take WAV exists at `path` (tests). */
+  hasTakeFile(path: string): boolean {
+    return this.takeFiles.has(path);
+  }
+
   deleteTakeFile(path: string): Promise<void> {
     this.calls.push(`deleteTakeFile:${path}`);
     this.takeFiles.delete(path);
     return Promise.resolve();
   }
 
-  moveTakeFiles(fromDir: string, toDir: string, fileNames: string[]): Promise<string[]> {
-    this.calls.push(`moveTakeFiles:${fromDir}->${toDir}`);
+  moveTakeFiles(
+    fromDir: string,
+    toDir: string,
+    fileNames: string[],
+    keepSource: boolean,
+  ): Promise<string[]> {
+    this.calls.push(`${keepSource ? 'copyTakeFiles' : 'moveTakeFiles'}:${fromDir}->${toDir}`);
     const failed: string[] = [];
     for (const name of fileNames) {
       const from = `${fromDir}/${name}`;
       const to = `${toDir}/${name}`;
       if (this.takeFiles.has(from)) {
-        this.takeFiles.delete(from);
+        if (!keepSource) this.takeFiles.delete(from);
         this.takeFiles.add(to);
       } else if (!this.takeFiles.has(to)) {
         failed.push(name);

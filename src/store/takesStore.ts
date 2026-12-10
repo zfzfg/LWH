@@ -20,6 +20,8 @@ interface TakesState {
   takesDir: string | null;
   /** Project id `takesDir` was resolved for (cache invalidation). */
   takesDirProjectId: string | null;
+  /** Why the input meter could not open (shown inline in the tab, S13b). */
+  monitorError: unknown;
   setMode: (mode: RecordingMode) => void;
   setRecordingSnapshot: (snapshot: {
     state: RecordingState;
@@ -45,6 +47,7 @@ export const useTakesStore = create<TakesState>((set) => ({
   peaksByPath: {},
   takesDir: null,
   takesDirProjectId: null,
+  monitorError: null,
   setMode: (mode) => {
     set({ mode });
   },
@@ -78,6 +81,7 @@ export const useTakesStore = create<TakesState>((set) => ({
       peaksByPath: {},
       takesDir: null,
       takesDirProjectId: null,
+      monitorError: null,
     });
   },
 }));

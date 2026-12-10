@@ -32,6 +32,7 @@ import { mapTimingThroughChanges } from './cm/timing-follow';
 import { editorKeymap } from './cm/editor-keymap';
 import { focusSectionEditor, registerEditor } from './cm/editor-registry';
 import {
+  describeCursorLine,
   sectionExtensions,
   setLineContext,
   type LineGutterInfo,
@@ -52,6 +53,30 @@ interface WordPopState extends WordAnchor {
   line: number;
   start: number;
   end: number;
+  /** Opened by a hover pause (pointer) or by F2 (keyboard, takes focus). */
+  via: 'hover' | 'keyboard';
+}
+
+/** Pause before the caret line is announced to screen readers (B19). */
+export const LINE_ANNOUNCE_DELAY_MS = 350;
+
+/** Grace period before a hover popover closes, so the pointer can reach it. */
+export const WORD_POP_CLOSE_DELAY_MS = 220;
+
+/**
+ * What a pointer move over the editor means for an open hover popover
+ * (S13b): staying on its word keeps it, any other spot closes it after the
+ * grace period – entering the popover cancels that, so its buttons are
+ * reachable, while a quick move to another line no longer leaves a stale
+ * popover until the pointer leaves the editor.
+ */
+export function wordPopHoverAction(
+  pop: Pick<WordPopState, 'from' | 'via'> | null,
+  hoveredFrom: number | null,
+  pinned: boolean,
+): 'none' | 'keep' | 'scheduleClose' {
+  if (pop?.via !== 'hover' || pinned) return 'none';
+  return hoveredFrom === pop.from ? 'keep' : 'scheduleClose';
 }
 
 /** Minimal change that turns `from` into `to` (keeps the cursor where text is unchanged). */
@@ -136,6 +161,47 @@ export const SectionEditor = memo(function SectionEditor({
   // Timing menu of a line (gutter right-click or Shift+F10, S08).
   const [lineMenu, setLineMenu] = useState<{ line: number; x: number; y: number } | null>(null);
   const [wordPop, setWordPop] = useState<WordPopState | null>(null);
+  const wordPopRef = useRef<WordPopState | null>(null);
+  const wordPopPinned = useRef(false);
+  const wordPopCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    wordPopRef.current = wordPop;
+    if (!wordPop) wordPopPinned.current = false;
+  }, [wordPop]);
+  const cancelWordPopClose = () => {
+    if (wordPopCloseTimer.current) {
+      clearTimeout(wordPopCloseTimer.current);
+      wordPopCloseTimer.current = null;
+    }
+  };
+  const scheduleWordPopClose = () => {
+    if (wordPopCloseTimer.current || wordPopPinned.current) return;
+    wordPopCloseTimer.current = setTimeout(() => {
+      wordPopCloseTimer.current = null;
+      if (!wordPopPinned.current) setWordPop(null);
+    }, WORD_POP_CLOSE_DELAY_MS);
+  };
+  useEffect(() => cancelWordPopClose, []);
+
+  // Screen readers (B19): announce bar, rhyme, syllables and flow of the
+  // caret line when it changes – after a short pause, never per keystroke.
+  const liveRef = useRef<HTMLSpanElement | null>(null);
+  const announcedLine = useRef<number | null>(null);
+  const announceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scheduleLineAnnouncement = (view: EditorView) => {
+    if (announceTimer.current) clearTimeout(announceTimer.current);
+    announceTimer.current = setTimeout(() => {
+      announceTimer.current = null;
+      if (!view.hasFocus || !liveRef.current) return;
+      liveRef.current.textContent = describeCursorLine(view.state);
+    }, LINE_ANNOUNCE_DELAY_MS);
+  };
+  useEffect(
+    () => () => {
+      if (announceTimer.current) clearTimeout(announceTimer.current);
+    },
+    [],
+  );
   useEffect(() => {
     latest.current = { section, songLanguage, previousSectionId, nextSectionId, backend };
   });
@@ -250,7 +316,13 @@ export const SectionEditor = memo(function SectionEditor({
   };
 
   /** Opens the word popover for the word at `offset` (hover pause or F2). */
-  const openWordPopAt = (view: EditorView, offset: number): boolean => {
+  const openWordPopAt = (
+    view: EditorView,
+    offset: number,
+    via: WordPopState['via'] = 'hover',
+  ): boolean => {
+    if (wordPopPinned.current) return false;
+    cancelWordPopClose();
     const word = wordAtOffset(view.state.doc.toString(), offset);
     if (!word) {
       setWordPop(null);
@@ -258,6 +330,7 @@ export const SectionEditor = memo(function SectionEditor({
     }
     const coords = view.coordsAtPos(word.from);
     setWordPop({
+      via,
       word: word.word,
       line: word.line,
       start: word.start,
@@ -287,7 +360,7 @@ export const SectionEditor = memo(function SectionEditor({
     () => {
       const view = viewRef.current;
       if (!view) return;
-      openWordPopAt(view, view.state.selection.main.head);
+      openWordPopAt(view, view.state.selection.main.head, 'keyboard');
     },
     { enabled: isSelected },
   );
@@ -364,6 +437,18 @@ export const SectionEditor = memo(function SectionEditor({
               );
           }),
           EditorView.updateListener.of((update) => {
+            if (update.focusChanged && !update.view.hasFocus) {
+              announcedLine.current = null;
+              return;
+            }
+            if (!update.view.hasFocus) return;
+            const line = update.state.doc.lineAt(update.state.selection.main.head).number;
+            if (line !== announcedLine.current) {
+              announcedLine.current = line;
+              scheduleLineAnnouncement(update.view);
+            }
+          }),
+          EditorView.updateListener.of((update) => {
             // Cursor word for the rhyme tab + popover (S11): only while this
             // editor has focus; the store dedupes unchanged words.
             if (!update.selectionSet && !update.docChanged) return;
@@ -394,6 +479,13 @@ export const SectionEditor = memo(function SectionEditor({
                   )
                 : undefined;
               const group = span?.group ?? null;
+              const popAction = wordPopHoverAction(
+                wordPopRef.current,
+                word?.from ?? null,
+                wordPopPinned.current,
+              );
+              if (popAction === 'keep') cancelWordPopClose();
+              else if (popAction === 'scheduleClose') scheduleWordPopClose();
               if (group !== hoveredGroupRef.current) {
                 hoveredGroupRef.current = group;
                 view.dispatch({ effects: setLineContext.of({ hoveredGroup: group }) });
@@ -407,7 +499,8 @@ export const SectionEditor = memo(function SectionEditor({
             },
             mouseleave: (_event, view) => {
               clearHover(view);
-              setWordPop(null);
+              // Leave time to move onto the popover (its buttons, S13b).
+              if (wordPopRef.current?.via === 'hover') scheduleWordPopClose();
               return false;
             },
           }),
@@ -422,6 +515,8 @@ export const SectionEditor = memo(function SectionEditor({
       viewRef.current = null;
     };
     // The platform cannot change while an editor lives; props flow in via effects.
+    // Popover/announce helpers only touch refs and state setters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sectionId, platform]);
 
   // Placeholder, spell-check language and accessible name.
@@ -473,6 +568,7 @@ export const SectionEditor = memo(function SectionEditor({
           overflow: (count) => t('shell.editor.overflowBars', { count, value: count }),
           syllables: (count) => t('shell.editor.syllables', { count }),
           override: t('timing.overrideMark'),
+          schema: (letter) => t('shell.editor.rhymeSchema', { letter }),
         },
         onLineMenu: (line, x, y) => {
           setLineMenu({ line, x, y });
@@ -585,12 +681,24 @@ export const SectionEditor = memo(function SectionEditor({
   return (
     <>
       <div ref={hostRef} className="lwh-section-editor" data-section-editor={sectionId} />
+      <span ref={liveRef} role="status" aria-live="polite" className="sr-only" />
       {wordPop && (
         <WordPopover
           anchor={{ word: wordPop.word, x: wordPop.x, y: wordPop.y }}
           songLanguage={songLanguage}
           rhymeGroup={wordGroup}
+          focusOnOpen={wordPop.via === 'keyboard'}
+          onPanelPointerEnter={cancelWordPopClose}
+          onPanelPointerLeave={() => {
+            if (wordPopRef.current?.via === 'hover') scheduleWordPopClose();
+          }}
+          onPinnedChange={(pinned) => {
+            wordPopPinned.current = pinned;
+            if (pinned) cancelWordPopClose();
+          }}
           onClose={() => {
+            cancelWordPopClose();
+            wordPopPinned.current = false;
             setWordPop(null);
           }}
           onReturnFocus={() => viewRef.current?.focus()}

@@ -1,4 +1,10 @@
-import { RangeSetBuilder, StateEffect, StateField, type Extension } from '@codemirror/state';
+import {
+  RangeSetBuilder,
+  StateEffect,
+  StateField,
+  type EditorState,
+  type Extension,
+} from '@codemirror/state';
 import {
   Decoration,
   EditorView,
@@ -86,6 +92,8 @@ export interface LineContext {
     syllables: (count: number) => string;
     /** Tooltip suffix for overridden lines, e.g. „Zeitpunkt von Hand gesetzt“. */
     override: string;
+    /** Screen-reader text for a rhyme schema letter, e.g. „Reim A“ (B19). */
+    schema?: (letter: string) => string;
   };
   /** Click on a bar number: seek to the line start. */
   onSeekLine: (line: number) => void;
@@ -176,6 +184,41 @@ function contextChanged(update: ViewUpdate): boolean {
   return update.startState.field(lineContextField) !== update.state.field(lineContextField);
 }
 
+/** Tooltip/accessible text of a line's bar label (bar · overflow/rest · override). */
+function barTitle(ctx: LineContext, lineIndex: number, text: string, empty: boolean): string {
+  const slot = lineSlot(ctx, lineIndex, text, empty);
+  const base =
+    slot.overflowBars > 0
+      ? `${ctx.labels.bar(slot.label)} · ${ctx.labels.overflow(slot.overflowBars)}`
+      : slot.rest
+        ? `${ctx.labels.bar(slot.label)} · ${ctx.labels.rest}`
+        : ctx.labels.bar(slot.label);
+  return ctx.overrideLines.has(lineIndex) && ctx.labels.override
+    ? `${base} · ${ctx.labels.override}`
+    : base;
+}
+
+/**
+ * Spoken summary of the line holding the caret (B19, S13b): bar, rest bar or
+ * overflow, rhyme letter, syllables and flow – the gutters are `aria-hidden`,
+ * so screen readers get the same facts through a live region.
+ */
+export function describeCursorLine(state: EditorState): string {
+  const ctx = state.field(lineContextField);
+  const docLine = state.doc.lineAt(state.selection.main.head);
+  const index = docLine.number - 1;
+  const parts = [barTitle(ctx, index, docLine.text, state.doc.length === 0)];
+  const info = ctx.lineInfo.get(index);
+  if (info?.schema && ctx.labels.schema) parts.push(ctx.labels.schema(info.schema));
+  if (info) {
+    parts.push(info.title);
+  } else if (docLine.text.trim() !== '') {
+    const count = ctx.syllablesOf(docLine.text);
+    if (count !== undefined) parts.push(ctx.labels.syllables(count));
+  }
+  return parts.join(' · ');
+}
+
 /** Left gutter: bar number(s) per line, rest bars dimmed, overflow as „+n“, playing line. */
 const barGutter = gutter({
   class: 'cm-lwh-bars',
@@ -185,13 +228,7 @@ const barGutter = gutter({
     const empty = view.state.doc.length === 0;
     const slot = lineSlot(ctx, docLine.number - 1, docLine.text, empty);
     const override = ctx.overrideLines.has(docLine.number - 1);
-    const base =
-      slot.overflowBars > 0
-        ? `${ctx.labels.bar(slot.label)} · ${ctx.labels.overflow(slot.overflowBars)}`
-        : slot.rest
-          ? `${ctx.labels.bar(slot.label)} · ${ctx.labels.rest}`
-          : ctx.labels.bar(slot.label);
-    const title = override && ctx.labels.override ? `${base} · ${ctx.labels.override}` : base;
+    const title = barTitle(ctx, docLine.number - 1, docLine.text, empty);
     return new BarMarker(
       slot.label,
       slot.rest,

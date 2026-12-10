@@ -31,6 +31,9 @@ export function DialogContent({
     <Primitive.Portal>
       <Primitive.Overlay className={dialogOverlayClass} />
       <Primitive.Content
+        // Modal for assistive tech and for the shortcut handler: single-key
+        // shortcuts (R, K, J …) must not reach the window behind (S13b).
+        aria-modal
         className={cn(dialogContentClass, className)}
         style={{ ...(width ? { '--dialog-width': `${String(width)}px` } : {}), ...style }}
         {...props}

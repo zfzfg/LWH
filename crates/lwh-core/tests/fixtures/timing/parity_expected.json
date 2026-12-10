@@ -1,0 +1,278 @@
+{
+  "constant": [
+    {
+      "sectionIndex": 0,
+      "line": 0,
+      "startSec": 0.48,
+      "endSec": 3.088695652,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 0,
+      "line": 1,
+      "startSec": 3.088695652,
+      "endSec": 5.697391304,
+      "rest": true,
+      "override": false
+    },
+    {
+      "sectionIndex": 0,
+      "line": 2,
+      "startSec": 5.697391304,
+      "endSec": 8.306086957,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 0,
+      "line": 3,
+      "startSec": 8.306086957,
+      "endSec": 10.914782609,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 1,
+      "line": 0,
+      "startSec": 10.914782609,
+      "endSec": 14.2,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 1,
+      "line": 1,
+      "startSec": 14.2,
+      "endSec": 19.417391304,
+      "rest": false,
+      "override": true
+    },
+    {
+      "sectionIndex": 1,
+      "line": 2,
+      "startSec": 21.349565217,
+      "endSec": 26.566956522,
+      "rest": true,
+      "override": false
+    },
+    {
+      "sectionIndex": 1,
+      "line": 3,
+      "startSec": 26.566956522,
+      "endSec": 31.784347826,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 2,
+      "line": 0,
+      "startSec": 31.784347826,
+      "endSec": 33.088695652,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 2,
+      "line": 1,
+      "startSec": 33.088695652,
+      "endSec": 34.393043478,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 2,
+      "line": 2,
+      "startSec": 34.393043478,
+      "endSec": 34.393043478,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 2,
+      "line": 3,
+      "startSec": 34.393043478,
+      "endSec": 35.697391304,
+      "rest": false,
+      "override": true
+    },
+    {
+      "sectionIndex": 2,
+      "line": 4,
+      "startSec": 37.00173913,
+      "endSec": 38.306086957,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 2,
+      "line": 5,
+      "startSec": 38.306086957,
+      "endSec": 39.610434783,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 2,
+      "line": 6,
+      "startSec": 39.610434783,
+      "endSec": 40.914782609,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 2,
+      "line": 7,
+      "startSec": 40.914782609,
+      "endSec": 42.218130435,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 2,
+      "line": 8,
+      "startSec": 42.218130435,
+      "endSec": 42.219130435,
+      "rest": false,
+      "override": true
+    }
+  ],
+  "tempoMap": [
+    {
+      "sectionIndex": 0,
+      "line": 0,
+      "startSec": 0.065,
+      "endSec": 2.417941176,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 0,
+      "line": 1,
+      "startSec": 2.417941176,
+      "endSec": 4.770882353,
+      "rest": true,
+      "override": false
+    },
+    {
+      "sectionIndex": 0,
+      "line": 2,
+      "startSec": 4.770882353,
+      "endSec": 7.123823529,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 0,
+      "line": 3,
+      "startSec": 7.123823529,
+      "endSec": 9.513,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 1,
+      "line": 0,
+      "startSec": 9.513,
+      "endSec": 14.2,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 1,
+      "line": 1,
+      "startSec": 14.2,
+      "endSec": 19.781395349,
+      "rest": false,
+      "override": true
+    },
+    {
+      "sectionIndex": 1,
+      "line": 2,
+      "startSec": 20.675790698,
+      "endSec": 26.257186047,
+      "rest": true,
+      "override": false
+    },
+    {
+      "sectionIndex": 1,
+      "line": 3,
+      "startSec": 26.257186047,
+      "endSec": 31.9,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 2,
+      "line": 0,
+      "startSec": 31.9,
+      "endSec": 32.754092527,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 2,
+      "line": 1,
+      "startSec": 32.754092527,
+      "endSec": 33.608185053,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 2,
+      "line": 2,
+      "startSec": 33.608185053,
+      "endSec": 33.608185053,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 2,
+      "line": 3,
+      "startSec": 33.608185053,
+      "endSec": 34.46227758,
+      "rest": false,
+      "override": true
+    },
+    {
+      "sectionIndex": 2,
+      "line": 4,
+      "startSec": 35.316370107,
+      "endSec": 36.170462633,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 2,
+      "line": 5,
+      "startSec": 36.170462633,
+      "endSec": 37.02455516,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 2,
+      "line": 6,
+      "startSec": 37.02455516,
+      "endSec": 37.878647687,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 2,
+      "line": 7,
+      "startSec": 37.878647687,
+      "endSec": 38.731740214,
+      "rest": false,
+      "override": false
+    },
+    {
+      "sectionIndex": 2,
+      "line": 8,
+      "startSec": 38.731740214,
+      "endSec": 38.732740214,
+      "rest": false,
+      "override": true
+    }
+  ]
+}

@@ -1,5 +1,7 @@
+import type { FlowTarget } from '@/lib/backend/bindings';
 import { replaceAllIn, type FindOptions } from '@/lib/editor/find';
 import type { ProjectMeta, Section } from '@/lib/project/types';
+import { useEditorUiStore } from './editorUiStore';
 import { useHistoryStore } from './historyStore';
 import { useProjectStore } from './projectStore';
 import { applySectionEdit } from './structure-actions';
@@ -124,4 +126,15 @@ export function updateSongInfo(patch: SongInfoPatch): boolean {
     },
   });
   return true;
+}
+
+/**
+ * Sets the flow target of the open project (S11). It is saved in the `.lwh`
+ * (`ui.flowTarget`), so the change marks the project as edited – it used to
+ * be lost on close because nothing prompted to save it (S13b).
+ */
+export function setProjectFlowTarget(target: FlowTarget): void {
+  if (useEditorUiStore.getState().flowTarget === target) return;
+  useEditorUiStore.getState().setFlowTarget(target);
+  useProjectStore.getState().markChanged();
 }

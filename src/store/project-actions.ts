@@ -13,7 +13,12 @@ import {
 } from './audioStore';
 import { useEditorUiStore } from './editorUiStore';
 import { useProjectStore } from './projectStore';
-import { ensureTakesDir, relocateTakesAfterSave } from '@/features/takes/takes-actions';
+import {
+  endTakesSession,
+  ensureTakesDir,
+  noteTakesSaved,
+  relocateTakesAfterSave,
+} from '@/features/takes/takes-actions';
 
 const AUTOSAVE_DEBOUNCE_MS = 3000;
 const AUTOSAVE_INTERVAL_MS = 30000;
@@ -105,16 +110,34 @@ export async function refreshRecoveries(backend: Backend): Promise<void> {
   }
 }
 
+/**
+ * Applies a finished save. Edits typed while the save was in flight are kept
+ * (the store is not replaced by the older snapshot) and the project stays
+ * dirty – the backend cleared its own dirty flag, so it is re-sent (S13b).
+ */
+function applySaveResult(
+  backend: Backend,
+  saved: Project,
+  filePath: string,
+  basedOn: Project,
+): void {
+  useProjectStore.getState().markSaved(saved, filePath, basedOn);
+  noteTakesSaved(basedOn.takes);
+  if (useProjectStore.getState().dirty) {
+    void backend.setDirty(true).catch(() => undefined);
+  }
+}
+
 /** Saves the current project; opens Save As if it has no `.lwh` path yet. */
 export async function saveProject(backend: Backend): Promise<boolean> {
-  const { filePath } = useProjectStore.getState();
+  const { filePath, project: basedOn } = useProjectStore.getState();
   const snapshot = buildProjectForSave();
-  if (!snapshot) return false;
+  if (!snapshot || !basedOn) return false;
   if (!filePath) return saveProjectAs(backend);
 
   try {
     const saved = await backend.saveProject(snapshot, filePath);
-    useProjectStore.getState().markSaved(saved, filePath);
+    applySaveResult(backend, saved, filePath, basedOn);
     await refreshRecents(backend);
     await refreshRecoveries(backend);
     toast.success(translate('project.saved'));
@@ -129,19 +152,24 @@ export async function saveProject(backend: Backend): Promise<boolean> {
 /** Prompts for a `.lwh` destination (defaulting to the audio folder) and saves. */
 export async function saveProjectAs(backend: Backend): Promise<boolean> {
   const { filePath } = useProjectStore.getState();
-  const snapshot = buildProjectForSave();
-  if (!snapshot) return false;
+  if (!buildProjectForSave()) return false;
 
   try {
-    const defaultPath = defaultProjectSavePath(snapshot, filePath, 'lwh');
+    const initial = buildProjectForSave();
+    if (!initial) return false;
+    const defaultPath = defaultProjectSavePath(initial, filePath, 'lwh');
     const chosen = await backend.pickSaveProjectFile(
       translate('project.lwhFilterName'),
       defaultPath,
     );
     if (!chosen) return false;
     const previousFilePath = filePath;
+    // Snapshot after the dialog: edits made while it was open are included.
+    const basedOn = useProjectStore.getState().project;
+    const snapshot = buildProjectForSave();
+    if (!snapshot || !basedOn) return false;
     const saved = await backend.saveProject(snapshot, chosen);
-    useProjectStore.getState().markSaved(saved, chosen);
+    applySaveResult(backend, saved, chosen, basedOn);
     // Takes live beside the `.lwh` file from now on (S13).
     await relocateTakesAfterSave(backend, previousFilePath).catch(() => undefined);
     await refreshRecents(backend);
@@ -351,6 +379,16 @@ export async function clearRecentProjects(backend: Backend): Promise<void> {
   }
 }
 
+/** Writes the recovery snapshot of the open project if it has unsaved changes. */
+function writeRecoverySnapshot(backend: Backend): void {
+  const snap = buildProjectForSave();
+  const currentPath = useProjectStore.getState().filePath;
+  if (!snap || !useProjectStore.getState().dirty) return;
+  void backend.saveRecovery(snap, currentPath).catch((error: unknown) => {
+    backend.log('warn', `autosave recovery failed: ${errorForLog(error)}`);
+  });
+}
+
 /**
  * Coordinates project dirty sync, 3 s / 30 s recovery autosave, recents,
  * OS file-open requests and unsaved-changes close prompts (plan S09).
@@ -365,24 +403,30 @@ export function useProjectLifecycle(backend: Backend): void {
     void backend.setDirty(dirty).catch(() => undefined);
   }, [backend, dirty]);
 
-  // Autosave recovery snapshot: 3 s after last change, and every 30 s while dirty.
+  // Autosave recovery snapshot: 3 s after the last change, and every 30 s
+  // while dirty. The interval only restarts when the project (id) or the
+  // dirty state changes – it used to restart with every edit, so continuous
+  // typing without a 3-s pause never wrote a snapshot (S13b).
+  const projectId = project?.id ?? null;
   useEffect(() => {
     if (!project || !dirty) return;
-    const writeSnapshot = () => {
-      const snap = buildProjectForSave();
-      const currentPath = useProjectStore.getState().filePath;
-      if (!snap || !useProjectStore.getState().dirty) return;
-      void backend.saveRecovery(snap, currentPath).catch((error: unknown) => {
-        backend.log('warn', `autosave recovery failed: ${errorForLog(error)}`);
-      });
-    };
-    const debounce = setTimeout(writeSnapshot, AUTOSAVE_DEBOUNCE_MS);
-    const interval = setInterval(writeSnapshot, AUTOSAVE_INTERVAL_MS);
+    const debounce = setTimeout(() => {
+      writeRecoverySnapshot(backend);
+    }, AUTOSAVE_DEBOUNCE_MS);
     return () => {
       clearTimeout(debounce);
-      clearInterval(interval);
     };
   }, [backend, project, filePath, dirty]);
+
+  useEffect(() => {
+    if (!projectId || !dirty) return;
+    const interval = setInterval(() => {
+      writeRecoverySnapshot(backend);
+    }, AUTOSAVE_INTERVAL_MS);
+    return () => {
+      clearInterval(interval);
+    };
+  }, [backend, projectId, dirty]);
 
   // Load recents + recovery list on startup and whenever returning to Welcome.
   useEffect(() => {
@@ -421,13 +465,18 @@ export function useProjectLifecycle(backend: Backend): void {
         if (!active) return;
         const current = useProjectStore.getState().project;
         if (!current || !useProjectStore.getState().dirty) {
-          void backend.confirmQuit();
+          void endTakesSession(backend).finally(() => {
+            void backend.confirmQuit();
+          });
           return;
         }
         useProjectLifecycleStore.getState().setPrompt({
           kind: 'unsaved',
           title: current.meta.title,
           after: async () => {
+            // Quitting skips the workspace unmount: clean up take files of
+            // the discarded/saved session first (S13b).
+            await endTakesSession(backend);
             await backend.confirmQuit();
           },
         });

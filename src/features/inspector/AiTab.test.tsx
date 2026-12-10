@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/Tooltip';
 import {
   BackendContext,
@@ -125,5 +125,47 @@ describe('AiTab (S12)', () => {
     expect(screen.getByText(/Suggestion inserted|Vorschlag eingefügt/)).toBeInTheDocument();
     const insertedText = label.replace(/^Insert:\s*/, '');
     expect(document.body.textContent).toContain(insertedText);
+  });
+
+  it('cancels on a free Esc but not on one a popover or editor claimed (S13b)', async () => {
+    const backend = new MockBackend({
+      settings: { aiEnabled: true, aiProviders: [PROVIDER], aiDefaultProviderId: 'p1' },
+      aiKeys: { p1: 'demo-key' },
+    });
+    await renderTab(backend);
+    const cancel = vi.spyOn(useAiStore.getState(), 'cancel').mockResolvedValue();
+    act(() => {
+      useAiStore.setState({ status: 'running', requestId: 'r1' });
+    });
+    // Regression: closing a popover with Esc also cancelled the AI request.
+    const claimed = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    claimed.preventDefault();
+    act(() => {
+      window.dispatchEvent(claimed);
+    });
+    expect(cancel).not.toHaveBeenCalled();
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    });
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs a ⌘J request that arrived before the tab mounted (S13b)', async () => {
+    // Regression: ⌘J with the inspector closed only opened the tab – the
+    // tab snapshotted the nonce on mount and never generated.
+    const backend = new MockBackend({
+      settings: { aiEnabled: true, aiProviders: [PROVIDER], aiDefaultProviderId: 'p1' },
+      aiKeys: { p1: 'demo-key' },
+    });
+    useAiStore.getState().requestNextLine();
+    await renderTab(backend);
+    await screen.findAllByRole('button', { name: /Insert:/ });
+    expect(useAiStore.getState().nextLineRequestAt).toBeNull();
+  });
+
+  it('ignores a stale ⌘J request', () => {
+    useAiStore.setState({ nextLineRequestAt: 1000 });
+    expect(useAiStore.getState().consumeNextLineRequest(1000 + 60_000)).toBe(false);
+    expect(useAiStore.getState().nextLineRequestAt).toBeNull();
   });
 });

@@ -52,6 +52,26 @@ describe('commandForEvent', () => {
     Object.defineProperty(space, 'target', { value: slider });
     expect(commandForEvent(space, 'windows')).toBe('playback.playPause');
   });
+
+  it('keeps single-key shortcuts out of modal dialogs (S13b)', () => {
+    // Regression: with the export dialog open, R started a recording and K
+    // toggled the metronome behind it.
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    const radio = document.createElement('button');
+    radio.setAttribute('role', 'radio');
+    dialog.append(radio);
+    for (const key of ['r', 'k', 'j', 't']) {
+      const event = new KeyboardEvent('keydown', { key });
+      Object.defineProperty(event, 'target', { value: radio });
+      expect(commandForEvent(event, 'windows')).toBeNull();
+    }
+    // Chorded shortcuts (save, undo …) keep working.
+    const save = new KeyboardEvent('keydown', { key: 's', ctrlKey: true });
+    Object.defineProperty(save, 'target', { value: radio });
+    expect(commandForEvent(save, 'windows')).toBe('file.save');
+  });
 });
 
 describe('isTextEntry', () => {

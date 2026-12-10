@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { followUiLanguageSetting } from '@/app/language';
 import { i18n } from '@/i18n';
 import { BackendContext, MockBackend } from '@/lib/backend';
@@ -141,5 +141,37 @@ describe('settings window', () => {
     // The password field is cleared and the key is never rendered as text.
     expect(keyInput).toHaveValue('');
     expect(document.body.textContent).not.toContain('sk-test-secret');
+  });
+
+  it('removing a provider also deletes its stored key (S13b)', async () => {
+    // Regression: the keyring entry outlived the provider (orphaned secret).
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({
+        window: 'settings',
+        settings: {
+          settingsPane: 'ai',
+          aiEnabled: true,
+          aiProviders: [
+            {
+              id: 'p1',
+              kind: 'openai',
+              name: 'OpenAI',
+              baseUrl: 'https://api.openai.com/v1',
+              model: 'gpt-test',
+              temperature: 0.7,
+            },
+          ],
+          aiDefaultProviderId: 'p1',
+        },
+        aiKeys: { p1: 'sk-old' },
+      }),
+    );
+    const setKey = vi.spyOn(backend, 'aiSetKey');
+    await user.click(await screen.findByRole('button', { name: 'Remove Provider' }));
+    await waitFor(async () => {
+      expect((await backend.getSettings()).aiProviders).toEqual([]);
+    });
+    expect(setKey).toHaveBeenCalledWith('p1', null);
   });
 });

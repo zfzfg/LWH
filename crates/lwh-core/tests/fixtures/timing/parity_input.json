@@ -1,0 +1,71 @@
+{
+  "grids": {
+    "constant": {
+      "bpm": 92,
+      "beatsPerBar": 4,
+      "beatUnit": 4,
+      "firstDownbeatSec": 0.48,
+      "source": "manual",
+      "locked": false,
+      "tempoSegments": []
+    },
+    "tempoMap": {
+      "bpm": 102,
+      "beatsPerBar": 4,
+      "beatUnit": 4,
+      "firstDownbeatSec": 0.065,
+      "source": "analysis",
+      "locked": false,
+      "tempoSegments": [
+        { "startBar": 0, "bpm": 102, "startSec": 0.065 },
+        { "startBar": 4, "bpm": 86, "startSec": 9.513 },
+        { "startBar": 12, "bpm": 140.5, "startSec": 31.9 }
+      ]
+    }
+  },
+  "sections": [
+    {
+      "id": "intro",
+      "kind": "intro",
+      "name": "Intro",
+      "startBar": 0,
+      "barCount": 4,
+      "barsPerLine": 1,
+      "lyrics": "Nachts in der Stadt\n\nkein Plan, kein Halt\nLichter ziehen vorbei\nund noch eine Zeile zu viel",
+      "timing": []
+    },
+    {
+      "id": "verse",
+      "kind": "verse",
+      "name": "Strophe 1",
+      "startBar": 4,
+      "barCount": 8,
+      "barsPerLine": 2,
+      "lyrics": "Zeile über zwei Takte\nnoch eine lange Zeile\n\nmit Pause davor\nund Überlauf hier",
+      "timing": [{ "line": 1, "startSec": 14.2 }]
+    },
+    {
+      "id": "hook",
+      "kind": "hook",
+      "name": "Hook",
+      "startBar": 12,
+      "barCount": 4,
+      "barsPerLine": 0.5,
+      "lyrics": "Hey\nho\nlet's go\nrun\nnow\n(yeah)\nagain\nend\nover",
+      "timing": [
+        { "line": 3, "startSec": 1.0 },
+        { "line": 8, "startSec": 999 }
+      ]
+    },
+    {
+      "id": "empty",
+      "kind": "outro",
+      "name": "Outro",
+      "startBar": 16,
+      "barCount": 2,
+      "barsPerLine": 1,
+      "lyrics": "",
+      "timing": []
+    }
+  ]
+}

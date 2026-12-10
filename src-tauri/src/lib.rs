@@ -136,6 +136,7 @@ fn setup<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error
         pending_open_file: Mutex::new(pending),
     });
     app.manage(windows::MainWindowBounds::default());
+    app.manage(windows::StageWindowBounds::default());
 
     windows::create_main_window(app)?;
     Ok(())

@@ -9,9 +9,11 @@ import {
   assignOrphanToSection,
   discardOrphan,
   replaceAllLyrics,
+  setProjectFlowTarget,
   setSectionBarsPerLine,
   updateSongInfo,
 } from './editor-actions';
+import { useEditorUiStore } from './editorUiStore';
 import { applyGrid } from './grid-actions';
 import { useHistoryStore } from './historyStore';
 import { useProjectStore } from './projectStore';
@@ -191,5 +193,20 @@ describe('editor actions with global history', () => {
     undo();
     expect(project().meta.title).toBe('Nachtlicht');
     expect(project().meta.artist).toBe('LWH Demo');
+  });
+});
+
+describe('flow target (S13b)', () => {
+  it('marks the project as changed so the per-project target is saved', () => {
+    // Regression: changing the flow target never set `dirty`, so closing
+    // the project silently dropped the setting stored in `ui.flowTarget`.
+    useEditorUiStore.setState({ flowTarget: 'normal' });
+    expect(useProjectStore.getState().dirty).toBe(false);
+    setProjectFlowTarget('double');
+    expect(useEditorUiStore.getState().flowTarget).toBe('double');
+    expect(useProjectStore.getState().dirty).toBe(true);
+    useProjectStore.getState().setDirty(false);
+    setProjectFlowTarget('double');
+    expect(useProjectStore.getState().dirty).toBe(false);
   });
 });

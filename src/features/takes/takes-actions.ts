@@ -12,14 +12,72 @@ import { takeMixInputs, takePathInDir } from './take-paths';
 
 export { takeMixInputs, takePathInDir };
 
-/** Milliseconds a deleted take's WAV survives so Undo can restore it (S13). */
-const DELETE_GRACE_MS = 8000;
 const POLL_INTERVAL_MS = 100;
 
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 let monitorWanted = false;
 let finalizing = false;
-const pendingDeletes = new Map<string, { timer: ReturnType<typeof setTimeout>; path: string }>();
+
+/**
+ * Take files of the open project (S13b). WAVs are never deleted while the
+ * project is open – Undo/Redo of "add take"/"delete take" always finds them.
+ * When the project closes, files this session recorded or removed are
+ * deleted only if the last *saved* version does not reference them; a timer
+ * used to delete them after 8 s even though the saved `.lwh` still needed
+ * them ("Don't save" then lost a saved take).
+ */
+interface TakesSession {
+  projectId: string;
+  dir: string | null;
+  /** File names the last opened/saved version references. */
+  saved: Set<string>;
+  /** File names recorded or removed during this session. */
+  touched: Set<string>;
+}
+
+let session: TakesSession | null = null;
+
+/** Starts tracking take files for the project that was just opened. */
+export function beginTakesSession(projectId: string, takes: readonly Take[]): void {
+  session = {
+    projectId,
+    dir: null,
+    saved: new Set(takes.map((t) => t.fileName)),
+    touched: new Set(),
+  };
+}
+
+/**
+ * Records which takes the file on disk now references (after Save/Save As);
+ * defaults to the takes of the open project.
+ */
+export function noteTakesSaved(savedTakes?: readonly Take[]): void {
+  const project = useProjectStore.getState().project;
+  if (!session || session.projectId !== project?.id) return;
+  session.saved = new Set((savedTakes ?? project.takes).map((t) => t.fileName));
+}
+
+function touchTakeFile(fileName: string): void {
+  session?.touched.add(fileName);
+}
+
+/**
+ * Ends the take session: deletes WAVs that were recorded or removed in this
+ * session and that the saved project does not reference. Safe to call twice.
+ */
+export async function endTakesSession(backend: Backend): Promise<void> {
+  const ending = session;
+  session = null;
+  if (!ending?.dir) return;
+  const orphaned = [...ending.touched].filter((name) => !ending.saved.has(name));
+  await Promise.all(
+    orphaned.map((name) =>
+      backend.deleteTakeFile(takePathInDir(ending.dir ?? '', name)).catch((error: unknown) => {
+        backend.log('warn', `delete take file failed: ${errorForLog(error)}`);
+      }),
+    ),
+  );
+}
 
 function newTakeId(): string {
   const cryptoObject = globalThis.crypto as Crypto | undefined;
@@ -60,6 +118,7 @@ export async function ensureTakesDir(backend: Backend): Promise<string | null> {
   if (cached && useTakesStore.getState().takesDirProjectId === key) return cached;
   const dir = await backend.takesDir(project.id, filePath);
   useTakesStore.setState({ takesDir: dir, takesDirProjectId: key });
+  if (session?.projectId === project.id) session.dir = dir;
   return dir;
 }
 
@@ -115,24 +174,34 @@ async function pollRecording(backend: Backend): Promise<void> {
   }
 }
 
-/** Opens the input meter (takes tab/transport) or closes it again. */
+/**
+ * Opens the input meter while the takes tab is visible, or closes it again
+ * (S13b: the microphone used to open with every project – OS "microphone in
+ * use" indicator and the macOS permission prompt without any intent to
+ * record). Closing the tab never ends a running take: the stream then stays
+ * open until the take is stopped or cancelled.
+ */
 export async function setMonitoring(backend: Backend, enabled: boolean): Promise<void> {
   monitorWanted = enabled;
   if (enabled) {
     try {
       await backend.recordingMonitorStart();
+      useTakesStore.setState({ monitorError: null });
       startPolling(backend);
       await pollRecording(backend);
     } catch (error) {
       monitorWanted = false;
-      backend.log('error', `microphone monitor failed: ${errorForLog(error)}`);
-      toast.error(describeError(error));
+      backend.log('warn', `microphone monitor failed: ${errorForLog(error)}`);
+      // Shown inline in the takes tab; a toast on every tab visit would nag.
+      useTakesStore.setState({ monitorError: error });
     }
     return;
   }
-  if (useTakesStore.getState().recordingState === 'recording') {
-    await cancelRecording(backend);
-  }
+  if (useTakesStore.getState().recordingState === 'recording') return;
+  await closeMonitor(backend);
+}
+
+async function closeMonitor(backend: Backend): Promise<void> {
   stopPolling();
   try {
     await backend.recordingMonitorStop();
@@ -140,6 +209,15 @@ export async function setMonitoring(backend: Backend, enabled: boolean): Promise
     backend.log('warn', `microphone monitor stop failed: ${errorForLog(error)}`);
   }
   useTakesStore.setState({ recordingState: 'idle', levelPeak: 0, levelRms: 0, elapsedSec: 0 });
+}
+
+/** After a take ended: close the input again unless the tab still shows the meter. */
+async function afterTakeEnded(backend: Backend): Promise<void> {
+  if (monitorWanted) {
+    await pollRecording(backend);
+  } else {
+    await closeMonitor(backend);
+  }
 }
 
 /** Starts a take (playhead or loop punch) with the transport count-in. */
@@ -163,7 +241,7 @@ export async function startRecording(backend: Backend): Promise<boolean> {
     toast.error(describeError(error));
     return false;
   }
-  monitorWanted = true;
+  useTakesStore.setState({ monitorError: null });
   startPolling(backend);
   await pollRecording(backend);
   return true;
@@ -182,6 +260,7 @@ export async function stopAndSaveRecording(backend: Backend): Promise<Take | nul
     } catch (error) {
       backend.log('error', `recording stop failed: ${errorForLog(error)}`);
       toast.error(describeError(error));
+      await afterTakeEnded(backend);
       return null;
     }
     const before = currentTakes();
@@ -200,22 +279,20 @@ export async function stopAndSaveRecording(backend: Backend): Promise<Take | nul
       offsetMs: result.manualOffsetMs,
     };
     const after = [...before, take];
-    const path = takePathInDir(dir, take.fileName);
+    touchTakeFile(take.fileName);
     applyTakes(backend, after);
     useHistoryStore.getState().push({
       undoLabelKey: 'history.undoAddTake',
       redoLabelKey: 'history.redoAddTake',
       undo: () => {
         applyTakes(backend, before);
-        scheduleTakeFileDelete(backend, path);
       },
       redo: () => {
-        cancelScheduledDelete(path);
         applyTakes(backend, after);
       },
     });
     toast.success(translate('takes.saved', { name: take.name }));
-    if (monitorWanted) await pollRecording(backend);
+    await afterTakeEnded(backend);
     return take;
   } finally {
     finalizing = false;
@@ -229,7 +306,7 @@ export async function cancelRecording(backend: Backend): Promise<void> {
   } catch (error) {
     backend.log('warn', `recording cancel failed: ${errorForLog(error)}`);
   }
-  await pollRecording(backend);
+  await afterTakeEnded(backend);
 }
 
 /** Toggles record/stop from the transport button and keyboard command. */
@@ -241,47 +318,27 @@ export async function toggleRecording(backend: Backend): Promise<void> {
   }
 }
 
-function scheduleTakeFileDelete(backend: Backend, path: string): void {
-  cancelScheduledDelete(path);
-  const timer = setTimeout(() => {
-    pendingDeletes.delete(path);
-    void backend.deleteTakeFile(path).catch((error: unknown) => {
-      backend.log('warn', `delete take file failed: ${errorForLog(error)}`);
-    });
-  }, DELETE_GRACE_MS);
-  pendingDeletes.set(path, { timer, path });
-}
-
-function cancelScheduledDelete(path: string): void {
-  const pending = pendingDeletes.get(path);
-  if (pending) {
-    clearTimeout(pending.timer);
-    pendingDeletes.delete(path);
-  }
-}
-
-/** Deletes a take (undoable; the WAV follows after a grace period). */
+/**
+ * Deletes a take (undoable). The WAV stays until the project closes and is
+ * removed then only if the saved version no longer references it (S13b).
+ */
 export function deleteTake(backend: Backend, takeId: string): void {
   const before = currentTakes();
   const removed = before.find((t) => t.id === takeId);
   if (!removed) return;
   const after = before.filter((t) => t.id !== takeId);
-  const dir = useTakesStore.getState().takesDir;
-  const path = dir ? takePathInDir(dir, removed.fileName) : null;
+  touchTakeFile(removed.fileName);
   applyTakes(backend, after);
   useHistoryStore.getState().push({
     undoLabelKey: 'history.undoDeleteTake',
     redoLabelKey: 'history.redoDeleteTake',
     undo: () => {
-      if (path) cancelScheduledDelete(path);
       applyTakes(backend, before);
     },
     redo: () => {
       applyTakes(backend, after);
-      if (path) scheduleTakeFileDelete(backend, path);
     },
   });
-  if (path) scheduleTakeFileDelete(backend, path);
 }
 
 /** Applies one take edit (mute/solo/volume/name/nudge) as an undoable entry. */
@@ -328,18 +385,7 @@ export function nudgeTake(backend: Backend, takeId: string, deltaMs: number): vo
   );
 }
 
-/** Flushes grace-period file deletions (project close / switch). */
-export function flushPendingTakeDeletes(backend: Backend): void {
-  for (const [path, pending] of [...pendingDeletes]) {
-    clearTimeout(pending.timer);
-    pendingDeletes.delete(path);
-    void backend.deleteTakeFile(path).catch((error: unknown) => {
-      backend.log('warn', `delete take file failed: ${errorForLog(error)}`);
-    });
-  }
-}
-
-/** Moves take WAVs beside the project after Save/Save-As changed its path. */
+/** Moves (first save) or copies (Save As) take WAVs beside the new project path. */
 export async function relocateTakesAfterSave(
   backend: Backend,
   previousFilePath: string | null,
@@ -352,11 +398,16 @@ export async function relocateTakesAfterSave(
     takesDir: toDir,
     takesDirProjectId: takesDirCacheKey(project.id, filePath),
   });
+  if (session?.projectId === project.id) session.dir = toDir;
   if (fromDir === toDir) return;
+  // First save (app data → beside the project) moves the WAVs; Save As of an
+  // already saved project copies them so the original `.lwh` keeps its takes.
+  const keepSource = previousFilePath !== null;
   const failed = await backend.moveTakeFiles(
     fromDir,
     toDir,
     project.takes.map((t) => t.fileName),
+    keepSource,
   );
   useTakesStore.getState().clearPeaks();
   if (failed.length > 0) {

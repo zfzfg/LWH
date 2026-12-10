@@ -627,6 +627,14 @@ impl AudioEngine {
             .map_err(|_| Error::AudioDevice("audio engine did not respond".into()))
     }
 
+    /// Raw transport position in seconds (frames rendered so far, without
+    /// the output-latency adjustment of [`Self::status`]); the recorder uses
+    /// it as the placement anchor of a take (S13b).
+    pub fn transport_raw_sec(&self) -> f64 {
+        let sr = self.shared.sample_rate.load(Ordering::Acquire).max(1);
+        self.shared.frame_pos.load(Ordering::Acquire) as f64 / f64::from(sr)
+    }
+
     /// Current playback status snapshot.
     pub fn status(&self) -> PlaybackStatus {
         self.shared.snapshot()

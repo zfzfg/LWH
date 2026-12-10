@@ -307,6 +307,7 @@
       "emptyProject": "Beat importiert. Sobald Tempo und Struktur erkannt sind, erscheinen hier die Sektionen zum Schreiben.",
       "barNumber": "Takt {{bar}}",
       "restBar": "Pausentakt",
+      "rhymeSchema": "Reim {{letter}}",
       "placeholder": "Schreib die erste Zeile…",
       "sectionText": "Text von {{name}}",
       "sectionMenu": "Optionen für {{name}}",

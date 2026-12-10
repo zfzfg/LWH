@@ -50,6 +50,11 @@ function ownsPlainKey(target: EventTarget | null, key: string): boolean {
   return (key === 'Space' || key === 'Enter') && target.closest(ACTIVATION_KEY_OWNERS) !== null;
 }
 
+/** Keys typed inside a modal dialog belong to it, not to the window behind. */
+function insideModal(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest('[aria-modal="true"]') !== null;
+}
+
 /**
  * The command a key press should trigger, or `null` if the browser (or the
  * focused control) should handle the key itself.
@@ -60,6 +65,9 @@ export function commandForEvent(event: KeyboardEvent, platform: UiPlatform): Com
     const plain = isPlainKey(acc);
     if (isTextEntry(event.target) && (plain || commandDef(id).nativeInText)) return null;
     if (plain && ownsPlainKey(event.target, acc.key)) return null;
+    // A modal dialog (export, unsaved changes, pronunciation …) is open:
+    // single keys like R (record) or K (metronome) stayed live behind it.
+    if (plain && insideModal(event.target)) return null;
     return id;
   }
   return null;

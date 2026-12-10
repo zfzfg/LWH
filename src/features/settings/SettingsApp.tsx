@@ -36,7 +36,7 @@ import { AI_PROVIDER_KINDS, AI_PROVIDER_PRESETS, newAiProvider } from '@/lib/ai/
 import { describeError } from '@/lib/errors';
 import { usePlatform } from '@/lib/platform';
 import { cn } from '@/lib/utils/cn';
-import { updateSettings, useSetting } from '@/store/settingsStore';
+import { updateSettings, useSetting, useSettingsStore } from '@/store/settingsStore';
 
 const PANES: { id: SettingsPane; icon: ReactNode }[] = [
   { id: 'general', icon: <Settings2 /> },
@@ -817,7 +817,21 @@ function AiPane() {
               updateProvider(provider.id, patch);
             }}
             onRemove={() => {
-              saveProviders(providers.filter((p) => p.id !== provider.id));
+              // Remove the stored key first (the backend only accepts keys of
+              // configured providers): a removed provider must not leave its
+              // secret behind in the keyring or `ai-keys.json` (S13b).
+              void backend
+                .aiSetKey(provider.id, null)
+                .catch((err: unknown) => {
+                  backend.log('warn', `remove ai key failed: ${describeError(err)}`);
+                })
+                .finally(() => {
+                  saveProviders(
+                    useSettingsStore
+                      .getState()
+                      .settings.aiProviders.filter((p) => p.id !== provider.id),
+                  );
+                });
             }}
             onMakeDefault={() => {
               save({ aiDefaultProviderId: provider.id });

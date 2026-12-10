@@ -17,6 +17,7 @@ import { useSettingsStore } from '@/store/settingsStore';
 import { deleteSectionById } from '@/store/structure-actions';
 import { editorFor, focusedEditor } from './cm/editor-registry';
 import { LyricsEditor } from './LyricsEditor';
+import { wordPopHoverAction } from './SectionEditor';
 import { useEditorCommands } from './useEditorCommands';
 
 function Harness({ backend }: { backend: MockBackend }): ReactNode {
@@ -299,5 +300,34 @@ describe('LyricsEditor (S07)', () => {
     await user.click(screen.getByRole('button', { name: 'Options for Strophe 1' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Reset Set Line Starts' }));
     expect(project().sections[1]?.timing).toEqual([]);
+  });
+
+  it('announces bar and syllables of the caret line to screen readers (B19, S13b)', async () => {
+    // B19: the gutters are aria-hidden; their facts reach screen readers
+    // through a polite live region after the caret changes line.
+    renderEditor();
+    const verse = view(1);
+    act(() => {
+      verse.focus();
+      verse.dispatch({ selection: { anchor: verse.state.doc.line(2).from } });
+    });
+    const region = verse.dom.parentElement?.parentElement?.querySelector('[role="status"]');
+    await waitFor(() => {
+      expect(region?.textContent).toMatch(/^Bar \d+/);
+    });
+    expect(region?.textContent).toMatch(/syllable/);
+  });
+});
+
+describe('word popover hover rules (S13b)', () => {
+  it('keeps the popover on its word and closes it elsewhere after a grace period', () => {
+    const pop = { from: 12, via: 'hover' as const };
+    expect(wordPopHoverAction(pop, 12, false)).toBe('keep');
+    expect(wordPopHoverAction(pop, 40, false)).toBe('scheduleClose');
+    expect(wordPopHoverAction(pop, null, false)).toBe('scheduleClose');
+    // The pronunciation dialog pins it; F2 popovers ignore the pointer.
+    expect(wordPopHoverAction(pop, 40, true)).toBe('none');
+    expect(wordPopHoverAction({ from: 12, via: 'keyboard' }, 40, false)).toBe('none');
+    expect(wordPopHoverAction(null, 40, false)).toBe('none');
   });
 });

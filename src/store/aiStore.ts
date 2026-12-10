@@ -15,15 +15,24 @@ interface AiState {
   cancelled: boolean;
   lastRequest: AiRunRequest | null;
   requestId: string | null;
-  /** Bumped by the ⌘J command; the AI tab consumes it (S12). */
-  nextLineNonce: number;
+  /**
+   * Pending ⌘J request (S12): set by the command, consumed by the AI tab –
+   * also when the tab only mounts because ⌘J opened it (S13b). Requests
+   * older than {@link NEXT_LINE_REQUEST_TTL_MS} are ignored.
+   */
+  nextLineRequestAt: number | null;
   run: (backend: Backend, request: AiRunRequest) => Promise<void>;
   cancel: (backend: Backend) => Promise<void>;
   requestNextLine: () => void;
+  /** Takes the pending ⌘J request if it is still fresh. */
+  consumeNextLineRequest: (now?: number) => boolean;
   reset: () => void;
 }
 
 const cancelledRequestIds = new Set<string>();
+
+/** A ⌘J press only starts a request within this time (tab still opening). */
+export const NEXT_LINE_REQUEST_TTL_MS = 5000;
 
 function newRequestId(): string {
   if (
@@ -52,7 +61,7 @@ export const useAiStore = create<AiState>((set, get) => ({
   cancelled: false,
   lastRequest: null,
   requestId: null,
-  nextLineNonce: 0,
+  nextLineRequestAt: null,
 
   run: async (backend, request) => {
     if (get().status === 'running') return;
@@ -94,7 +103,14 @@ export const useAiStore = create<AiState>((set, get) => ({
   },
 
   requestNextLine: () => {
-    set((state) => ({ nextLineNonce: state.nextLineNonce + 1 }));
+    set({ nextLineRequestAt: Date.now() });
+  },
+
+  consumeNextLineRequest: (now = Date.now()) => {
+    const at = get().nextLineRequestAt;
+    if (at === null) return false;
+    set({ nextLineRequestAt: null });
+    return now - at <= NEXT_LINE_REQUEST_TTL_MS;
   },
 
   reset: () => {
@@ -107,6 +123,7 @@ export const useAiStore = create<AiState>((set, get) => ({
       cancelled: false,
       lastRequest: null,
       requestId: null,
+      nextLineRequestAt: null,
     });
   },
 }));

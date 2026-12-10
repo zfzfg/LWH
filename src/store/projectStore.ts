@@ -19,8 +19,15 @@ interface ProjectState {
   sectionsManuallyEdited: boolean;
   open: (project: Project, options?: { filePath?: string | null; dirty?: boolean }) => void;
   close: () => void;
-  /** Records a completed save (updates path, relativePath and clears `dirty`). */
-  markSaved: (project: Project, filePath: string) => void;
+  /**
+   * Records a completed save (updates path, relativePath and clears `dirty`).
+   * With `basedOn` (the in-memory project the save started from), edits made
+   * while the save was running survive: only `audio.relativePath` is taken
+   * from the saved copy and the project stays dirty (S13b).
+   */
+  markSaved: (project: Project, filePath: string, basedOn?: Project) => void;
+  /** Marks a persisted project property outside the content as changed (S13b). */
+  markChanged: () => void;
   setDirty: (dirty: boolean) => void;
   /** Replaces the musical grid (S05 analysis results and edits). */
   setGrid: (grid: Grid | null, options?: { markDirty?: boolean }) => void;
@@ -94,8 +101,33 @@ export const useProjectStore = create<ProjectState>((set) => ({
       sectionsManuallyEdited: false,
     });
   },
-  markSaved: (project, filePath) => {
-    set({ project, filePath, dirty: false });
+  markSaved: (project, filePath, basedOn) => {
+    set((s) => {
+      if (basedOn && s.project && s.project !== basedOn && s.project.id === project.id) {
+        return {
+          project: {
+            ...s.project,
+            audio: { ...s.project.audio, relativePath: project.audio.relativePath },
+          },
+          filePath,
+          dirty: true,
+        };
+      }
+      return { project, filePath, dirty: false };
+    });
+  },
+  markChanged: () => {
+    set((s) =>
+      s.project
+        ? {
+            project: {
+              ...s.project,
+              meta: { ...s.project.meta, modifiedAt: new Date().toISOString() },
+            },
+            dirty: true,
+          }
+        : {},
+    );
   },
   setDirty: (dirty) => {
     set({ dirty });

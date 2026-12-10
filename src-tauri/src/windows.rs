@@ -35,11 +35,11 @@ const STAGE_BACKGROUND: tauri::window::Color = tauri::window::Color(0x0e, 0x0d, 
 /// safety net if the frontend never reports in.
 const SHOW_FALLBACK: Duration = Duration::from_secs(6);
 
-/// Last known non-maximized bounds of the main window (logical px).
+/// Last known non-maximized bounds of a window (logical px).
 #[derive(Debug, Default)]
-pub struct MainWindowBounds(Mutex<Option<WindowState>>);
+pub struct BoundsSlot(Mutex<Option<WindowState>>);
 
-impl MainWindowBounds {
+impl BoundsSlot {
     fn set(&self, state: WindowState) {
         *self
             .0
@@ -54,6 +54,14 @@ impl MainWindowBounds {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
+
+/// Last known non-maximized bounds of the main window.
+#[derive(Debug, Default)]
+pub struct MainWindowBounds(BoundsSlot);
+
+/// Last known non-maximized bounds of the stage window (B21).
+#[derive(Debug, Default)]
+pub struct StageWindowBounds(BoundsSlot);
 
 /// A monitor rectangle in logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -166,7 +174,7 @@ pub fn create_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Webvi
         let _ = window.maximize();
     }
     if let Some(ws) = saved {
-        app.state::<MainWindowBounds>().set(ws);
+        app.state::<MainWindowBounds>().0.set(ws);
     }
     apply_zoom(&window, settings.ui_scale);
     show_later(&window);
@@ -176,6 +184,14 @@ pub fn create_main_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Webvi
 /// Sets the window so that its *outer* size matches the saved bounds (the
 /// builder only takes inner sizes). The window is still hidden, so nothing jumps.
 fn restore_outer_size<R: Runtime>(window: &WebviewWindow<R>, ws: WindowState) {
+    restore_outer_size_min(window, ws, MAIN_MIN_SIZE);
+}
+
+fn restore_outer_size_min<R: Runtime>(
+    window: &WebviewWindow<R>,
+    ws: WindowState,
+    min_size: (f64, f64),
+) {
     let (Ok(scale), Ok(outer), Ok(inner)) = (
         window.scale_factor(),
         window.outer_size(),
@@ -188,8 +204,8 @@ fn restore_outer_size<R: Runtime>(window: &WebviewWindow<R>, ws: WindowState) {
     let frame_w = (outer.width - inner.width).max(0.0);
     let frame_h = (outer.height - inner.height).max(0.0);
     let size = tauri::LogicalSize::new(
-        (ws.width - frame_w).max(MAIN_MIN_SIZE.0),
-        (ws.height - frame_h).max(MAIN_MIN_SIZE.1),
+        (ws.width - frame_w).max(min_size.0),
+        (ws.height - frame_h).max(min_size.1),
     );
     if let Err(err) = window.set_size(size) {
         log::warn!("could not restore window size: {err}");
@@ -233,16 +249,35 @@ pub fn open_stage_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
         existing.show()?;
         return existing.set_focus();
     }
-    let scale = app.state::<AppState>().settings.get().ui_scale;
-    let window = base_builder(app, STAGE)
-        .inner_size(STAGE_SIZE.0, STAGE_SIZE.1)
+    let settings = app.state::<AppState>().settings.get();
+    // Reopen where it was last time (e.g. on the booth screen, B21) if that
+    // monitor is still connected; otherwise centered.
+    let saved = settings
+        .stage_window_state
+        .filter(|ws| is_reachable(ws, &monitor_rects(app)));
+    let mut builder = base_builder(app, STAGE)
         .min_inner_size(STAGE_MIN_SIZE.0, STAGE_MIN_SIZE.1)
         .resizable(true)
         .background_color(STAGE_BACKGROUND)
-        .theme(Some(tauri::Theme::Dark))
-        .center()
-        .build()?;
-    apply_zoom(&window, scale);
+        .theme(Some(tauri::Theme::Dark));
+    builder = match saved {
+        Some(ws) => builder
+            .inner_size(
+                ws.width.max(STAGE_MIN_SIZE.0),
+                ws.height.max(STAGE_MIN_SIZE.1),
+            )
+            .position(ws.x, ws.y),
+        None => builder.inner_size(STAGE_SIZE.0, STAGE_SIZE.1).center(),
+    };
+    let window = builder.build()?;
+    if let Some(ws) = saved {
+        restore_outer_size_min(&window, ws, STAGE_MIN_SIZE);
+        app.state::<StageWindowBounds>().0.set(ws);
+        if ws.maximized {
+            let _ = window.maximize();
+        }
+    }
+    apply_zoom(&window, settings.ui_scale);
     show_later(&window);
     Ok(())
 }
@@ -293,6 +328,7 @@ pub fn save_main_window_state<R: Runtime>(app: &AppHandle<R>) {
     let maximized = window.is_maximized().unwrap_or(false);
     if let Some(bounds) = app
         .state::<MainWindowBounds>()
+        .0
         .get()
         .or_else(|| current_bounds(&window))
     {
@@ -303,6 +339,48 @@ pub fn save_main_window_state<R: Runtime>(app: &AppHandle<R>) {
         if let Err(err) = app.state::<AppState>().settings.set_window_state(state) {
             log::error!("could not save window state: {err}");
         }
+    }
+}
+
+/// Persists the stage window bounds (B21).
+fn save_stage_window_state<R: Runtime>(app: &AppHandle<R>) {
+    let Some(window) = app.get_webview_window(STAGE) else {
+        return;
+    };
+    let maximized = window.is_maximized().unwrap_or(false);
+    if let Some(bounds) = app
+        .state::<StageWindowBounds>()
+        .0
+        .get()
+        .or_else(|| current_bounds(&window))
+    {
+        let state = WindowState {
+            maximized,
+            ..bounds
+        };
+        if let Err(err) = app
+            .state::<AppState>()
+            .settings
+            .set_stage_window_state(state)
+        {
+            log::error!("could not save stage window state: {err}");
+        }
+    }
+}
+
+/// Window event hook for the stage window: tracks and persists its bounds.
+fn on_stage_window_event<R: Runtime>(window: &Window<R>, event: &tauri::WindowEvent) {
+    let app = window.app_handle();
+    match event {
+        tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) => {
+            if let Some(webwin) = app.get_webview_window(STAGE)
+                && let Some(bounds) = current_bounds(&webwin)
+            {
+                app.state::<StageWindowBounds>().0.set(bounds);
+            }
+        }
+        tauri::WindowEvent::CloseRequested { .. } => save_stage_window_state(app),
+        _ => {}
     }
 }
 
@@ -321,6 +399,10 @@ pub fn request_main_close_prompt<R: Runtime>(app: &AppHandle<R>) {
 /// Window event hook: tracks the main window bounds, guards unsaved changes on
 /// close, persists bounds and quits the app when the main window is gone.
 pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &tauri::WindowEvent) {
+    if window.label() == STAGE {
+        on_stage_window_event(window, event);
+        return;
+    }
     if window.label() != MAIN {
         return;
     }
@@ -330,7 +412,7 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &tauri::WindowEven
             if let Some(webwin) = app.get_webview_window(MAIN)
                 && let Some(bounds) = current_bounds(&webwin)
             {
-                app.state::<MainWindowBounds>().set(bounds);
+                app.state::<MainWindowBounds>().0.set(bounds);
             }
         }
         tauri::WindowEvent::CloseRequested { api, .. } => {
@@ -341,6 +423,8 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &tauri::WindowEven
                 return;
             }
             save_main_window_state(app);
+            // Quitting closes the stage window without its own close event.
+            save_stage_window_state(app);
         }
         tauri::WindowEvent::Destroyed => {
             // The settings window must not keep the process alive on its own.

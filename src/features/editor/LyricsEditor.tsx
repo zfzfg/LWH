@@ -5,6 +5,7 @@ import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Select } from '@/components/ui/Select';
 import type { FlowTarget, RhymeMode } from '@/lib/backend/bindings';
 import type { Project } from '@/lib/project/types';
+import { setProjectFlowTarget } from '@/store/editor-actions';
 import { useEditorUiStore } from '@/store/editorUiStore';
 import { updateSettings, useSetting } from '@/store/settingsStore';
 import { FindBar } from './FindBar';
@@ -24,7 +25,6 @@ function EditorBar() {
   const { t } = useTranslation();
   const rhymeMode = useSetting('rhymeMode');
   const flowTarget = useEditorUiStore((s) => s.flowTarget);
-  const setFlowTarget = useEditorUiStore((s) => s.setFlowTarget);
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-1.5">
       <span className="text-caption font-semibold text-fg-3">
@@ -48,7 +48,7 @@ function EditorBar() {
         <Select<FlowTarget>
           id="flow-target-select"
           value={flowTarget}
-          onValueChange={setFlowTarget}
+          onValueChange={setProjectFlowTarget}
           className="min-w-0"
           options={(['relaxed', 'normal', 'double'] as const).map((target) => ({
             value: target,

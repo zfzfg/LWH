@@ -779,8 +779,13 @@ export class TauriBackend implements Backend {
     await commands.takeDeleteFile(path);
   }
 
-  moveTakeFiles(fromDir: string, toDir: string, fileNames: string[]): Promise<string[]> {
-    return commands.takesMoveFiles(fromDir, toDir, fileNames);
+  moveTakeFiles(
+    fromDir: string,
+    toDir: string,
+    fileNames: string[],
+    keepSource: boolean,
+  ): Promise<string[]> {
+    return commands.takesMoveFiles(fromDir, toDir, fileNames, keepSource);
   }
 
   log(level: LogLevel, message: string): void {

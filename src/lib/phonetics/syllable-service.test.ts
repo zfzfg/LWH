@@ -86,4 +86,31 @@ describe('SyllableService', () => {
     await vi.advanceTimersByTimeAsync(10);
     expect(service.get('en', 'hello')?.syllables).toBe(2);
   });
+
+  it('drops results that were in flight when the dictionary changed (S13b)', async () => {
+    // Regression: a batch started before `invalidate` stored the old
+    // pronunciation's count afterwards, so the gutter kept the stale value.
+    let count = 2;
+    const resolvers: (() => void)[] = [];
+    const analyze = (_language: SongLanguage, lines: string[]): Promise<LinePhonetics[]> => {
+      const value = count;
+      return new Promise((resolve) => {
+        resolvers.push(() => {
+          resolve(lines.map(() => ({ syllables: value, words: [] })));
+        });
+      });
+    };
+    const service = new SyllableService(analyze, 150);
+    service.request('en', ['skrrt']);
+    const first = service.flush();
+    count = 1;
+    service.invalidate('en');
+    resolvers.shift()?.();
+    await first;
+    expect(service.peek('en', 'skrrt')).toBeUndefined();
+    const second = service.flush();
+    resolvers.shift()?.();
+    await second;
+    expect(service.peek('en', 'skrrt')?.syllables).toBe(1);
+  });
 });

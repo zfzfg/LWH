@@ -302,18 +302,37 @@ pub fn take_delete_file(path: String) -> Result<(), CommandError> {
 }
 
 /// Moves take WAVs between takes folders (e.g. beside the project after the
-/// first save); returns the file names that could not be moved.
+/// first save); returns the file names that could not be moved. With
+/// `keep_source` the files are copied instead (Save As of an already saved
+/// project: the original `.lwh` keeps its takes, S13b).
 #[tauri::command]
-pub fn takes_move_files(from_dir: String, to_dir: String, file_names: Vec<String>) -> Vec<String> {
-    let from = PathBuf::from(&from_dir);
-    let to = PathBuf::from(&to_dir);
-    if let Err(err) = std::fs::create_dir_all(&to) {
+pub fn takes_move_files(
+    from_dir: String,
+    to_dir: String,
+    file_names: Vec<String>,
+    keep_source: bool,
+) -> Vec<String> {
+    transfer_take_files(
+        &PathBuf::from(&from_dir),
+        &PathBuf::from(&to_dir),
+        &file_names,
+        keep_source,
+    )
+}
+
+fn transfer_take_files(
+    from: &Path,
+    to: &Path,
+    file_names: &[String],
+    keep_source: bool,
+) -> Vec<String> {
+    if let Err(err) = std::fs::create_dir_all(to) {
         log::warn!("could not create takes folder {}: {err}", to.display());
-        return file_names;
+        return file_names.to_vec();
     }
     let mut failed = Vec::new();
-    for name in &file_names {
-        let (Ok(src), Ok(dst)) = (take_file_path(&from, name), take_file_path(&to, name)) else {
+    for name in file_names {
+        let (Ok(src), Ok(dst)) = (take_file_path(from, name), take_file_path(to, name)) else {
             failed.push(name.clone());
             continue;
         };
@@ -323,16 +342,49 @@ pub fn takes_move_files(from_dir: String, to_dir: String, file_names: Vec<String
         if !src.is_file() && dst.is_file() {
             continue;
         }
-        if let Err(err) = std::fs::rename(&src, &dst) {
+        let result = if keep_source {
+            std::fs::copy(&src, &dst).map(|_| ())
+        } else {
             // Cross-device fallback: copy + remove.
-            match std::fs::copy(&src, &dst).and_then(|_| std::fs::remove_file(&src)) {
-                Ok(_) => {}
-                Err(copy_err) => {
-                    log::warn!("could not move take {name}: {err} ({copy_err})");
-                    failed.push(name.clone());
-                }
-            }
+            std::fs::rename(&src, &dst)
+                .or_else(|_| std::fs::copy(&src, &dst).and_then(|_| std::fs::remove_file(&src)))
+        };
+        if let Err(err) = result {
+            log::warn!("could not transfer take {name}: {err}");
+            failed.push(name.clone());
         }
     }
     failed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn save_as_copies_takes_and_first_save_moves_them() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let old_dir = tmp.path().join("Old.takes");
+        let new_dir = tmp.path().join("New.takes");
+        std::fs::create_dir_all(&old_dir).expect("mkdir");
+        std::fs::write(old_dir.join("take-1.wav"), b"RIFF").expect("write");
+
+        // Regression (S13b): Save As used to *move* the WAVs, so the
+        // original project lost its takes. Copy mode keeps the source.
+        let failed = transfer_take_files(&old_dir, &new_dir, &["take-1.wav".into()], true);
+        assert!(failed.is_empty());
+        assert!(old_dir.join("take-1.wav").is_file());
+        assert!(new_dir.join("take-1.wav").is_file());
+
+        // First save out of app data still moves.
+        let moved_dir = tmp.path().join("Moved.takes");
+        let failed = transfer_take_files(&old_dir, &moved_dir, &["take-1.wav".into()], false);
+        assert!(failed.is_empty());
+        assert!(!old_dir.join("take-1.wav").exists());
+        assert!(moved_dir.join("take-1.wav").is_file());
+
+        // Unsafe names never escape the folder.
+        let failed = transfer_take_files(&old_dir, &new_dir, &["../x.wav".into()], true);
+        assert_eq!(failed, vec!["../x.wav".to_owned()]);
+    }
 }

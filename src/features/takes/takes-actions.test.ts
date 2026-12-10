@@ -6,7 +6,11 @@ import { useProjectStore } from '@/store/projectStore';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useTakesStore } from '@/store/takesStore';
 import {
+  beginTakesSession,
   deleteTake,
+  endTakesSession,
+  noteTakesSaved,
+  relocateTakesAfterSave,
   nudgeTake,
   refreshTakesMix,
   setMonitoring,
@@ -25,9 +29,12 @@ function setup(backend = new MockBackend()) {
   return backend;
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  // Stop a poll timer a previous test may have left bound to its backend.
+  await shutdownTakes(new MockBackend());
   useHistoryStore.getState().clear();
   useTakesStore.getState().resetForProject();
+  setRecordingMode('playhead');
   useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS } });
 });
 
@@ -120,6 +127,104 @@ describe('takes actions with MockBackend (S13)', () => {
     expect(useProjectStore.getState().project?.takes).toHaveLength(0);
     useHistoryStore.getState().undo();
     expect(useProjectStore.getState().project?.takes).toHaveLength(1);
+  });
+
+  it('keeps a deleted take file the saved project still references (S13b)', async () => {
+    // Regression: the WAV of a deleted take used to vanish after 8 s even
+    // when the project was then closed with "Don't save" – the saved `.lwh`
+    // pointed at a missing file.
+    const backend = setup();
+    const project = createDemoProject();
+    useProjectStore.getState().open(project, { filePath: '/demo/Demo.lwh' });
+    beginTakesSession(project.id, project.takes);
+    await refreshTakesMix(backend);
+    // Seed the WAV of the demo take beside the project.
+    await backend.moveTakeFiles(
+      '(demo)/user/takes/demo-project',
+      '/demo/Demo.takes',
+      ['demo-take-01.wav'],
+      false,
+    );
+    const path = '/demo/Demo.takes/demo-take-01.wav';
+    expect(backend.hasTakeFile(path)).toBe(true);
+    vi.useFakeTimers();
+    try {
+      deleteTake(backend, 'demo-take-1');
+      vi.advanceTimersByTime(60_000);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(backend.hasTakeFile(path)).toBe(true);
+    // Close without saving: the saved version still needs the file.
+    await endTakesSession(backend);
+    expect(backend.hasTakeFile(path)).toBe(true);
+  });
+
+  it('removes unsaved takes on close and deleted ones after a save (S13b)', async () => {
+    const backend = setup();
+    const project = useProjectStore.getState().project;
+    if (!project) throw new Error('no project');
+    beginTakesSession(project.id, project.takes);
+    await setMonitoring(backend, true);
+    await startRecording(backend);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const first = await stopAndSaveRecording(backend);
+    await startRecording(backend);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const second = await stopAndSaveRecording(backend);
+    if (!first || !second) throw new Error('no takes');
+    const dir = useTakesStore.getState().takesDir ?? '';
+    // Save with both takes, then delete the first one and save again.
+    noteTakesSaved();
+    deleteTake(backend, first.id);
+    noteTakesSaved();
+    // Record a third take that is never saved.
+    await startRecording(backend);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const third = await stopAndSaveRecording(backend);
+    if (!third) throw new Error('no take');
+    await shutdownTakes(backend);
+    await endTakesSession(backend);
+    expect(backend.hasTakeFile(`${dir}/${first.fileName}`)).toBe(false);
+    expect(backend.hasTakeFile(`${dir}/${second.fileName}`)).toBe(true);
+    expect(backend.hasTakeFile(`${dir}/${third.fileName}`)).toBe(false);
+  });
+
+  it('Save As copies takes so the original project keeps them (S13b)', async () => {
+    const backend = setup();
+    await setMonitoring(backend, true);
+    await startRecording(backend);
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    const take = await stopAndSaveRecording(backend);
+    if (!take) throw new Error('no take');
+    await shutdownTakes(backend);
+    useProjectStore.setState({ filePath: '/other/Copy.lwh' });
+    await relocateTakesAfterSave(backend, '/demo/Demo.lwh');
+    expect(backend.calls).toContain('copyTakeFiles:/demo/Demo.takes->/other/Copy.takes');
+    expect(backend.hasTakeFile(`/demo/Demo.takes/${take.fileName}`)).toBe(true);
+    expect(backend.hasTakeFile(`/other/Copy.takes/${take.fileName}`)).toBe(true);
+  });
+
+  it('closing the takes tab keeps a running take and closes the mic afterwards (S13b)', async () => {
+    // The microphone opens only for the tab (no OS mic indicator or macOS
+    // prompt just for opening a project); hiding the tab mid-take must not
+    // cancel it.
+    const backend = setup();
+    await setMonitoring(backend, true);
+    await startRecording(backend);
+    await setMonitoring(backend, false);
+    expect(backend.calls).not.toContain('recordingCancel');
+    expect(useTakesStore.getState().recordingState).toBe('recording');
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(await stopAndSaveRecording(backend)).not.toBeNull();
+    expect(backend.calls).toContain('recordingMonitorStop');
+    expect(useTakesStore.getState().recordingState).toBe('idle');
+  });
+
+  it('shows a blocked microphone inline instead of a toast per tab visit (S13b)', async () => {
+    const backend = setup(new MockBackend({ failRecording: true }));
+    await setMonitoring(backend, true);
+    expect(useTakesStore.getState().monitorError).not.toBeNull();
   });
 
   it('mock takes dir mirrors beside-project and app-data resolution', () => {

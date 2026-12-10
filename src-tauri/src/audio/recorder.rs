@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::engine::AudioEngine;
-use super::render::PlaybackState;
+use super::render::{LoopRange, PlaybackState, PlaybackStatus};
 
 /// Bounded mono ring between the input callback and the drain thread
 /// (~5 s at 48 kHz; the drain thread empties it continuously).
@@ -87,7 +87,7 @@ pub enum RecordingMode {
     Loop,
 }
 
-/// Confirmationreturned when a recording starts.
+/// Confirmation returned when a recording starts.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct RecordingStartInfo {
@@ -145,10 +145,82 @@ impl Levels {
     }
 }
 
+/// What the watcher thread learned from one engine snapshot.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum WatchAction {
+    /// Nothing to do yet (not armed, counting in, or capturing normally).
+    Continue,
+    /// Music started: open the capture gate. `anchor_sec` is the raw
+    /// transport position at that moment (before output-latency
+    /// adjustment), the timeline position of the first captured sample.
+    OpenGate { anchor_sec: f64 },
+    /// The take ended by itself (loop wrap or playback stopped).
+    AutoStop { pause: bool },
+}
+
+/// Pure watcher state machine (plan S13, fixed in S13b): the gate only
+/// opens once the session is *armed* — after the recorder issued its own
+/// seek + play — so a transport that was already playing (or a status
+/// read before the seek landed) can never open the gate early, and the
+/// placement anchor is the transport position actually reached when the
+/// gate opened instead of the intended start (a 10-ms poll, or ~16 ms on
+/// Windows' default timer, used to shift every take early by that lag).
+#[derive(Debug, Clone, Copy)]
+struct WatchState {
+    gate_on: bool,
+    prev_pos: f64,
+}
+
+impl WatchState {
+    const fn new() -> Self {
+        Self {
+            gate_on: false,
+            prev_pos: 0.0,
+        }
+    }
+
+    fn step(
+        &mut self,
+        armed: bool,
+        snapshot: &PlaybackStatus,
+        raw_sec: f64,
+        mode: RecordingMode,
+        loop_range: LoopRange,
+    ) -> WatchAction {
+        if !armed {
+            return WatchAction::Continue;
+        }
+        if !self.gate_on {
+            if snapshot.state == PlaybackState::Playing && snapshot.count_in_sec <= 0.0 {
+                self.gate_on = true;
+                self.prev_pos = raw_sec;
+                return WatchAction::OpenGate {
+                    anchor_sec: raw_sec,
+                };
+            }
+            return WatchAction::Continue;
+        }
+        if snapshot.state != PlaybackState::Playing {
+            return WatchAction::AutoStop { pause: false };
+        }
+        if mode == RecordingMode::Loop {
+            let loop_len = loop_range.end_sec - loop_range.start_sec;
+            let wrapped =
+                raw_sec + loop_len * 0.5 < self.prev_pos && self.prev_pos >= loop_range.start_sec;
+            if wrapped {
+                return WatchAction::AutoStop { pause: true };
+            }
+        }
+        self.prev_pos = raw_sec;
+        WatchAction::Continue
+    }
+}
+
 struct Session {
     done: Arc<AtomicBool>,
     auto_stopped: Arc<AtomicBool>,
     gate_open_at: Arc<Mutex<Option<Instant>>>,
+    gate_anchor_sec: Arc<Mutex<Option<f64>>>,
     drain_handle: Option<JoinHandle<Option<Consumer<f32>>>>,
     watcher_handle: Option<JoinHandle<()>>,
     intent_sec: f64,
@@ -483,9 +555,16 @@ impl Recorder {
         manual_offset_ms: i32,
         device_id: Option<&str>,
     ) -> Result<RecordingStartInfo> {
-        let status = engine.status();
+        let mut status = engine.status();
         if status.state == PlaybackState::Stopped {
             return Err(Error::InvalidArgument("no audio loaded".into()));
+        }
+        // Recording from a running transport: stop it first, so the count-in
+        // is honored (`play_count_in` is a plain play while playing) and the
+        // watcher never sees the old pass as "music started" (S13b).
+        if status.state == PlaybackState::Playing {
+            engine.pause()?;
+            status = engine.status();
         }
         let loop_range = status.r#loop;
         let intent_sec = match mode {
@@ -525,7 +604,9 @@ impl Recorder {
 
         let done = Arc::new(AtomicBool::new(false));
         let auto_stopped = Arc::new(AtomicBool::new(false));
+        let armed = Arc::new(AtomicBool::new(false));
         let gate_open_at: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
+        let gate_anchor_sec: Arc<Mutex<Option<f64>>> = Arc::new(Mutex::new(None));
 
         // Drain thread: ring -> sample buffer, returns the consumer.
         let Some(mut consumer) = inner.consumer.take() else {
@@ -563,46 +644,42 @@ impl Recorder {
         let watcher_engine = Arc::clone(engine);
         let watcher_done = Arc::clone(&done);
         let watcher_auto = Arc::clone(&auto_stopped);
+        let watcher_armed = Arc::clone(&armed);
         let watcher_gate = Arc::clone(&inner.gate);
         let watcher_opened = Arc::clone(&gate_open_at);
+        let watcher_anchor = Arc::clone(&gate_anchor_sec);
         let watcher_handle = thread::Builder::new()
             .name("lwh-recorder-watch".into())
             .spawn(move || {
-                let mut gate_on = false;
-                let mut prev_pos = 0.0f64;
+                let mut watch = WatchState::new();
                 loop {
                     if watcher_done.load(Ordering::Relaxed) {
                         break;
                     }
+                    let armed = watcher_armed.load(Ordering::Acquire);
                     let snapshot = watcher_engine.status();
-                    if !gate_on
-                        && snapshot.state == PlaybackState::Playing
-                        && snapshot.count_in_sec <= 0.0
-                    {
-                        watcher_gate.store(true, Ordering::Relaxed);
-                        *watcher_opened
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner) =
-                            Some(Instant::now());
-                        gate_on = true;
-                        prev_pos = snapshot.position_sec;
-                    } else if gate_on {
-                        if snapshot.state != PlaybackState::Playing {
+                    let raw_sec = watcher_engine.transport_raw_sec();
+                    match watch.step(armed, &snapshot, raw_sec, mode, loop_range) {
+                        WatchAction::Continue => {}
+                        WatchAction::OpenGate { anchor_sec } => {
+                            watcher_gate.store(true, Ordering::Relaxed);
+                            *watcher_anchor
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                                Some(anchor_sec);
+                            *watcher_opened
+                                .lock()
+                                .unwrap_or_else(std::sync::PoisonError::into_inner) =
+                                Some(Instant::now());
+                        }
+                        WatchAction::AutoStop { pause } => {
+                            watcher_gate.store(false, Ordering::Relaxed);
                             watcher_auto.store(true, Ordering::Relaxed);
+                            if pause {
+                                let _ = watcher_engine.pause();
+                            }
                             break;
                         }
-                        if mode == RecordingMode::Loop {
-                            let loop_len = loop_range.end_sec - loop_range.start_sec;
-                            let wrapped = snapshot.position_sec + loop_len * 0.5 < prev_pos
-                                && prev_pos >= loop_range.start_sec;
-                            if wrapped {
-                                watcher_gate.store(false, Ordering::Relaxed);
-                                watcher_auto.store(true, Ordering::Relaxed);
-                                let _ = watcher_engine.pause();
-                                break;
-                            }
-                        }
-                        prev_pos = snapshot.position_sec;
                     }
                     thread::sleep(WATCH_POLL);
                 }
@@ -614,6 +691,7 @@ impl Recorder {
             done: Arc::clone(&done),
             auto_stopped,
             gate_open_at,
+            gate_anchor_sec,
             drain_handle,
             watcher_handle,
             intent_sec,
@@ -634,6 +712,7 @@ impl Recorder {
             let _ = self.cancel_recording(engine);
             return Err(err);
         }
+        armed.store(true, Ordering::Release);
         Ok(RecordingStartInfo {
             start_sec: intent_sec,
             device_name,
@@ -670,8 +749,15 @@ impl Recorder {
         let device_name = inner.device_name.clone();
         drop(inner);
 
+        // The first captured sample belongs to the transport position reached
+        // when the gate opened (falls back to the intent if it never did).
+        let anchor_sec = session
+            .gate_anchor_sec
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .unwrap_or(session.intent_sec);
         let placement = compensated_placement(
-            session.intent_sec,
+            anchor_sec,
             input_latency_sec,
             engine.output_latency_sec(),
             session.manual_offset_ms,
@@ -680,7 +766,7 @@ impl Recorder {
         let trim = placement.trim_frames.min(captured.len());
         let samples = captured[trim..].to_vec();
         RecordedTake {
-            compensation_ms: ((session.intent_sec - placement.start_sec) * 1000.0).round() as i32,
+            compensation_ms: ((anchor_sec - placement.start_sec) * 1000.0).round() as i32,
             samples,
             sample_rate,
             start_sec: placement.start_sec,
@@ -717,5 +803,92 @@ impl Recorder {
         };
         let _ = self.finish_session(engine, session);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn status(state: PlaybackState, position_sec: f64, count_in_sec: f64) -> PlaybackStatus {
+        PlaybackStatus {
+            state,
+            position_sec,
+            duration_sec: 120.0,
+            r#loop: LoopRange {
+                start_sec: 8.0,
+                end_sec: 16.0,
+                enabled: true,
+            },
+            count_in_sec,
+        }
+    }
+
+    fn loop_range() -> LoopRange {
+        LoopRange {
+            start_sec: 8.0,
+            end_sec: 16.0,
+            enabled: true,
+        }
+    }
+
+    #[test]
+    fn gate_waits_until_the_session_is_armed() {
+        // Regression (S13b): recording while the transport was already
+        // playing opened the gate on the very first poll — before the
+        // recorder's own seek — so pre-seek audio landed in the take.
+        let mut watch = WatchState::new();
+        let playing = status(PlaybackState::Playing, 13.0, 0.0);
+        assert_eq!(
+            watch.step(false, &playing, 13.0, RecordingMode::Playhead, loop_range()),
+            WatchAction::Continue
+        );
+        assert!(!watch.gate_on);
+    }
+
+    #[test]
+    fn gate_anchor_is_the_reached_transport_position() {
+        // Regression (S13b): the gate opened one poll (10–16 ms) after the
+        // music started, but the take was placed at the intent — every take
+        // played early by that lag. The anchor is the raw position reached.
+        let mut watch = WatchState::new();
+        let counting = status(PlaybackState::Playing, 4.0, 0.8);
+        assert_eq!(
+            watch.step(true, &counting, 4.0, RecordingMode::Playhead, loop_range()),
+            WatchAction::Continue
+        );
+        let started = status(PlaybackState::Playing, 4.0, 0.0);
+        assert_eq!(
+            watch.step(true, &started, 4.014, RecordingMode::Playhead, loop_range()),
+            WatchAction::OpenGate { anchor_sec: 4.014 }
+        );
+        let placement = compensated_placement(4.014, 0.010, 0.015, 0, 48_000);
+        assert!((placement.start_sec - 3.989).abs() < 1e-9);
+    }
+
+    #[test]
+    fn loop_punch_stops_at_the_wrap_and_playhead_at_the_end() {
+        let mut watch = WatchState::new();
+        let play = |pos| status(PlaybackState::Playing, pos, 0.0);
+        assert!(matches!(
+            watch.step(true, &play(8.0), 8.0, RecordingMode::Loop, loop_range()),
+            WatchAction::OpenGate { .. }
+        ));
+        assert_eq!(
+            watch.step(true, &play(15.9), 15.9, RecordingMode::Loop, loop_range()),
+            WatchAction::Continue
+        );
+        assert_eq!(
+            watch.step(true, &play(8.05), 8.05, RecordingMode::Loop, loop_range()),
+            WatchAction::AutoStop { pause: true }
+        );
+
+        let mut head = WatchState::new();
+        let _ = head.step(true, &play(1.0), 1.0, RecordingMode::Playhead, loop_range());
+        let paused = status(PlaybackState::Paused, 120.0, 0.0);
+        assert_eq!(
+            head.step(true, &paused, 120.0, RecordingMode::Playhead, loop_range()),
+            WatchAction::AutoStop { pause: false }
+        );
     }
 }

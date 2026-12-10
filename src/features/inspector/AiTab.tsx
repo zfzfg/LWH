@@ -1,5 +1,5 @@
 import { Check, CornerDownLeft, RefreshCw, Shuffle, Sparkles, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -135,7 +135,7 @@ export function AiTab() {
   const error = useAiStore((s) => s.error);
   const cancelled = useAiStore((s) => s.cancelled);
   const lastRequest = useAiStore((s) => s.lastRequest);
-  const nextLineNonce = useAiStore((s) => s.nextLineNonce);
+  const nextLineRequestAt = useAiStore((s) => s.nextLineRequestAt);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [customPrompt, setCustomPrompt] = useState('');
@@ -234,24 +234,27 @@ export function AiTab() {
       .run(backend, { ...last, ...(temperature !== undefined ? { temperature } : {}) });
   };
 
-  // ⌘J (registered in Workspace): run “next line” for the current cursor.
-  const handledNonce = useRef(nextLineNonce);
+  // ⌘J (registered in Workspace): run “next line” for the current cursor –
+  // also right after ⌘J opened this tab (it mounts after the request; a
+  // mount-time nonce snapshot used to swallow it, S13b).
   useEffect(() => {
-    if (nextLineNonce === handledNonce.current) return;
-    handledNonce.current = nextLineNonce;
-    if (!aiEnabled || !provider) return;
+    if (nextLineRequestAt === null || !aiEnabled || !provider) return;
+    if (!useAiStore.getState().consumeNextLineRequest()) return;
     // Defer out of the effect: the run begins by updating tab state.
     queueMicrotask(() => {
       void startRun('nextLine');
     });
     // startRun reads fresh state; provider/aiEnabled guard the config.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [nextLineNonce, aiEnabled, provider?.id]);
+  }, [nextLineRequestAt, aiEnabled, provider?.id]);
 
   // Esc cancels a running request (plan S12).
   useEffect(() => {
     if (!running) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      // An Esc that already closed a popover/dialog or left the editor is
+      // not also a cancel (S13b): only an unclaimed Esc stops the request.
+      if (event.defaultPrevented || event.isComposing) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         void useAiStore.getState().cancel(backend);

@@ -474,3 +474,46 @@ test('takes tab records a scratch take over the beat (S13)', async ({ page }) =>
 
   expect(errors).toEqual([]);
 });
+
+test('word popover is reachable by pointer and keyboard (S13b)', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('/?demo=1&platform=windows');
+  await expect(page.getByRole('heading', { name: 'Nachtlicht', level: 1 })).toBeVisible();
+  const marks = page.locator('.cm-lwh-rhyme.is-end');
+  await expect(marks.nth(1)).toBeVisible();
+  const first = await marks.first().boundingBox();
+  const second = await marks.nth(1).boundingBox();
+  if (!first || !second) throw new Error('rhyme marks without layout');
+
+  // Hover opens the popover; the pointer can travel onto it and use it.
+  await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
+  const popover = page.getByRole('dialog');
+  await expect(popover).toBeVisible();
+  const panel = await popover.boundingBox();
+  if (!panel) throw new Error('popover without layout');
+  await page.mouse.move(panel.x + 24, panel.y + panel.height - 16, { steps: 8 });
+  await page.waitForTimeout(400);
+  await expect(popover).toBeVisible();
+  await page.screenshot(shot('word-popover'));
+  await popover.getByRole('button', { name: /Reime finden|Find Rhymes/ }).click();
+  await expect(popover).toBeHidden();
+  await expect(page.getByLabel(/Wort für Reime|Word for rhymes/)).not.toHaveValue('');
+
+  // Moving to another line closes a stale popover without leaving the editor.
+  await page.mouse.move(first.x + first.width / 2, first.y + first.height / 2);
+  await expect(popover).toBeVisible();
+  await page.mouse.move(second.x + 2, second.y + second.height / 2, { steps: 4 });
+  await page.waitForTimeout(320);
+  await expect(popover).toBeHidden();
+
+  // F2 opens it at the caret with focus inside; Esc returns to the text.
+  await page.mouse.move(4, 4);
+  await marks.first().click();
+  await page.keyboard.press('F2');
+  await expect(popover).toBeVisible();
+  await expect(popover.getByRole('button').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(popover).toBeHidden();
+  await expect(page.locator('.cm-content:focus')).toHaveCount(1);
+  expect(errors).toEqual([]);
+});

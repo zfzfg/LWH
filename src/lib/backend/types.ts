@@ -537,8 +537,16 @@ export interface Backend {
   getTakePeaks(path: string): Promise<number[]>;
   /** Deletes one take WAV file (idempotent when already gone). */
   deleteTakeFile(path: string): Promise<void>;
-  /** Moves take WAVs between folders; returns names that failed to move. */
-  moveTakeFiles(fromDir: string, toDir: string, fileNames: string[]): Promise<string[]>;
+  /**
+   * Moves take WAVs between folders (copies them with `keepSource`, e.g. for
+   * Save As); returns names that failed.
+   */
+  moveTakeFiles(
+    fromDir: string,
+    toDir: string,
+    fileNames: string[],
+    keepSource: boolean,
+  ): Promise<string[]>;
 
   /** Writes to the app log (native log file in the desktop app, console in the browser). */
   log(level: LogLevel, message: string): void;

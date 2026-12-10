@@ -208,6 +208,10 @@ pub struct Settings {
     #[specta(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window_state: Option<WindowState>,
+    /// Stage window bounds (second screen in the booth, B21); Rust only.
+    #[specta(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stage_window_state: Option<WindowState>,
 }
 
 impl Default for Settings {
@@ -235,6 +239,7 @@ impl Default for Settings {
             ai_default_provider_id: None,
             ai_portable_keys: false,
             window_state: None,
+            stage_window_state: None,
         }
     }
 }
@@ -354,6 +359,10 @@ fn sanitize_providers(providers: &[AiProviderConfig]) -> Vec<AiProviderConfig> {
     out
 }
 
+fn valid_window_state(w: &WindowState) -> bool {
+    [w.x, w.y, w.width, w.height].iter().all(|v| v.is_finite()) && w.width > 0.0 && w.height > 0.0
+}
+
 impl Settings {
     /// Brings every value into its valid range.
     pub fn normalized(self) -> Self {
@@ -383,11 +392,8 @@ impl Settings {
             ai_providers: providers,
             ai_default_provider_id: default_provider_id,
             panel_layout: self.panel_layout.clamped(),
-            window_state: self.window_state.filter(|w| {
-                [w.x, w.y, w.width, w.height].iter().all(|v| v.is_finite())
-                    && w.width > 0.0
-                    && w.height > 0.0
-            }),
+            window_state: self.window_state.filter(valid_window_state),
+            stage_window_state: self.stage_window_state.filter(valid_window_state),
             ..self
         }
     }
@@ -556,6 +562,18 @@ impl SettingsStore {
         self.modify(|s| {
             Settings {
                 window_state: Some(state),
+                ..s.clone()
+            }
+            .normalized()
+        })
+        .1
+    }
+
+    /// Records the stage window bounds and persists them (B21, S13b).
+    pub fn set_stage_window_state(&self, state: WindowState) -> lwh_core::Result<()> {
+        self.modify(|s| {
+            Settings {
+                stage_window_state: Some(state),
                 ..s.clone()
             }
             .normalized()
@@ -779,6 +797,38 @@ mod tests {
         }
         .normalized();
         assert_eq!(settings.window_state, None);
+    }
+
+    #[test]
+    fn stage_window_state_round_trips_and_is_validated() {
+        // B21 (S13b): the stage window remembers its screen and size.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let stage = WindowState {
+            x: 1920.0,
+            y: 0.0,
+            width: 1280.0,
+            height: 720.0,
+            maximized: true,
+        };
+        let settings = Settings {
+            stage_window_state: Some(stage),
+            ..Settings::default()
+        };
+        save(&path, &settings).unwrap();
+        let LoadOutcome::Loaded(loaded) = load(&path) else {
+            panic!("expected Loaded");
+        };
+        assert_eq!(loaded.stage_window_state, Some(stage));
+        let broken = Settings {
+            stage_window_state: Some(WindowState {
+                width: -1.0,
+                ..stage
+            }),
+            ..Settings::default()
+        }
+        .normalized();
+        assert_eq!(broken.stage_window_state, None);
     }
 
     /// The browser demo (`MockBackend`) reads its defaults from this JSON file;

@@ -307,6 +307,7 @@
       "emptyProject": "Beat imported. Once tempo and structure are detected, the sections to write in appear here.",
       "barNumber": "Bar {{bar}}",
       "restBar": "Rest bar",
+      "rhymeSchema": "Rhyme {{letter}}",
       "placeholder": "Write the first line…",
       "sectionText": "Lyrics of {{name}}",
       "sectionMenu": "Options for {{name}}",

@@ -17,6 +17,8 @@ export class SyllableService {
   private readonly listeners = new Set<() => void>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private failures = 0;
+  /** Bumped by `invalidate`; results of older in-flight batches are dropped. */
+  private generation = 0;
 
   constructor(
     private readonly analyze: Analyze,
@@ -95,8 +97,15 @@ export class SyllableService {
     let changed = false;
     for (const { language, lines } of batches) {
       if (lines.length === 0) continue;
+      const generation = this.generation;
       try {
         const results = await this.analyze(language, lines);
+        if (generation !== this.generation) {
+          // The user dictionary changed mid-flight: these counts are stale
+          // (S13b); ask again with the new pronunciation.
+          this.request(language, lines);
+          continue;
+        }
         lines.forEach((line, i) => {
           const result = results[i];
           if (result) this.store(SyllableService.key(language, line), result);
@@ -127,6 +136,7 @@ export class SyllableService {
    * re-request the lines they show.
    */
   invalidate(language?: SongLanguage): void {
+    this.generation += 1;
     if (language) {
       const prefix = `${language}\u0000`;
       for (const key of this.cache.keys()) {

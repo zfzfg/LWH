@@ -1,3 +1,4 @@
+import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockBackend } from '@/lib/backend';
 import { createDemoProject } from '@/lib/demo/demo-project';
@@ -16,6 +17,7 @@ import {
   runWithUnsavedGuard,
   saveProject,
   saveProjectAs,
+  useProjectLifecycle,
   useProjectLifecycleStore,
 } from './project-actions';
 import { useProjectStore } from './projectStore';
@@ -163,5 +165,46 @@ describe('project-actions', () => {
     expect(useProjectLifecycleStore.getState().recents).toHaveLength(1);
     await clearRecentProjects(backend);
     expect(useProjectLifecycleStore.getState().recents).toHaveLength(0);
+  });
+
+  it('writes a recovery snapshot during continuous typing without pauses (S13b)', () => {
+    // Regression: the 30-s interval restarted with every edit, so typing
+    // with gaps < 3 s never produced a recovery snapshot.
+    vi.useFakeTimers();
+    const backend = new MockBackend();
+    const project = createDemoProject();
+    useProjectStore.getState().open(project, { filePath: '/demo/Demo.lwh' });
+    const { unmount } = renderHook(() => {
+      useProjectLifecycle(backend);
+    });
+    const sectionId = project.sections[0]?.id ?? '';
+    for (let i = 0; i < 40; i += 1) {
+      act(() => {
+        useProjectStore.getState().setSectionLyrics(sectionId, `line ${String(i)}`);
+        vi.advanceTimersByTime(1000);
+      });
+    }
+    expect(backend.calls.filter((c) => c.startsWith('saveRecovery')).length).toBeGreaterThan(0);
+    unmount();
+  });
+
+  it('keeps edits typed while a save is in flight (S13b)', async () => {
+    // Regression: the store was replaced by the (older) saved snapshot and
+    // `dirty` cleared, so keystrokes during the save were lost.
+    const backend = new MockBackend();
+    const project = createDemoProject();
+    useProjectStore.getState().open(project, { filePath: '/demo/Demo.lwh', dirty: true });
+    const sectionId = project.sections[0]?.id ?? '';
+    const realSave = backend.saveProject.bind(backend);
+    vi.spyOn(backend, 'saveProject').mockImplementation(async (snap, path) => {
+      useProjectStore.getState().setSectionLyrics(sectionId, 'typed during save');
+      return realSave(snap, path);
+    });
+    const setDirty = vi.spyOn(backend, 'setDirty');
+    expect(await saveProject(backend)).toBe(true);
+    const state = useProjectStore.getState();
+    expect(state.project?.sections[0]?.lyrics).toBe('typed during save');
+    expect(state.dirty).toBe(true);
+    expect(setDirty).toHaveBeenLastCalledWith(true);
   });
 });
