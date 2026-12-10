@@ -7,8 +7,9 @@ import {
 } from '@/lib/audio/formats';
 import { platformFromUserAgent } from '@/lib/platform';
 import { createProjectFromAudioImport } from '@/lib/project/types';
+import { WORST_CASE_TAKE_FILES, createWorstCaseProject } from '@/lib/demo/worst-case';
 import { DEFAULT_SETTINGS } from './defaults';
-import { MockBackend, applySettingsPatch } from './mock-backend';
+import { MockBackend, applySettingsPatch, mockTakesDir } from './mock-backend';
 import { createBackend } from './select';
 import { TauriBackend } from './tauri-backend';
 
@@ -65,6 +66,26 @@ describe('createBackend', () => {
     globalThis.location.hash = '#/settings';
     expect((await createBackend(false)).window).toBe('settings');
     globalThis.location.hash = '';
+  });
+
+  it('seeds the worst-case demo take file so ?demo=worst shows no missing take (S16/B37)', async () => {
+    globalThis.history.pushState({}, '', '/?demo=worst');
+    try {
+      const backend = await createBackend(false);
+      if (!(backend instanceof MockBackend)) throw new Error('expected the mock backend');
+      const mock = backend;
+      const project = createWorstCaseProject();
+      const dir = mockTakesDir(project.id, null);
+      expect(WORST_CASE_TAKE_FILES).toEqual([`${dir}/demo-take-01.wav`]);
+      for (const take of project.takes) {
+        const path = `${dir}/${take.fileName}`;
+        expect(mock.hasTakeFile(path)).toBe(true);
+        await expect(backend.setTakesMix([{ take, path }])).resolves.toEqual([]);
+        await expect(backend.getTakePeaks(path)).resolves.toHaveLength(256);
+      }
+    } finally {
+      globalThis.history.pushState({}, '', '/');
+    }
   });
 });
 

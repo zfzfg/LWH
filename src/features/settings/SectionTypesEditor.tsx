@@ -109,6 +109,7 @@ function NameInput({
   return (
     <Input
       aria-label={t('settings.sections.nameFor', { kind: fallback })}
+      title={t('settings.sections.nameHint')}
       placeholder={fallback}
       maxLength={SECTION_LABEL_MAX_CHARS}
       value={draft ?? value}

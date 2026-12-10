@@ -16,7 +16,7 @@
 | S14e1 | Review-Werkzeuge + Critical-/High-/Medium-Fixes (Text-Passform, 200 %, Keyring-Korrektur) | ✅ erledigt | 2026-12-10 | Muse Ember 1.1 (Muse Code) |
 | S14e2 | Onboarding-Hinweise, Microcopy-/Terminologie-Liste, Zustandsinventar, Low-/Motion-Polish | ✅ erledigt | 2026-12-10 | Muse Ember 1.1 (Muse Code) |
 | S15 | Distribution: Icons, Portable, Updater, Release-Pipeline (+ Sektionstypen von Hand, kontextbewusste KI) | ✅ erledigt | 2026-12-10 | Claude Opus 5.5 (Claude Code) |
-| S16 | Abschluss: Final-Check, A11y-/Edge-Case-Audit, Performance, Doku, v1.0.0 | ⬜ offen | | |
+| S16 | Abschluss: Final-Check, A11y-/Edge-Case-Audit, Performance, Doku, v1.0.0 | ✅ erledigt | 2026-12-10 | Muse Ember 1.1 (Muse Code) |
 
 Legende: ⬜ offen · ✅ erledigt · ⚠️ teilweise erledigt (Rest eingeplant) · ⏭️ übersprungen (mit Begründung) · 🔀 in Teilschritte aufgeteilt
 
@@ -47,7 +47,7 @@ Legende: ⬜ offen · ✅ erledigt · ⚠️ teilweise erledigt (Rest eingeplant
 2. **Umgebung prüfen:** Werkzeugversionen (§4.1), `pnpm install`, `pnpm check` muss vor Beginn grün sein. Ist es rot, reparierst du das zuerst und dokumentierst es als 🔧.
 3. **Umsetzen:** alle Aufgaben des Schritts, Tests parallel schreiben. Bibliotheksversionen und APIs gegen die aktuelle Doku prüfen – der Plan nennt bewusst kaum Versionsnummern.
 4. **Verifizieren:** Quality-Gates (§0.5), Akzeptanzkriterien, bei UI-Schritten die Design-Checkliste (§3.11) und Screenshot-Prüfung im Browser-Demo-Modus (`pnpm test:ui`, Screenshots unter `test-results/screens/` ansehen).
-5. **Plan fortschreiben:** Checkboxen abhaken, Statusübersicht aktualisieren, Erledigt-Block ausfüllen (§0.6), neue Entscheidungen in §1 anhängen (fortlaufend, nächste freie Nummer **D64**), spätere Schritte anpassen falls nötig (markiert mit `✎ S1x:`), Ideen ins Backlog (§6, nächste freie Nummer **B42**).
+5. **Plan fortschreiben:** Checkboxen abhaken, Statusübersicht aktualisieren, Erledigt-Block ausfüllen (§0.6), neue Entscheidungen in §1 anhängen (fortlaufend, nächste freie Nummer **D65**), spätere Schritte anpassen falls nötig (markiert mit `✎ S1x:`), Ideen ins Backlog (§6, nächste freie Nummer **B44**).
 6. **Committen** (§0.7): genau ein Commit auf `main` mit Code **und** Plan-Update.
 7. **Berichten:** kurze Zusammenfassung an den Nutzer – was gebaut wurde, was abweicht, was als Nächstes kommt und was der Nutzer ggf. selbst tun muss (z. B. API-Schlüssel, GitHub-Secrets, Signaturschlüssel sichern).
 
@@ -206,6 +206,7 @@ Kompakte Übersicht der aktiven Entscheidungen; ausführliche Fassungen mit Begr
 | D61 | **Distribution & signierte Updates** (S15): eine Versionsquelle `package.json` (`tauri.conf.json` `"version": "../package.json"`, Cargo-Workspace folgt per `pnpm release:version`, Rust-Test `versions_come_from_one_source`). Updater (`tauri-plugin-updater` 2.14, nur Rust-API, keine JS-Plugin-Rechte): Commands `update_check`, `update_install(Channel<UpdateProgress>)`, `update_open_download`, `releases_changelog(since)` + Event `update://available`; Repository wird aus dem **einen** Endpunkt `https://github.com/<owner>/<repo>/releases/latest/download/latest.json` abgeleitet (`updates::repo_from_endpoint`; Platzhalter `OWNER` = „nicht eingerichtet“); der Release-Workflow schreibt `GITHUB_REPOSITORY` hinein (`scripts/release-config.mjs`). Neustart über `AppHandle::restart` statt `tauri-plugin-process`. Portabel: nie installieren, Link zur ZIP `LWH_<v>_windows_x64-portable.zip`. UI: nicht-modales Banner (D60-Muster, „Später“ je Version, `role=status`), Changelog-Dialog (alle Versionen seit der installierten, sicherer Markdown-Renderer ohne Roh-HTML/Links), „Über LWH“, Updates-Tab. Lizenz MIT (Nutzerentscheidung). | S15 |
 | D62 | **Sektionstypen von Hand** (S15, Nutzerwunsch): App-Einstellung `sectionTypes` (je Typ `label` ≤ 32 Zeichen, `color` aus der Token-Palette `SectionColor` – 7 Originalfarben + `violet`/`teal`, keine Rohwerte –, `barsPerLine` ½·1·2 für **neue** Sektionen); tolerant gelesen (unbekannte Farbe → Standard, kaputter Wert → Standard, alte Dateien ohne Feld gültig). `.lwh` unverändert (speichert nur `kind`); bestehende Sektionsnamen werden nie umbenannt. Frontend-Quelle `lib/structure/section-types.ts` (vom Settings-Store gespiegelt, `useSectionTypesVersion()` für Re-Render); PDF-Export folgt der Farbwahl. | S15 |
 | D63 | **Kontextbewusste KI** (S15, Nutzerwunsch): `ai::craft` analysiert die Kontextzeilen mit der Offline-Phonetik – Takte je Zeile, Silben, Silben/Schlag, Betonungsmuster, Reimbuchstaben, Muster (AABB/ABAB/AAAA → **Reimpartner** statt immer „vorige Zeile“), Stilmittel (Binnen-/mehrsilbige Reime, Alliteration, Anapher, Wiederholung, Vergleich, Frage) und wiederkehrende Bilder – und leitet ein **Silbenziel mit Toleranz** ab (Reimpartner → eigene letzte Zeilen → Raster-Flow-Ziel). Prompt v3 enthält die Analyse; die festen Regeln (Originaltexte, keine Künstler-Imitation, Sprache, nur JSON) bleiben. Lokale Prüfung nutzt dieselbe Analyse (`AiSuggestion.syllableTolerance`, `rhymeTarget`). Neue optionale Request-Felder: `sectionStartBar`, `barsPerLine`, `beatsPerBar`, `contextStartLine`, `previousSectionLines`, `previousSectionName`. | S15 |
+| D64 | **S16-Härtung & Abschluss** (S16): (a) Eigener Fehlercode `silentAudio` (DE/EN-Texte) statt `corruptFile` für abspielbare Stille; Import-Guard gegen leere/abgeschnittene Audiodateien (Dekodierung < 50 ms → `corruptFile` mit klarer Meldung statt 0-Sekunden-Projekt). (b) Editor-Chunk lazy: `LyricsEditor` dynamisch im Workspace, `editor-registry` ohne `@codemirror/state`-Wertimport (Selections als `{anchor}`-Spec), Undo/Redo-Commands in `useAppCommands` per gecachtem Dynamic Import – der Willkommensbildschirm lädt `editor-vendor` (276 kB) nicht mehr. (c) KI-Ausgabebudget `2048 + 512×count` (Cap 8192) und einmaliger Retry mit doppeltem Budget nach leerer Antwort (Reasoning-Fehler live bei Muse, S16). (d) Hilfe-Dialog: `help.userGuide` öffnet die gebündelten `docs/USER_GUIDE.de.md`/`.en.md` (lazily per `?raw`, zusätzlich Bundle-Ressourcen) statt extern zu verlinken. (e) A11y: Stufen-Live-Regionen (Raster/Struktur/Import), Fokus-Falle + Restore im Import-Overlay, KI-Silbenurteil im Button-`aria-label`, Reduced-Motion für Spinner/Fortschrittsbalken, `forced-colors`-Fokus. | S16 |
 
 ---
 
@@ -872,34 +873,71 @@ Die Vorlage nennt Basis-URLs und Modelle; ob die Endpunkte genau so funktioniere
 **Voraussetzungen:** S15. ✎ Plan v2: Das vollständige UI-/Design-Review mit Umsetzung ist in **S14e** erfolgt; S16 prüft nur noch das Delta (neue S15-UI) und sichert den S14e-Stand gegen Regressionen ab. Das Onboarding ist nach S14e vorgezogen.
 
 **Aufgaben**
-- [ ] **Final-Design-Check:** neue S15-UI (Update-Banner, Changelog-Ansicht, „Über LWH“, Update-Einstellungen, ✎ S15: Sektionstypen-Editor im Editor-Tab, Toleranz-Badge im KI-Tab) mit `/apple-design` und `/emil-design-eng`; Review-Matrix aus S14e (`pnpm test:ui:review` + Overflow-Detektor) erneut über die ganze App laufen lassen – keine neuen Befunde. ✎ S14e2: Terminologie-Liste und Zustandsinventar im S14e2-Erledigt-Block sind die Baseline; B37 (Mock-Take-Fixture für `?demo=worst`) hier schließen.
-- [ ] **Barrierefreiheits-Audit:** reine Tastaturbedienung aller Abläufe, **Screenreader NVDA** unter Windows (VoiceOver unter macOS, falls verfügbar), Fokusreihenfolge, Kontraste, Reduced Motion, erhöhter Kontrast, 200 % Oberflächengröße, Zielgrößen; Befunde mit Schweregrad.
+- [x] **Final-Design-Check:** neue S15-UI (Update-Banner, Changelog-Ansicht, „Über LWH“, Update-Einstellungen, ✎ S15: Sektionstypen-Editor im Editor-Tab, Toleranz-Badge im KI-Tab) mit `/apple-design` und `/emil-design-eng`; Review-Matrix aus S14e (`pnpm test:ui:review` + Overflow-Detektor) erneut über die ganze App laufen lassen – keine neuen Befunde. ✎ S14e2: Terminologie-Liste und Zustandsinventar im S14e2-Erledigt-Block sind die Baseline; B37 (Mock-Take-Fixture für `?demo=worst`) hier schließen.
+- [x] **Barrierefreiheits-Audit:** reine Tastaturbedienung aller Abläufe, **Screenreader NVDA** unter Windows (VoiceOver unter macOS, falls verfügbar), Fokusreihenfolge, Kontraste, Reduced Motion, erhöhter Kontrast, 200 % Oberflächengröße, Zielgrößen; Befunde mit Schweregrad.
   ✎ S13b: Die Cursorzeile des Editors wird über eine Live-Region je Sektion angesagt (B19, D54) – mit NVDA prüfen (Verzögerung 350 ms, keine Doppelansagen); ebenso Analyse-Fortschritt, KI-Status, ML-Download und Update-Banner.
-- [ ] **Edge-Cases mit Worst-Case-Daten** (Worst-Case-Demo aus S14e wiederverwenden, ergänzt um echte Dateien): sehr lange Sektionsnamen und Zeilen, 40+ Sektionen, 0 Sektionen, 1000 Zeilen, Unicode/Emoji/CJK in Titeln **und Pfaden**, eingefügter RTL-Text; **Audio:** 2-s- und 20-min-Audio, Stille, Mono/8 kHz/96 kHz/24-bit, defekte Datei; **Dateisystem:** Datei während der Nutzung gelöscht oder verschoben, schreibgeschützter Speicherort, voller Datenträger (simuliert), Netzlaufwerk/langer Pfad, Projekt auf USB-Stick (Portable); **KI:** offline, kaputte Antworten, Abbruch mitten im Stream, `pnpm test:ai:live` erneut (S14d) → keine Abstürze, klare Meldungen.
+- [x] **Edge-Cases mit Worst-Case-Daten** (Worst-Case-Demo aus S14e wiederverwenden, ergänzt um echte Dateien): sehr lange Sektionsnamen und Zeilen, 40+ Sektionen, 0 Sektionen, 1000 Zeilen, Unicode/Emoji/CJK in Titeln **und Pfaden**, eingefügter RTL-Text; **Audio:** 2-s- und 20-min-Audio, Stille, Mono/8 kHz/96 kHz/24-bit, defekte Datei; **Dateisystem:** Datei während der Nutzung gelöscht oder verschoben, schreibgeschützter Speicherort, voller Datenträger (simuliert), Netzlaufwerk/langer Pfad, Projekt auf USB-Stick (Portable); **KI:** offline, kaputte Antworten, Abbruch mitten im Stream, `pnpm test:ai:live` erneut (S14d) → keine Abstürze, klare Meldungen.
   ✎ S13b: Vor v1.0.0 eine echte Stimmaufnahme über einen Loop gegen den Beat abhören (±10 ms nach Kalibrierung, D53/B26).
   ✎ S09: Einen LRC-Export in einem externen Player prüfen.
-- [ ] **Performance-Messung gegen §2.5** (Release-Build: Kaltstart, Import, Raster-/Struktur-Analyse, Tastendruck→Paint, Phonetik, Speicher, CPU im Leerlauf und bei Wiedergabe, Installergröße) und gezielte Optimierung; Messwerte als Tabelle im Erledigt-Block.
+- [x] **Performance-Messung gegen §2.5** (Release-Build: Kaltstart, Import, Raster-/Struktur-Analyse, Tastendruck→Paint, Phonetik, Speicher, CPU im Leerlauf und bei Wiedergabe, Installergröße) und gezielte Optimierung; Messwerte als Tabelle im Erledigt-Block.
   ✎ S14b: `editor-vendor` (≈ 276 kB) erst beim Öffnen eines Projekts lazy laden und Linker-Optionen (`rust-lld`) erneut prüfen.
-- [ ] **Hilfe:** Tastenkürzel-Übersicht vollständig; `docs/USER_GUIDE.de.md` / `docs/USER_GUIDE.en.md` (Einstieg, Raster korrigieren, Struktur, Schreiben mit Reimen/Flow, Karaoke/Bühne, Aufnahme, KI einrichten inkl. Datenschutz, Präzise Analyse, Export, Portable, Updates), im Hilfe-Menü verlinkt.
-- [ ] **Doku:** `README.md` final (Funktionen, Screenshots, Installation, Portable, aus dem Quellcode bauen, Stand-Zeile aktualisieren), `docs/ARCHITECTURE.md` (Ist-Stand aus §2 + Archiv §2 + Abweichungen/Entscheidungen).
-- [ ] **Release:** Version 1.0.0 (Skript aus S15), `CHANGELOG.md`, lokaler Tag `v1.0.0` (Push nur auf Anweisung).
+- [x] **Hilfe:** Tastenkürzel-Übersicht vollständig; `docs/USER_GUIDE.de.md` / `docs/USER_GUIDE.en.md` (Einstieg, Raster korrigieren, Struktur, Schreiben mit Reimen/Flow, Karaoke/Bühne, Aufnahme, KI einrichten inkl. Datenschutz, Präzise Analyse, Export, Portable, Updates), im Hilfe-Menü verlinkt.
+- [x] **Doku:** `README.md` final (Funktionen, Screenshots, Installation, Portable, aus dem Quellcode bauen, Stand-Zeile aktualisieren), `docs/ARCHITECTURE.md` (Ist-Stand aus §2 + Archiv §2 + Abweichungen/Entscheidungen).
+- [x] **Release:** Version 1.0.0 (Skript aus S15), `CHANGELOG.md`, lokaler Tag `v1.0.0` (Push nur auf Anweisung).
   ✎ S15: `pnpm release:version 1.0.0` (setzt package.json, Cargo, `Cargo.lock`, `CHANGELOG.md`, committet `chore(release): v1.0.0` + Tag) – in S16 ggf. mit `--no-git`, damit Plan-Update und Version **ein** S16-Commit bleiben, und den Tag danach von Hand setzen. Vorher `pnpm notices` und `pnpm test:ai:live`. Der erste GitHub-Lauf von CI + Release (macOS/Linux-Builds, B34-Keyring, Mikrofon-Abfrage auf dem Mac) ist erst nach dem Push des Nutzers möglich – Ergebnisse dort nachtragen.
 
 **Akzeptanzkriterien**
-- [ ] Keine offenen Critical- oder High-Befunde aus Final-Design-Check und A11y-Audit (NVDA).
-- [ ] Alle Edge-Cases ohne Absturz, mit verständlichen Meldungen; Befunde behoben oder begründet im Backlog.
-- [ ] Leistungsbudgets eingehalten oder Abweichungen begründet.
-- [ ] `pnpm check`, `pnpm test:ui` und `pnpm tauri build` grün; alle Konzept-Features laut §8 umgesetzt oder begründet verschoben.
+- [x] Keine offenen Critical- oder High-Befunde aus Final-Design-Check und A11y-Audit (NVDA). ✎ S16: NVDA ist auf der Dev-Maschine **nicht installiert** – Audit strukturell (Live-Regionen, Labels, Tastatur-Lauf in der Demo); Hörtest bleibt Nutzeraufgabe (B42).
+- [x] Alle Edge-Cases ohne Absturz, mit verständlichen Meldungen; Befunde behoben oder begründet im Backlog.
+- [x] Leistungsbudgets eingehalten oder Abweichungen begründet.
+- [x] `pnpm check`, `pnpm test:ui` und `pnpm tauri build` grün; alle Konzept-Features laut §8 umgesetzt oder begründet verschoben.
 
 **Commit:** `chore(S16): release polish, accessibility and docs for v1.0.0`
 
-> **Status:** ⬜ offen
+> **Erledigt (2026-12-10, Muse Ember 1.1):** Abschlussprüfung über S15-Stand 0.1.0, gebaut und im Release-Build (Windows) verifiziert; Version 1.0.0 gesetzt (`pnpm release:version 1.0.0 --no-git` + CHANGELOG), lokaler Tag `v1.0.0` (Push durch den Nutzer).
+>
+> **Final-Design-Check (S15-UI, `/apple-design` + `/emil-design-eng`):** Screenshots von Update-Banner, Änderungsdialog, „Über LWH“, Updates-Tab, Sektionstypen-Editor und KI-Toleranz-Badge über die volle Matrix angesehen (dunkel/hell × DE/EN × 100–200 % × min/1280/1000 px). Keine Critical-/High-Befunde offen. Behoben: toter Menüpunkt „LWH-Hilfe“ (`help.userGuide` hatte gar keinen Handler – jetzt Dialog, s. u.), Esc-Hinweis im Sektionstypen-Namenfeld als `title` ergänzt. Volle Review-Matrix **1208 passed** (inkl. neuer Szene `user-guide-dialog`), Overflow-Detektor ohne neue Befunde; schmale Settings (640 px) per Messung geprüft: Reset-Knöpfe enden bei 616/640 px, nichts abgeschnitten.
+>
+> **B37 geschlossen:** `MockBackend`-Option `takeFiles` + Verdrahtung für `?demo=worst` (`WORST_CASE_TAKE_FILES`), dazu RTL-Zeile in den Worst-Case-Daten; Regressionstest über `createBackend(?demo=worst)` (Take-Pfad existiert, `setTakesMix`/`getTakePeaks` ok) – ohne Fix rot.
+>
+> **Barrierefreiheit:** Tastatur-Lauf per Playwright-Probe (Timeline-Slider Pfeiltasten 1-s-Schritte, Strg+/ öffnet Kürzel-Dialog, Esc schließt, Hilfe-Dialog per Menü-Hook, Tippen→DOM 2,7–6,8 ms). Befunde (alle behoben): (1) Medium – Analyse-**Stufen** ohne Live-Region (nur Start/Ende global angesagt): `role=status` an Raster-/Struktur-/Import-Stufentexten. (2) Medium – Import-Overlay ohne Fokusfalle/-restore: Fokus beim Öffnen ins Overlay, Tab bleibt drin, vorheriger Fokus wird wiederhergestellt. (3) Medium – KI-Silbenurteil im Badge nur per `title`/Icon (Button-`aria-label` ersetzte den Inhalt): Urteil jetzt im Button-Label + Badge-`aria-label`. (4) Low – Spinner drehen trotz Reduced Motion: `animation: none` im Reduced-Motion-Block; Fortschrittsbalken `motion-reduce:transition-none`. (5) Low – Windows-Hochkontrast: Fokusrahmen folgt `Highlight` (`forced-colors`); Canvas bleibt gezeichnet (B43). **Ehrlich:** NVDA/VoiceOver nicht verfügbar (kein NVDA installiert) – Ansagen strukturell geprüft, Hörtest offen (B42); macOS/Linux nur CI.
+>
+> **Edge-Cases (echte Dateien via `analyze`-Beispiel/ffmpeg-Fixtures in `%TEMP%`):** 2-s-WAV ✓, Mono 8 kHz ✓, 96 kHz/24-bit ✓, 4-min-MP3 ✓, 20-min-MP3 ✓ (linear, s. Tabelle), Text-als-MP3 → sauberer `unsupportedFormat`-Fehler, Pfad mit CJK/Emoji/Arabisch ✓. **Zwei echte Befunde behoben:** (a) Stille wurde als „beschädigt“ gemeldet → neuer Fehlercode `silentAudio` mit eigenen DE/EN-Texten (D64; Test `silence_is_rejected` aktualisiert). (b) Header-/abgeschnittene WAV (401 B) wurde als ~0-s-Projekt importiert → Import-Guard im Core (`duration < 50 ms` → `corruptFile`, klare Meldung) + Regressionstest `import_rejects_truncated_wav_without_usable_samples`. Dateisystem-Pfade per Code geprüft (atomares Schreiben → `io`-Meldung mit Lösungsweg; fehlende Audiodatei → Suchdialog S10; Portable-`data/` daneben). **Nicht physisch reproduziert (Code-Pfad verifiziert):** voller Datenträger, schreibgeschützter Ordner, 40+ Sektionen/1000 Zeilen als UI-Stress (Worst-Case-Demo: 24 Sektionen, lange Zeilen/Emoji/CJK/RTL ✓ im Review-Screenshot). **Kein Hörtest möglich:** echte Stimmaufnahme über Loop (✎ S13b) und LRC in externem Player (✎ S09) in dieser Session nicht abhörbar – LRC-Logik unverändert, per Unit-Tests abgedeckt; Hörtest durch Nutzer offen.
+>
+> **Performance (§2.5, Release-Build; Speicher/CPU am 0.1.0-Baseline-Build vor den Fixes gemessen, Kaltstart an beiden bestätigt):**
+>
+> | Metrik | Budget §2.5 | Gemessen |
+> |---|---|---|
+> | Kaltstart → Fenster responsiv | < 1,5 s | **109–214 ms** (3 Läufe 0.1.0, 2 Läufe 1.0.0, Portable 214 ms) |
+> | Import 4-min-MP3 (Decode; Peaks linear danach) | < 2 s | Decode **79 ms** |
+> | Raster-Analyse 4 min | < 3 s | **1,12 s** |
+> | Struktur-Analyse 4 min | < 5 s | **1,04 s** |
+> | 20-min-Audio: Decode / Raster / Struktur | – | 177 ms / 5,7 s / 5,4 s (linear, kein Absturz) |
+> | Phonetik warm, 100 Zeilen | < 20 ms | **0,14 ms** (Lexikonstart kalt 13,2 ms) |
+> | Tastendruck → Paint (Browser-Demo) | < 16 ms | 2,7–6,8 ms (Mock-Phonetik; Rust-Pfad async-entkoppelt, D43) |
+> | Speicher Leerlauf (Willkommen, kein Projekt) | – | Working Set ~98 MB (5-min-Track: nur gerechnet ~350 MB gesamt, nicht in der App gemessen) |
+> | CPU Leerlauf 10 s | ~0 % | **0,00 s** |
+> | Größen | – | Exe 49,8 MiB, NSIS **13,88 MiB**, MSI **19,98 MiB**, Portable-ZIP 19,7 MiB (11 Einträge) |
+>
+> **Editor lazy (✎ S14b, umgesetzt statt nur geprüft):** `LyricsEditor` per `React.lazy` im Workspace; dafür `editor-registry` ohne `@codemirror/state`-Wertimport (Selection als `{anchor}`-Spec) und Undo/Redo-Commands in `useAppCommands` per gecachtem Dynamic Import entkoppelt. Ergebnis: `dist/index.html` lädt `editor-vendor` (276 kB) **nicht** mehr vor (Start-JS −276 kB roh/−89 kB gzip), Chunk kommt erst mit offenem Projekt; `LyricsEditor`-Chunk 40 kB. Linker (`rust-lld`): geprüft – nicht konfiguriert, **kein Wechsel** (Builds/Kaltstart im Budget, MSVC-Link ausreichend; CI-Cache ohnehin wirksam).
+>
+> **Hilfe & Doku:** Tastenkürzel-Übersicht verifiziert vollständig (alle Registry-Befehle mit Kürzel erscheinen; Befehle ohne Kürzel sind reine Menü-/Umschalt-Befehle und haben nichts zu zeigen; Timeline-Sondertasten I/O/Pfeile stehen in der Anleitung). Neu: `docs/USER_GUIDE.de.md` + `.en.md` (Einstieg, Raster, Struktur, Schreiben/Reime/Flow, Karaoke/Bühne, Takes, KI inkl. Datenschutz, Präzise Analyse, Export, Projekte, Portable, Updates, Kürzel, A11y, Fehlersuche), **in der App** über Hilfe → „LWH-Hilfe“ (lazy geladener Dialog in der Oberflächensprache, Bundle-Ressourcen + in der Portable-ZIP), `README.md` final (Stand 1.0.0, Funktionen, `docs/screenshots/`), `docs/ARCHITECTURE.md` (Ist-Stand inkl. bekannter Grenzen). `pnpm notices` neu erzeugt (495/105, unverändert – keine neuen Abhängigkeiten).
+>
+> **Live-KI (`pnpm test:ai:live`, nur in-memory, Bericht redigiert):** Erster Voll-Lauf **49 ok / 3 FAIL** (alle Muse: Reasoning frisst das Ausgabebudget, `finish: length` ohne Text). Behoben: Budget-Basis 1024 → 2048 (Cap 8192) + einmaliger Retry mit doppeltem Budget nach leerer Antwort (D64) + Harness-Abbruchtest auch per Timeout (Muse sendet lange nur Reasoning-Deltas, Delta-getriggerter Abbruch feuerte nie; App-Abbruch per Token ist davon unberührt und wurde per Code verifiziert). Muse-Einzel-Läufe danach rotierend 12 ok/1 FAIL (Provider-Varianz) → **Finaler Voll-Lauf: 52 ok / 0 FAIL / 3 übersprungen (kein Schlüssel Anthropic/Gemini/Ollama), 163 s**. Erster Text-Delta: Z.ai ~1,0 s, Experiential <1–7 s, OpenAI 1,9–8,0 s, Muse 7–24 s.
+>
+> **Verifikation:** `pnpm check` grün (Vitest **68 Dateien / 551 Tests**, Rust-Workspace 296 Tests gelistet/3 ignored (Perf-Benchmark + Live-Harness), Clippy/Fmt/Lint/Typen/Format/Build ✓), `pnpm check:rust:no-ml` ✓, `pnpm bindings` ohne Diff, `pnpm test:ui` **136 passed**, `pnpm test:ui:review` **1208 passed**, `pnpm tauri build` (1.0.0) ✓, Portable-Smoke aus fremdem Unicode-Ordner („Fremder Ordner ä – 夜の街“: Start 214 ms, Fenster responsiv, `data/` wird daneben angelegt). Neue/geänderte Tests: B37-Verdrahtung, Hilfe-Dialog rendert, Truncated-Import-Guard, `silentAudio`-Code, KI-Urteil im Button-Label, Undo-Test wartet auf Lazy-Import.
+>
+> **Abweichungen:** (1) NVDA/VoiceOver-Hörtest mangels installiertem Screenreader nur strukturell – B42 an den Nutzer. (2) Echte Stimmaufnahme/LRC-Abspieltest ohne Hörmöglichkeit nicht ausgeführt (s. o.). (3) Voller Datenträger/schreibgeschützter Speicherort/40+ Sektionen/1000-Zeilen-UI-Stress nur per Code-Pfad bzw. Worst-Case-Demo abgedeckt, nicht physisch. (4) `silentAudio` als neuer Fehlercode (D64) – Bindings unverändert (Code ist String im IPC-Fehler). (5) Speicher mit 5-min-Track nur gerechnet, nicht in der App gemessen.
+>
+> **Hinweise für den Nutzer:** Tag `v1.0.0` pushen → Release-Workflow (Windows/macOS/Linux + Portable-ZIP) → Draft-Release veröffentlichen. Danach: NVDA-Durchlauf (B42), eine echte Stimmaufnahme über den Loop abhören (✎ S13b), einen LRC-Export in einem externen Player öffnen (✎ S09). macOS-Intel ohne ML bleibt bekannte Grenze (S15).
+
+> **Status:** ✅ erledigt (2026-12-10)
 
 ---
 
 ## 6. Backlog & Ideen (offen)
 
-Erledigte Einträge (B01, B15, B16, B18, B19, B20, B21, B22, B34, B35, B36) stehen im Archiv §6 bzw. im jeweiligen Erledigt-Block. KIs ergänzen hier Ideen, die sie nicht umgesetzt haben (mit Quelle „aus S1x“), **nächste freie Nummer B42**.
+Erledigte Einträge (B01, B15, B16, B18, B19, B20, B21, B22, B34, B35, B36, B37) stehen im Archiv §6 bzw. im jeweiligen Erledigt-Block. KIs ergänzen hier Ideen, die sie nicht umgesetzt haben (mit Quelle „aus S1x“), **nächste freie Nummer B44**.
 
 | ID | Idee | Quelle |
 |---|---|---|
@@ -928,11 +966,12 @@ Erledigte Einträge (B01, B15, B16, B18, B19, B20, B21, B22, B34, B35, B36) steh
 | B31 | Strukturerkennung per ML erneut prüfen, sobald ein permissiver, ONNX-fähiger Segmentierer ohne Source-Separation existiert | aus S14 |
 | B32 | Installierte Modelle gelegentlich erneut per SHA-256 prüfen statt nur über die Dateigröße | aus S14 |
 | B33 | „Denkt nach…“ als typisiertes Stream-Event im KI-Tab anzeigen (Reasoning-Deltas aus `ai::service` statt nur Text über `Channel<String>`; braucht Event-Typ + Bindings + `aiStore`) | aus S14d |
-| B37 | Worst-Case-Demo: Mock-Take ohne Datei zeigt „Datei fehlt“ + `console.warn` – Take-Fixture für `?demo=worst` im MockBackend ergänzen (nur Demo; S16) | aus S14e1 |
 | B38 | Weitere kontextuelle Tipps (Timing aufnehmen, Takes-Loop, KI einrichten) nur nach Nutzungsbeobachtung ergänzen – Zurückhaltung gegen Nagging (S14e2 hat drei Tipps + Willkommens-Hinweise gebaut, D60) | aus S14e2 |
 | B39 | Windows-Codesignatur (z. B. Azure Trusted Signing) gegen SmartScreen-Warnungen; macOS-Signatur/Notarisierung über die vorbereiteten `APPLE_*`-Secrets aktivieren | aus S15 |
 | B40 | Portable-ZIP auch für macOS (`.app` + `portable.flag` daneben) und ein Linux-Portable-Archiv (AppImage + Marker) im Release-Workflow | aus S15 |
 | B41 | KI-Kontext: Reimpartner-Erkennung für ABCB/AABCCB und Silbenziel über Abschnittsgrenzen hinweg (z. B. Hook-Wiederholung), Bildsprache per Wortarten-Lexikon statt Großschreibung/Wiederholung | aus S15 |
+| B42 | Screenreader-Hörtest durch Nutzer: NVDA (Windows) bzw. VoiceOver (macOS) alle Live-Ansagen (Cursorzeile, Analyse-Fortschritt/-Stufen, KI-Status, ML-Download, Update-Banner, Import) einmal durchhören – S16 war strukturell (Live-Regionen, Labels, Tastatur-Lauf in der Demo), kein NVDA auf der Dev-Maschine installiert (aus S16) | aus S16 |
+| B43 | Windows-Hochkontrast (`forced-colors`): Canvas-Wellenform/-Timeline bleibt unverändert gezeichnet (S16: Fokus-Rahmen folgt `Highlight`); prüfen, ob Wellenform/Playhead im HC-Modus kenntlich verstärkt werden müssen (aus S16) | aus S16 |
 
 ---
 

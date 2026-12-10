@@ -133,11 +133,16 @@ describe('AiTab (S12)', () => {
     await user.click(screen.getByRole('button', { name: 'Next Line' }));
     const first = (await screen.findAllByRole('button', { name: /Insert:/ }))[0];
     if (!first) throw new Error('no insert button rendered');
-    const label = first.getAttribute('aria-label') ?? '';
+    const suggestion = useAiStore.getState().suggestions[0];
+    if (!suggestion) throw new Error('no suggestion in store');
+    // S16 a11y: the button label carries the syllable verdict for screen
+    // readers (its aria-label replaces the visible badge text).
+    if (suggestion.targetSyllables !== null) {
+      expect(first.getAttribute('aria-label')).toContain('Syllable target');
+    }
     await user.click(first);
     expect(screen.getByText(/Suggestion inserted|Vorschlag eingefügt/)).toBeInTheDocument();
-    const insertedText = label.replace(/^Insert:\s*/, '');
-    expect(document.body.textContent).toContain(insertedText);
+    expect(document.body.textContent).toContain(suggestion.text);
   });
 
   it('cancels on a free Esc but not on one a popover or editor claimed (S13b)', async () => {

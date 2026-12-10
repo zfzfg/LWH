@@ -32,6 +32,7 @@ export async function createBackend(inTauri: boolean = isTauri()): Promise<Backe
         aiDefaultProviderId: worst.WORST_CASE_AI_PROVIDER.id,
       },
       aiKeys: { [worst.WORST_CASE_AI_PROVIDER.id]: 'demo-key' },
+      takeFiles: worst.WORST_CASE_TAKE_FILES,
       pickedAudioFile: worst.WORST_CASE_AUDIO_PATH,
       // Import stalls at each stage so the progress view can be inspected.
       importStepMs: 60_000,

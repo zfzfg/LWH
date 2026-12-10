@@ -23,6 +23,7 @@ const LONG_LINES = [
   'Kurz.',
   'Zwischen 🌧️ und 🌙 schreib ich Zeilen, die keiner versteht – außer dir',
   '夜の街で、ビートに合わせて言葉を探す',
+  'وفي منتصف الليل أكتب على الإيقاع (RTL-Testzeile für S16)',
   '',
   'and sometimes the verse just keeps going and going because the flow refuses to stop at the end of the bar',
 ].join('\n');
@@ -154,6 +155,15 @@ export const WORST_CASE_INPUT_DEVICES: InputDeviceInfo[] = [
     name: 'Line-In (Focusrite Scarlett 18i20 3rd Gen USB Audio Interface – Eingang 1)',
     isDefault: false,
   },
+];
+
+/**
+ * Mock take files of the worst-case project (S16/B37): mirror of
+ * `mockTakesDir('worst-case-project', null)` + the demo take file name.
+ * `demo.test.ts` guards this against the mock's own resolution.
+ */
+export const WORST_CASE_TAKE_FILES: string[] = [
+  '(demo)/user/takes/worst-case-project/demo-take-01.wav',
 ];
 
 export const WORST_CASE_AUDIO_PATH =

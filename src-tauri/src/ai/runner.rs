@@ -48,9 +48,11 @@ pub fn resolve_model(config: &AiProviderConfig, request: &AiRunRequest) -> Strin
 }
 
 /// Output-token budget for `count` suggestions (plus reasoning headroom:
-/// reasoning tokens count against the same limit at GLM/OpenAI, live S14d).
+/// reasoning tokens count against the same limit at GLM/OpenAI/Muse, live
+/// S14d and S16 – the base was raised in S16 after Muse hit `finish:
+/// length` with reasoning-only replies at the old budget).
 pub fn output_limit_for(count: u32) -> u32 {
-    1024u32.saturating_add(count.saturating_mul(512)).min(8192)
+    2048u32.saturating_add(count.saturating_mul(512)).min(8192)
 }
 
 /// Builds the service call for one task (profile-aware temperature).
@@ -103,13 +105,29 @@ pub async fn run_task(
         requested_temperature,
         output_limit_for(count),
     );
-    // One bounded retry for the provider flakiness observed live (S14d):
-    // a stream that ends completely empty (no text at all) is retried
-    // exactly once; genuine errors and reasoning-only replies are not.
+    // One bounded retry for the provider flakiness observed live (S14d/S16):
+    // a stream that ends without any text (empty reply, including the
+    // reasoning-only `finish: length` shape) is retried exactly once with a
+    // doubled output budget (capped) – reasoning may have eaten the first
+    // limit (Muse live runs, S16). Genuine errors are not retried.
     let reply = match service.stream_chat(&call, token, on_delta).await {
         Ok(reply) => reply,
         Err(AiError::BadResponse(message)) if message.contains("empty reply") => {
-            service.stream_chat(&call, token, on_delta).await?
+            let retry_limit = call.output_limit.saturating_mul(2).min(8192);
+            if retry_limit > call.output_limit {
+                let retry = chat_call(
+                    config,
+                    api_key,
+                    &model,
+                    &system,
+                    &user,
+                    requested_temperature,
+                    retry_limit,
+                );
+                service.stream_chat(&retry, token, on_delta).await?
+            } else {
+                service.stream_chat(&call, token, on_delta).await?
+            }
         }
         Err(err) => return Err(err),
     };
@@ -234,9 +252,9 @@ mod tests {
 
     #[test]
     fn output_limits_stay_bounded() {
-        assert_eq!(output_limit_for(1), 1536);
-        assert_eq!(output_limit_for(3), 2560);
-        assert_eq!(output_limit_for(10), 6144);
+        assert_eq!(output_limit_for(1), 2560);
+        assert_eq!(output_limit_for(3), 3584);
+        assert_eq!(output_limit_for(10), 7168);
         assert!(output_limit_for(u32::MAX) <= 8192);
     }
 

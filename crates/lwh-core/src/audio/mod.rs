@@ -116,6 +116,15 @@ pub fn import_audio_file(
         });
     })?;
 
+    // A header-only/truncated file can decode to (almost) zero frames
+    // without a decoder error (S16 edge audit) – importing it would strand
+    // the user in a 0-second project, so reject it here with a clear message.
+    if decoded.samples.is_empty() || decoded.metadata.duration_sec < 0.05 {
+        return Err(crate::Error::CorruptFile(
+            "audio file contains no usable samples (empty or truncated)".into(),
+        ));
+    }
+
     if cancel.load(std::sync::atomic::Ordering::Relaxed) {
         return Err(crate::Error::Cancelled);
     }
@@ -192,6 +201,55 @@ mod tests {
         assert!(!imported.playback_samples.is_empty());
         assert!(!imported.peaks.levels.is_empty());
         assert_eq!(stages.last().map(|s| s.percent), Some(100));
+    }
+
+    /// Minimal PCM16 WAV with a declared data size but (almost) no payload:
+    /// decoders happily yield a handful of frames, so the import pipeline
+    /// itself must reject the file instead of opening a 0-second project.
+    fn truncated_wav(payload_bytes: usize, declared_bytes: u32) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        bytes.extend_from_slice(b"RIFF");
+        bytes.extend_from_slice(&(36 + declared_bytes).to_le_bytes());
+        bytes.extend_from_slice(b"WAVE");
+        bytes.extend_from_slice(b"fmt ");
+        bytes.extend_from_slice(&16u32.to_le_bytes());
+        bytes.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        bytes.extend_from_slice(&1u16.to_le_bytes()); // mono
+        bytes.extend_from_slice(&8000u32.to_le_bytes());
+        bytes.extend_from_slice(&16000u32.to_le_bytes()); // byte rate
+        bytes.extend_from_slice(&2u16.to_le_bytes()); // block align
+        bytes.extend_from_slice(&16u16.to_le_bytes()); // bits per sample
+        bytes.extend_from_slice(b"data");
+        bytes.extend_from_slice(&declared_bytes.to_le_bytes());
+        bytes.extend(std::iter::repeat_n(0u8, payload_bytes));
+        bytes
+    }
+
+    #[test]
+    fn import_rejects_truncated_wav_without_usable_samples() {
+        let dir = tempfile::tempdir().unwrap();
+        // The fully empty file already fails inside the decoder; the tiny
+        // one decodes to a handful of frames and must be stopped by the
+        // import guard (this is the S16 regression case).
+        for (name, payload, declared, fragment) in [
+            ("empty.wav", 0usize, 0u32, "no playable frames"),
+            ("tiny.wav", 40, 4000, "no usable samples"),
+        ] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, truncated_wav(payload, declared)).unwrap();
+            let cancel = AtomicBool::new(false);
+            let result = import_audio_file(&path, 48_000, 2, &cancel, &mut |_| {});
+            let err = result.expect_err("truncated WAV must be rejected at import");
+            assert_eq!(
+                err.code(),
+                crate::ErrorCode::CorruptFile,
+                "{name} must surface as corruptFile, got: {err}"
+            );
+            assert!(
+                err.to_string().contains(fragment),
+                "{name} must be rejected with '{fragment}', got: {err}"
+            );
+        }
     }
 
     #[test]

@@ -738,6 +738,7 @@
       "hint": "Name, Farbe und Takte pro Zeile für neue Sektionen. Bestehende Sektionen behalten ihre Namen; Projekte bleiben mit anderen LWH-Installationen kompatibel.",
       "colorFor": "Farbe für {{kind}}",
       "nameFor": "Name für {{kind}}",
+      "nameHint": "Enter oder Verlassen bestätigt, Esc stellt den gespeicherten Namen wieder her.",
       "barsFor": "Takte pro Zeile für {{kind}}",
       "resetFor": "{{kind}} zurücksetzen",
       "barsHalf": "½ Takt",
@@ -788,6 +789,8 @@
     "unsupportedFormatWithFile": "LWH kann „{{file}}“ nicht öffnen. Unterstützt werden MP3, WAV, FLAC, OGG, AAC/M4A, Opus und AIFF.",
     "corruptFile": "LWH konnte diese Audiodatei nicht öffnen – sie ist vielleicht beschädigt. Exportiere sie probehalber neu als WAV, FLAC oder MP3.",
     "corruptFileWithFile": "LWH konnte „{{file}}“ nicht öffnen – die Datei ist vielleicht beschädigt. Exportiere sie probehalber neu als WAV, FLAC oder MP3.",
+    "silentAudio": "In dieser Datei ist keine Musik zu hören (Stille) – LWH kann dazu kein Tempo erkennen. Prüfe, ob sie wirklich den Beat enthält.",
+    "silentAudioWithFile": "„{{file}}“ enthält keine erkennbare Musik (Stille) – prüfe, ob die Datei wirklich den Beat enthält.",
     "tooLong": "Diese Audiodatei ist länger als 60 Minuten. Kürze oder teile den Track vor dem Import.",
     "tooLongWithFile": "„{{file}}“ ist länger als 60 Minuten. Kürze oder teile den Track vor dem Import.",
     "cancelled": "Die Anfrage wurde abgebrochen.",
@@ -1025,5 +1028,11 @@
     "notices": "Lizenzen von Drittanbietern",
     "noticesLoading": "Lizenzhinweise werden geladen…",
     "noticesFailed": "Die Lizenzhinweise konnten nicht geladen werden. Sie liegen auch als THIRD_PARTY_NOTICES im Programmordner."
+  },
+  "guide": {
+    "description": "Anleitung zu LWH: Einstieg, Raster, Schreiben, Karaoke, Aufnahme, KI, Export, Portable und Updates.",
+    "loading": "Anleitung wird geladen…",
+    "failed": "Die Anleitung konnte nicht geladen werden. Sie liegt auch als USER_GUIDE im Programmordner.",
+    "close": "Schließen"
   }
 }

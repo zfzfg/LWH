@@ -523,6 +523,8 @@ async fn run_provider(
             let token = service.begin(&request_id);
             let cancelled_at: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
             let slot = Arc::clone(&cancelled_at);
+            let timeout_slot = Arc::clone(&cancelled_at);
+            let timeout_id = request_id.clone();
             let cancel_id = request_id.clone();
             let service_ref = service;
             let mut on_delta = move |_delta: &str| {
@@ -536,7 +538,37 @@ async fn run_provider(
                 }
             };
             let started = Instant::now();
-            let result = run_task(service, config, key_ref, &request, &token, &mut on_delta).await;
+            // Reasoning-heavy providers (Muse, S16) may not emit a text delta
+            // for a long time – the delta-triggered cancel above would never
+            // fire and the run would end as „empty reply“ instead of testing
+            // cancellation. Like a user pressing Esc, also cancel after a
+            // timeout without any delta (the service polls the token per
+            // stream slice, reasoning events included).
+            let mut run_fut = Box::pin(run_task(
+                service,
+                config,
+                key_ref,
+                &request,
+                &token,
+                &mut on_delta,
+            ));
+            let mut no_delta_timeout =
+                Box::pin(tokio::time::sleep(std::time::Duration::from_secs(15)));
+            let result = tokio::select! {
+                r = &mut run_fut => r,
+                _ = &mut no_delta_timeout => {
+                    {
+                        let mut guard = timeout_slot
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        if guard.is_none() {
+                            *guard = Some(Instant::now());
+                        }
+                    }
+                    service.cancel(&timeout_id);
+                    run_fut.await
+                }
+            };
             service.finish(&request_id, &token);
             requests += 1;
             let elapsed = started.elapsed().as_millis();

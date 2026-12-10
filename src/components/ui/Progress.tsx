@@ -17,7 +17,7 @@ export function Progress({ value, className, ...props }: ProgressProps) {
     >
       <ProgressPrimitive.Indicator
         className={cn(
-          'h-full w-full origin-left bg-ink transition-transform duration-200 ease-out',
+          'h-full w-full origin-left bg-ink transition-transform duration-200 ease-out motion-reduce:transition-none',
           value === null && 'lwh-skeleton',
         )}
         style={{ transform: `scaleX(${String((value ?? 100) / 100)})` }}

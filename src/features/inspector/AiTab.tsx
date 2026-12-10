@@ -59,14 +59,22 @@ function SuggestionRow({
   onInsert: (suggestion: AiSuggestion) => void;
 }) {
   const { t } = useTranslation();
+  // The insert button's aria-label replaces its content for screen readers,
+  // so the syllable verdict must ride along in the label (S16 a11y audit);
+  // the badge itself keeps the same text plus a hover title.
+  const syllableVerdict =
+    suggestion.targetSyllables !== null
+      ? t(suggestion.matchesSyllables ? 'aiTab.syllableMatch' : 'aiTab.syllableMiss', {
+          min: Math.max(1, suggestion.targetSyllables - suggestion.syllableTolerance),
+          max: suggestion.targetSyllables + suggestion.syllableTolerance,
+        })
+      : null;
   const syllableBadge =
     suggestion.targetSyllables !== null ? (
       <span
+        aria-label={syllableVerdict ?? undefined}
         className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong px-1.5 text-caption text-fg-2"
-        title={t(suggestion.matchesSyllables ? 'aiTab.syllableMatch' : 'aiTab.syllableMiss', {
-          min: Math.max(1, suggestion.targetSyllables - suggestion.syllableTolerance),
-          max: suggestion.targetSyllables + suggestion.syllableTolerance,
-        })}
+        title={syllableVerdict ?? undefined}
       >
         {suggestion.matchesSyllables ? (
           <Check className="size-3 text-success" strokeWidth={1.75} aria-hidden />
@@ -99,7 +107,7 @@ function SuggestionRow({
     <li>
       <button
         type="button"
-        aria-label={`${t('aiTab.insert')}: ${suggestion.text}`}
+        aria-label={`${t('aiTab.insert')}: ${suggestion.text}${syllableVerdict ? ` · ${syllableVerdict}` : ''}`}
         onClick={() => {
           onInsert(suggestion);
         }}

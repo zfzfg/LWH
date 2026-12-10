@@ -34,6 +34,9 @@ pub enum Error {
     /// The file is damaged or contains no playable audio.
     #[error("corrupt audio file: {0}")]
     CorruptFile(String),
+    /// The audio is playable but silent – no onsets to analyse (S16).
+    #[error("silent audio file: {0}")]
+    SilentAudio(String),
     /// The audio track exceeds the maximum supported duration.
     #[error("audio exceeds maximum duration ({duration_sec}s > {max_sec}s)")]
     TooLong {
@@ -79,6 +82,7 @@ impl Error {
             Self::NotFound(_) => ErrorCode::NotFound,
             Self::UnsupportedFormat(_) => ErrorCode::UnsupportedFormat,
             Self::CorruptFile(_) => ErrorCode::CorruptFile,
+            Self::SilentAudio(_) => ErrorCode::SilentAudio,
             Self::TooLong { .. } => ErrorCode::TooLong,
             Self::Cancelled => ErrorCode::Cancelled,
             Self::AudioDevice(_) => ErrorCode::AudioDevice,
@@ -115,6 +119,8 @@ pub enum ErrorCode {
     UnsupportedFormat,
     /// See [`Error::CorruptFile`].
     CorruptFile,
+    /// See [`Error::SilentAudio`].
+    SilentAudio,
     /// See [`Error::TooLong`].
     TooLong,
     /// See [`Error::Cancelled`].
@@ -142,6 +148,7 @@ impl ErrorCode {
             Self::NotFound => "notFound",
             Self::UnsupportedFormat => "unsupportedFormat",
             Self::CorruptFile => "corruptFile",
+            Self::SilentAudio => "silentAudio",
             Self::TooLong => "tooLong",
             Self::Cancelled => "cancelled",
             Self::AudioDevice => "audioDevice",

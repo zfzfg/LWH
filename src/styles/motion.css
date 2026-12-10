@@ -101,6 +101,10 @@
   .lwh-press:active:not(:disabled):not([aria-disabled='true']) {
     transform: none;
   }
+  /* Spinners stop turning; the label next to them carries the state (S16). */
+  .animate-spin {
+    animation: none;
+  }
   .lwh-popover[data-state='open'],
   .lwh-dialog[data-state='open'],
   .lwh-tooltip[data-state='delayed-open'] {

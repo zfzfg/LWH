@@ -217,7 +217,9 @@ export function GridPopover({ project }: { project: Project }) {
         >
           {running ? (
             <div className="flex flex-col gap-2">
-              <p className="text-body text-fg-1">{stageLabel}</p>
+              <p role="status" className="text-body text-fg-1">
+                {stageLabel}
+              </p>
               <Progress value={percent} aria-label={t('grid.analyzing')} />
               <div>
                 <Button

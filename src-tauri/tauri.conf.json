@@ -41,6 +41,8 @@
     "resources": {
       "resources/de_synonyms.tsv": "resources/de_synonyms.tsv",
       "../LICENSE": "LICENSE",
+      "../docs/USER_GUIDE.de.md": "USER_GUIDE.de.md",
+      "../docs/USER_GUIDE.en.md": "USER_GUIDE.en.md",
       "../docs/THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
       "../target/licenses/THIRD_PARTY_LICENSES.txt": "THIRD_PARTY_LICENSES.txt"
     },

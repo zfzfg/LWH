@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ExportDialog } from '@/features/export/ExportDialog';
+import { UserGuideDialog } from '@/features/help/UserGuideDialog';
 import { DropOverlay } from '@/features/import/DropOverlay';
 import { ImportProgressView } from '@/features/import/ImportProgressView';
 import { useAudioBridge } from '@/features/import/useAudioBridge';
@@ -33,6 +34,7 @@ export function MainApp() {
   const importProgress = useAudioStore((s) => s.importProgress);
   const liveAnnouncement = useAudioStore((s) => s.liveAnnouncement);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
 
@@ -43,6 +45,9 @@ export function MainApp() {
     },
     () => {
       setExportOpen(true);
+    },
+    () => {
+      setGuideOpen(true);
     },
   );
   useUpdates(backend, () => {
@@ -110,6 +115,7 @@ export function MainApp() {
 
       <DropOverlay />
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      <UserGuideDialog open={guideOpen} onOpenChange={setGuideOpen} />
       {project && <ExportDialog open={exportOpen} onOpenChange={setExportOpen} project={project} />}
       <ProjectPrompts />
       <ChangelogDialog />

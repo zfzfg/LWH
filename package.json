@@ -1,7 +1,7 @@
 {
   "name": "lwh",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "LWH (Lyrics Write Helper) – write lyrics on top of a beat",
   "license": "MIT",
   "author": "Collin Lerche (zfzfg)",

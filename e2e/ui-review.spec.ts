@@ -95,6 +95,18 @@ async function waitForBanner(page: Page) {
   await page.getByTestId('update-banner').waitFor({ timeout: 15_000 });
 }
 
+/** „LWH-Hilfe“ is menu-only; the mock exposes the menu action (S16). */
+async function openUserGuide(page: Page) {
+  await page.waitForFunction(() => '__lwhMenu' in globalThis);
+  await page.evaluate(() => {
+    (globalThis as unknown as { __lwhMenu: (id: string) => void }).__lwhMenu('help.userGuide');
+  });
+  await page
+    .getByText(/Tempo und Takt-Raster korrigieren|Correcting Tempo and Bar Grid/)
+    .first()
+    .waitFor();
+}
+
 /** „Über LWH“ is menu-only; the mock exposes the menu action (S15). */
 async function openAbout(page: Page, notices: boolean) {
   await page.waitForFunction(() => '__lwhMenu' in globalThis);
@@ -440,6 +452,12 @@ const SCENES: Scene[] = [
     window: 'main',
     url: '/?demo=1&portable=1&platform=windows',
     prepare: (page) => openAbout(page, true),
+  },
+  {
+    name: 'user-guide-dialog',
+    window: 'main',
+    url: '/?demo=1&platform=windows',
+    prepare: (page) => openUserGuide(page),
   },
   // ── Settings window ───────────────────────────────────────────────────
   { name: 'settings-general', window: 'settings', url: '/?worst=1&platform=windows#/settings' },

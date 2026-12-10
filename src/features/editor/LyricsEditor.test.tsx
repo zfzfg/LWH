@@ -169,7 +169,7 @@ describe('LyricsEditor (S07)', () => {
     expect(focusedEditor()?.sectionId).toBe(sectionId(3));
   });
 
-  it('routes Undo to the focused editor history, otherwise to the global history', () => {
+  it('routes Undo to the focused editor history, otherwise to the global history', async () => {
     renderEditor();
     const verse = view(1);
     const original = verse.state.doc.toString();
@@ -181,7 +181,11 @@ describe('LyricsEditor (S07)', () => {
     act(() => {
       executeCommand('edit.undo', 'menu');
     });
-    expect(verse.state.doc.toString()).toBe(original);
+    // The editor history commands load lazily (S16) – the undo lands a
+    // microtask later, still before the next paint for the user.
+    await waitFor(() => {
+      expect(verse.state.doc.toString()).toBe(original);
+    });
     expect(project().sections[1]?.lyrics).toBe(original);
   });
 

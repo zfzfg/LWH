@@ -1994,9 +1994,14 @@ pub fn analyze_features(
     let fps = f64::from(features.sample_rate) / features.hop_size as f64;
     let onset = normalise_envelope(&features.onset_total);
     let onset_low = normalise_envelope(&features.onset_low);
-    if features.frame_count < 16 || onset.iter().all(|v| *v <= 0.01) {
-        return Err(Error::CorruptFile(
-            "audio has no detectable onsets (silence?)".into(),
+    if features.frame_count < 16 {
+        return Err(Error::CorruptFile("audio is too short to analyse".into()));
+    }
+    if onset.iter().all(|v| *v <= 0.01) {
+        // Playable but silent: the file is not damaged, there is simply no
+        // beat to find – say so with its own code (S16 edge audit).
+        return Err(Error::SilentAudio(
+            "audio has no detectable onsets (silence)".into(),
         ));
     }
 
@@ -2744,7 +2749,9 @@ mod tests {
         let samples = vec![0.0f32; SR as usize * 4];
         let cancel = AtomicBool::new(false);
         let err = analyze_grid(&samples, SR, &cancel, &mut |_| {}).unwrap_err();
-        assert_eq!(err.code(), crate::ErrorCode::CorruptFile);
+        // S16: playable silence gets its own code, not „corrupt file“.
+        assert_eq!(err.code(), crate::ErrorCode::SilentAudio);
+        assert_eq!(err.code().as_str(), "silentAudio");
     }
 
     #[test]

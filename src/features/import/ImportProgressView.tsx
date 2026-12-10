@@ -1,5 +1,5 @@
 import { AlertCircle } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Progress } from '@/components/ui/Progress';
@@ -34,22 +34,61 @@ export function ImportProgressView({
   const { t } = useTranslation();
   const stage = progress?.stage ?? 'hashing';
   const percent = Math.min(100, Math.max(0, Math.round(progress?.percent ?? 0)));
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  // Modal overlay (S16 a11y audit): move focus into the dialog on open, keep
+  // Tab inside it and restore the previous focus on close – the background
+  // workspace must not stay reachable behind the scrim.
+  useEffect(() => {
+    if (!overlay) return;
+    const container = containerRef.current;
+    if (!container) return;
+    const previous = document.activeElement as HTMLElement | null;
+    container
+      .querySelector<HTMLElement>('button, [href], input, [tabindex]:not([tabindex="-1"])')
+      ?.focus();
+    return () => {
+      if (previous && document.contains(previous)) previous.focus();
+    };
+  }, [overlay]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.defaultPrevented) {
         event.preventDefault();
         onCancel();
+        return;
+      }
+      // Focus trap for the modal overlay (window-level, like Esc above).
+      if (!overlay || event.key !== 'Tab') return;
+      const container = containerRef.current;
+      if (!container) return;
+      const focusable = Array.from(
+        container.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), [href], input:not(:disabled), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!first || !last) return;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [onCancel]);
+  }, [onCancel, overlay]);
 
   return (
     <div
+      ref={containerRef}
       className={cn(
         'flex w-full items-center justify-center p-8',
         overlay ? 'fixed inset-0 z-30 bg-scrim' : 'h-full bg-window',
@@ -73,7 +112,7 @@ export function ImportProgressView({
             {t('import.title', { file: fileName })}
           </h1>
           <div className="flex items-center justify-between text-footnote text-fg-2">
-            <span>{t(`import.stages.${stage}`)}</span>
+            <span role="status">{t(`import.stages.${stage}`)}</span>
             <span className="tabular font-mono">{t('units.percent', { value: percent })}</span>
           </div>
         </div>

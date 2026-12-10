@@ -152,6 +152,8 @@ export interface MockBackendOptions {
   recents?: RecentProjectEntry[];
   /** Delay between simulated import stages in ms (default 0; review screenshots, S14e). */
   importStepMs?: number;
+  /** Extra simulated take WAV paths that "exist on disk" (worst-case demo, S16/B37). */
+  takeFiles?: string[];
 }
 
 /** Sanitizes a project id to one path segment (mirrors Rust `AppPaths`). */
@@ -591,6 +593,9 @@ export class MockBackend implements Backend {
     this.mlInstalled = new Set(options.mlInstalled ?? storedModels);
     // The demo project's seeded take exists on the simulated disk (S13).
     this.takeFiles.add(`${mockTakesDir('demo-project', null)}/demo-take-01.wav`);
+    // The worst-case demo project carries the same take file name under its
+    // own project id (S16/B37) – without this seed it showed „Datei fehlt“.
+    for (const takeFile of options.takeFiles ?? []) this.takeFiles.add(takeFile);
     const storedSettings = this.persist ? loadStored() : {};
     this.settings = {
       ...DEFAULT_SETTINGS,

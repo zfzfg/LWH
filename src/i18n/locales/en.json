@@ -738,6 +738,7 @@
       "hint": "Name, color and bars per line for new sections. Existing sections keep their names; projects stay compatible with other LWH installations.",
       "colorFor": "Color for {{kind}}",
       "nameFor": "Name for {{kind}}",
+      "nameHint": "Enter or leaving commits, Esc restores the saved name.",
       "barsFor": "Bars per line for {{kind}}",
       "resetFor": "Reset {{kind}}",
       "barsHalf": "½ Bar",
@@ -788,6 +789,8 @@
     "unsupportedFormatWithFile": "LWH can’t open “{{file}}”. Supported formats are MP3, WAV, FLAC, OGG, AAC/M4A, Opus and AIFF.",
     "corruptFile": "LWH couldn’t decode this audio file — it may be damaged. Try re-exporting it as WAV, FLAC or MP3.",
     "corruptFileWithFile": "LWH couldn’t decode “{{file}}” — the file may be damaged. Try re-exporting it as WAV, FLAC or MP3.",
+    "silentAudio": "There is no music in this file (silence) — LWH cannot detect a tempo from it. Check that it really contains the beat.",
+    "silentAudioWithFile": "“{{file}}” contains no detectable music (silence) — check that it really contains the beat.",
     "tooLong": "This audio file is longer than 60 minutes. Trim or split the track before importing.",
     "tooLongWithFile": "“{{file}}” is longer than 60 minutes. Trim or split the track before importing.",
     "cancelled": "The request was cancelled.",
@@ -1025,5 +1028,11 @@
     "notices": "Third-Party Licenses",
     "noticesLoading": "Loading license notices…",
     "noticesFailed": "The license notices couldn’t be loaded. They are also included as THIRD_PARTY_NOTICES in the program folder."
+  },
+  "guide": {
+    "description": "Guide to LWH: getting started, grid, writing, karaoke, recording, AI, export, portable and updates.",
+    "loading": "Loading guide…",
+    "failed": "The guide could not be loaded. It is also included as USER_GUIDE in the program folder.",
+    "close": "Close"
   }
 }

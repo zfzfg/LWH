@@ -375,7 +375,7 @@ export function StructureSidebar({ project }: { project: Project }) {
             )}
             {analyzing && structureProgress && (
               <div className="px-2 pb-2">
-                <p className="pb-1 text-footnote text-fg-2">
+                <p role="status" className="pb-1 text-footnote text-fg-2">
                   {t(`grid.stages.${structureProgress.stage}`)}
                 </p>
                 <Progress

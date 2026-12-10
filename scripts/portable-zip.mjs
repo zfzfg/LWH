@@ -50,6 +50,9 @@ copy(path.join(ROOT, 'src-tauri', 'resources', 'de_synonyms.tsv'), 'resources/de
 copy(path.join(ROOT, 'src-tauri', 'portable', 'LIESMICH-portable.txt'), 'LIESMICH-portable.txt');
 copy(path.join(ROOT, 'LICENSE'), 'LICENSE.txt');
 copy(path.join(ROOT, 'docs', 'THIRD_PARTY_NOTICES.md'), 'THIRD_PARTY_NOTICES.md');
+// User guides (S16): bundle resources next to the executable as well.
+copy(path.join(ROOT, 'docs', 'USER_GUIDE.de.md'), 'USER_GUIDE.de.md');
+copy(path.join(ROOT, 'docs', 'USER_GUIDE.en.md'), 'USER_GUIDE.en.md');
 copy(licenses, 'THIRD_PARTY_LICENSES.txt');
 fs.writeFileSync(
   path.join(folder, 'portable.flag'),
@@ -81,6 +84,8 @@ for (const needed of [
   'portable.flag',
   'LIESMICH-portable.txt',
   'resources/de_synonyms.tsv',
+  'USER_GUIDE.de.md',
+  'USER_GUIDE.en.md',
 ]) {
   if (!listing.some((entry) => entry.endsWith(needed))) {
     console.error(`portable ZIP is missing ${needed}`);

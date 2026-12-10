@@ -207,3 +207,11 @@
     --lwh-selection: color-mix(in srgb, var(--lwh-ink) 45%, transparent);
   }
 }
+
+/* Windows forced colours (High Contrast): keep the keyboard focus visible in
+   the system highlight colour; canvas artwork stays as drawn (S16 note). */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: Highlight;
+  }
+}

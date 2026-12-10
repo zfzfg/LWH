@@ -1,4 +1,4 @@
-import { redo as editorRedo, undo as editorUndo } from '@codemirror/commands';
+import type * as CodeMirrorCommandsModule from '@codemirror/commands';
 import { useEffect, useState } from 'react';
 import { focusedEditor } from '@/features/editor/cm/editor-registry';
 import type { Backend } from '@/lib/backend';
@@ -17,6 +17,16 @@ import {
 import { useProjectStore } from '@/store/projectStore';
 import { topRedoLabelKey, topUndoLabelKey, useHistoryStore } from '@/store/historyStore';
 
+// CodeMirror commands load lazily with the editor (S16): this app-level
+// module must not pull the editor vendor chunk into the start-up load. By
+// the time an editor is focused, the chunk is already cached from the
+// workspace, so the import resolves immediately.
+let codeMirrorCommands: Promise<typeof CodeMirrorCommandsModule> | null = null;
+function loadCodeMirrorCommands() {
+  codeMirrorCommands ??= import('@codemirror/commands');
+  return codeMirrorCommands;
+}
+
 /**
  * Commands that exist independently of an open project: settings, quit, edit
  * routing, window and help actions. Project commands register in their features.
@@ -25,6 +35,7 @@ export function useAppCommands(
   backend: Backend,
   openShortcuts: () => void,
   openExport: () => void = () => undefined,
+  openGuide: () => void = () => undefined,
 ): void {
   const platform = usePlatform();
   const mac = platform === 'macos';
@@ -73,20 +84,24 @@ export function useAppCommands(
   // their stack is empty (and no text field owns the key).
   useCommand(
     'edit.undo',
-    () => {
+    async () => {
       const editor = focusedEditor();
-      if (editor) editorUndo(editor.view);
-      else if (focusedTextEntry()) runEditAction('undo');
+      if (editor) {
+        const { undo } = await loadCodeMirrorCommands();
+        undo(editor.view);
+      } else if (focusedTextEntry()) runEditAction('undo');
       else useHistoryStore.getState().undo();
     },
     { enabled: canUndo || textFocused, labelKey: undoLabelKey ?? topUndoLabelKey() },
   );
   useCommand(
     'edit.redo',
-    () => {
+    async () => {
       const editor = focusedEditor();
-      if (editor) editorRedo(editor.view);
-      else if (focusedTextEntry()) runEditAction('redo');
+      if (editor) {
+        const { redo } = await loadCodeMirrorCommands();
+        redo(editor.view);
+      } else if (focusedTextEntry()) runEditAction('redo');
       else useHistoryStore.getState().redo();
     },
     { enabled: canRedo || textFocused, labelKey: redoLabelKey ?? topRedoLabelKey() },
@@ -102,5 +117,6 @@ export function useAppCommands(
   useCommand('window.maximize', () => backend.toggleMaximizeWindow(), { enabled: !mac });
 
   useCommand('help.shortcuts', openShortcuts);
+  useCommand('help.userGuide', openGuide);
   useCommand('help.openLogFolder', () => backend.openFolder('logs'));
 }

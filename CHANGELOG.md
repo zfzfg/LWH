@@ -9,6 +9,43 @@ wird beim Release zu den Release-Notes auf GitHub und im Update-Hinweis der App
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-10
+
+Erste stabile Version – Abschlussprüfung (S16) über dem Stand von 0.1.0:
+Barrierefreiheit, Robustheit, Leistung und Dokumentation nachgeschärft,
+Version als 1.0.0 markiert.
+
+### Neu
+
+- **Hilfe in der App:** „LWH-Hilfe“ im Hilfe-Menü öffnet die vollständige
+  Benutzeranleitung (Deutsch/Englisch) in einem Dialog – offline verfügbar,
+  auch in der portablen Version (`docs/USER_GUIDE.de.md` / `.en.md`,
+  `docs/ARCHITECTURE.md`).
+- **Schnellerer Start:** Der Lyrics-Editor (CodeMirror) wird erst geöffnet,
+  wenn ein Projekt offen ist; der Willkommensbildschirm lädt ihn nicht mehr.
+- **Klare Meldungen bei Stille:** Eine Datei ohne erkennbare Musik meldet
+  jetzt „Stille“ statt „beschädigt“; leere/abgeschnittene Dateien werden
+  beim Import sauber abgelehnt statt als 0-Sekunden-Projekt zu öffnen.
+
+### Behoben / Verbessert
+
+- **Barrierefreiheit:** Analyse-Stufen (Raster, Struktur, Import) werden
+  per Live-Region angesagt; das Import-Overlay hält den Fokus und gibt ihn
+  danach zurück; KI-Vorschläge nennen ihr Silben-Urteil auch für
+  Screenreader; Spinner und Fortschrittsbalken respektieren „Bewegung
+  reduzieren“; Fokus bleibt in Windows-Hochkontrast sichtbar.
+- **KI:** Größeres Ausgabebudget und ein einmaliger zweiter Versuch mit
+  doppeltem Budget bei leeren (nur denkenden) Antworten – gegen die live
+  beobachteten Reasoning-Ausfälle (S16: 52/52 Live-Checks grün).
+- **Worst-Case-Demo:** Der Demo-Take wird nicht mehr als „Datei fehlt“
+  angezeigt; RTL-Zeilen in den Worst-Case-Daten ergänzt.
+
+### Sicherheit
+
+- Unverändert: KI-, Modell- und Update-Anfragen nur aus dem Rust-Teil,
+  Schlüssel nur im Schlüsselbund, Updates nur mit gültiger Signatur,
+  keine Telemetrie.
+
 ## [0.1.0] - 2026-12-10
 
 Erste veröffentlichte Version – zusammengefasst aus den Bauschritten S00–S15

@@ -1,8 +1,13 @@
-import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ResizeHandle } from '@/components/ui/ResizeHandle';
 import { useBackend } from '@/lib/backend';
-import { LyricsEditor } from '@/features/editor/LyricsEditor';
+
+// The lyric editor (CodeMirror, ~276 kB vendor chunk) loads only when a
+// project is open – the welcome screen never pays for it (S16, was S14b note).
+const LyricsEditor = lazy(() =>
+  import('@/features/editor/LyricsEditor').then((m) => ({ default: m.LyricsEditor })),
+);
 import { requestToggleRecording, useTakesCommands } from '@/features/takes/useTakesCommands';
 import { useEditorCommands } from '@/features/editor/useEditorCommands';
 import { Inspector } from '@/features/inspector/Inspector';
@@ -203,7 +208,9 @@ export function Workspace({ project }: { project: Project }) {
         )}
 
         <main className="min-w-0 flex-1">
-          <LyricsEditor project={project} />
+          <Suspense fallback={<div aria-hidden className="h-full w-full bg-surface" />}>
+            <LyricsEditor project={project} />
+          </Suspense>
         </main>
 
         {inspectorDocked && inspectorShown && (

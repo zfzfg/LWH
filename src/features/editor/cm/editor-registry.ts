@@ -1,5 +1,9 @@
-import { EditorSelection } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
+
+// NOTE (S16): no `@codemirror/state` value import here on purpose – this
+// registry is imported by eager code (undo router, AI/Rhymes tabs), and a
+// value import would pull the whole editor vendor chunk into the start-up
+// load. Selections use the plain `{ anchor }` spec form instead.
 
 /**
  * Mounted section editors by section id (S07). Used by the undo router,
@@ -98,7 +102,7 @@ export function focusSectionEditor(
   const offset =
     column === undefined ? (where === 'start' ? 0 : line.length) : Math.min(column, line.length);
   view.dispatch({
-    selection: EditorSelection.cursor(line.from + offset),
+    selection: { anchor: line.from + offset },
     scrollIntoView: true,
   });
   view.focus();
