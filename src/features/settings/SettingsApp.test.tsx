@@ -222,6 +222,73 @@ describe('settings window', () => {
     expect(await screen.findByText(/Connection works \(3 models\)/)).toBeInTheDocument();
   });
 
+  it('shows the base URL directly and persists edits to it', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({
+        window: 'settings',
+        settings: {
+          settingsPane: 'ai',
+          aiEnabled: true,
+          aiProviders: [
+            {
+              id: 'p1',
+              kind: 'openaiCompatible',
+              name: 'Local',
+              baseUrl: 'http://localhost:11434/v1',
+              model: '',
+              temperature: 0.7,
+            },
+          ],
+          aiDefaultProviderId: 'p1',
+        },
+      }),
+    );
+    // The URL is a primary field now – not hidden behind an "Advanced" expander.
+    expect(screen.queryByText('Advanced')).not.toBeInTheDocument();
+    const urlInput = await screen.findByLabelText('Base URL');
+    expect(urlInput.closest('details')).toBeNull();
+    expect(urlInput).toHaveValue('http://localhost:11434/v1');
+    await user.clear(urlInput);
+    await user.type(urlInput, 'http://localhost:1234/v1');
+    await user.tab();
+    await waitFor(async () => {
+      expect((await backend.getSettings()).aiProviders[0]?.baseUrl).toBe(
+        'http://localhost:1234/v1',
+      );
+    });
+  });
+
+  it('lists the detected models and picks one from the list', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({
+        window: 'settings',
+        settings: {
+          settingsPane: 'ai',
+          aiEnabled: true,
+          aiProviders: [
+            {
+              id: 'p1',
+              kind: 'openaiCompatible',
+              name: 'Local',
+              baseUrl: 'http://localhost:11434/v1',
+              model: '',
+              temperature: 0.7,
+            },
+          ],
+          aiDefaultProviderId: 'p1',
+        },
+      }),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Load Models' }));
+    expect(await screen.findByText(/models detected/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'demo-model-a' }));
+    await waitFor(async () => {
+      expect((await backend.getSettings()).aiProviders[0]?.model).toBe('demo-model-a');
+    });
+  });
+
   it('removing a provider also deletes its stored key (S13b)', async () => {
     // Regression: the keyring entry outlived the provider (orphaned secret).
     const user = userEvent.setup();

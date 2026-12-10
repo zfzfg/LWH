@@ -338,6 +338,10 @@ pub struct Settings {
     #[specta(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stage_window_state: Option<WindowState>,
+    /// Settings window bounds; managed by Rust only, like the windows above.
+    #[specta(skip)]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub settings_window_state: Option<WindowState>,
 }
 
 impl Default for Settings {
@@ -371,6 +375,7 @@ impl Default for Settings {
             section_types: SectionTypes::default(),
             window_state: None,
             stage_window_state: None,
+            settings_window_state: None,
         }
     }
 }
@@ -585,6 +590,7 @@ impl Settings {
             panel_layout: self.panel_layout.clamped(),
             window_state: self.window_state.filter(valid_window_state),
             stage_window_state: self.stage_window_state.filter(valid_window_state),
+            settings_window_state: self.settings_window_state.filter(valid_window_state),
             ..self
         }
     }
@@ -780,6 +786,18 @@ impl SettingsStore {
         self.modify(|s| {
             Settings {
                 stage_window_state: Some(state),
+                ..s.clone()
+            }
+            .normalized()
+        })
+        .1
+    }
+
+    /// Records the settings window bounds and persists them.
+    pub fn set_settings_window_state(&self, state: WindowState) -> lwh_core::Result<()> {
+        self.modify(|s| {
+            Settings {
+                settings_window_state: Some(state),
                 ..s.clone()
             }
             .normalized()
@@ -1121,6 +1139,38 @@ mod tests {
         }
         .normalized();
         assert_eq!(broken.stage_window_state, None);
+    }
+
+    #[test]
+    fn settings_window_state_round_trips_and_is_validated() {
+        // The settings window is resizable now and remembers its bounds.
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        let bounds = WindowState {
+            x: 120.0,
+            y: 80.0,
+            width: 1024.0,
+            height: 700.0,
+            maximized: false,
+        };
+        let settings = Settings {
+            settings_window_state: Some(bounds),
+            ..Settings::default()
+        };
+        save(&path, &settings).unwrap();
+        let LoadOutcome::Loaded(loaded) = load(&path) else {
+            panic!("expected Loaded");
+        };
+        assert_eq!(loaded.settings_window_state, Some(bounds));
+        let broken = Settings {
+            settings_window_state: Some(WindowState {
+                height: 0.0,
+                ..bounds
+            }),
+            ..Settings::default()
+        }
+        .normalized();
+        assert_eq!(broken.settings_window_state, None);
     }
 
     #[test]

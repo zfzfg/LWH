@@ -25,7 +25,9 @@ pub const STAGE: &str = "stage";
 const MAIN_SIZE: (f64, f64) = (1280.0, 800.0);
 const MAIN_MIN_SIZE: (f64, f64) = (960.0, 640.0);
 /// Size of the settings window at 100 % interface size (CSS px).
-const SETTINGS_SIZE: (f64, f64) = (640.0, 480.0);
+const SETTINGS_SIZE: (f64, f64) = (760.0, 560.0);
+/// Minimum size of the settings window (logical px at 100 % interface size).
+const SETTINGS_MIN_SIZE: (f64, f64) = (560.0, 420.0);
 /// Share of the screen's work area the settings window may cover at most.
 const SETTINGS_MAX_SCREEN_SHARE: f64 = 0.92;
 /// Default and minimum size of the stage window.
@@ -64,6 +66,10 @@ pub struct MainWindowBounds(BoundsSlot);
 /// Last known non-maximized bounds of the stage window (B21).
 #[derive(Debug, Default)]
 pub struct StageWindowBounds(BoundsSlot);
+
+/// Last known non-maximized bounds of the settings window.
+#[derive(Debug, Default)]
+pub struct SettingsWindowBounds(BoundsSlot);
 
 /// A monitor rectangle in logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -221,15 +227,29 @@ pub fn open_settings_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()>
         existing.show()?;
         return existing.set_focus();
     }
-    let scale = app.state::<AppState>().settings.get().ui_scale;
-    let (width, height) = settings_window_size(scale, work_area_of_main(app));
-    #[allow(unused_mut)]
+    let settings = app.state::<AppState>().settings.get();
+    let scale = settings.ui_scale;
+    // Reopen with the bounds the user last chose (size and screen); the
+    // window is freely resizable, minimizable and maximizable.
+    let saved = settings
+        .settings_window_state
+        .filter(|ws| is_reachable(ws, &monitor_rects(app)));
     let mut builder = base_builder(app, SETTINGS)
-        .inner_size(width, height)
-        .resizable(false)
-        .minimizable(false)
-        .maximizable(false)
-        .center();
+        .min_inner_size(SETTINGS_MIN_SIZE.0, SETTINGS_MIN_SIZE.1)
+        .resizable(true)
+        .maximizable(true);
+    builder = match saved {
+        Some(ws) => builder
+            .inner_size(
+                ws.width.max(SETTINGS_MIN_SIZE.0),
+                ws.height.max(SETTINGS_MIN_SIZE.1),
+            )
+            .position(ws.x, ws.y),
+        None => {
+            let (width, height) = settings_window_size(scale, work_area_of_main(app));
+            builder.inner_size(width, height).center()
+        }
+    };
     #[cfg(not(target_os = "macos"))]
     {
         // Owned by the main window on Windows/Linux: stays above it, no extra taskbar entry.
@@ -238,6 +258,13 @@ pub fn open_settings_window<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()>
         }
     }
     let window = builder.build()?;
+    if let Some(ws) = saved {
+        restore_outer_size_min(&window, ws, SETTINGS_MIN_SIZE);
+        app.state::<SettingsWindowBounds>().0.set(ws);
+        if ws.maximized {
+            let _ = window.maximize();
+        }
+    }
     apply_zoom(&window, scale);
     show_later(&window);
     Ok(())
@@ -292,30 +319,25 @@ pub fn apply_zoom<R: Runtime>(window: &WebviewWindow<R>, percent: u32) {
     }
 }
 
-/// Applies the interface scale to every open window. The fixed-size settings
-/// window grows with it, so its content keeps 640 × 480 CSS px (S14e).
+/// Applies the interface scale to every open window. The settings window
+/// keeps the size the user chose; only its content scales (it scrolls when
+/// the window is smaller than the layout at that scale).
 pub fn apply_zoom_all<R: Runtime>(app: &AppHandle<R>, percent: u32) {
     for window in app.webview_windows().values() {
         apply_zoom(window, percent);
     }
-    if let Some(settings) = app.get_webview_window(SETTINGS) {
-        let (width, height) = settings_window_size(percent, work_area_of_main(app));
-        if let Err(err) = settings.set_size(tauri::LogicalSize::new(width, height)) {
-            log::warn!("could not resize settings window: {err}");
-        }
-    }
 }
 
-/// Inner size of the settings window (logical px) for an interface scale:
-/// the 640 × 480 layout times the zoom, clamped to the screen's work area
-/// (logical px) so the window never leaves a small screen. Below the clamp
-/// the content scrolls (plan S14e, B13).
+/// Default inner size of the settings window (logical px) for an interface
+/// scale: the 760 × 560 layout times the zoom, clamped to the screen's work
+/// area (logical px) so the window never leaves a small screen, and never
+/// below the window's minimum size.
 pub fn settings_window_size(percent: u32, work_area: Option<(f64, f64)>) -> (f64, f64) {
     let zoom = f64::from(percent.clamp(100, 200)) / 100.0;
     let (mut width, mut height) = (SETTINGS_SIZE.0 * zoom, SETTINGS_SIZE.1 * zoom);
     if let Some((area_w, area_h)) = work_area {
-        width = width.min((area_w * SETTINGS_MAX_SCREEN_SHARE).max(SETTINGS_SIZE.0));
-        height = height.min((area_h * SETTINGS_MAX_SCREEN_SHARE).max(SETTINGS_SIZE.1));
+        width = width.min((area_w * SETTINGS_MAX_SCREEN_SHARE).max(SETTINGS_MIN_SIZE.0));
+        height = height.min((area_h * SETTINGS_MAX_SCREEN_SHARE).max(SETTINGS_MIN_SIZE.1));
     }
     (width.round(), height.round())
 }
@@ -407,6 +429,48 @@ fn save_stage_window_state<R: Runtime>(app: &AppHandle<R>) {
     }
 }
 
+/// Persists the settings window bounds.
+fn save_settings_window_state<R: Runtime>(app: &AppHandle<R>) {
+    let Some(window) = app.get_webview_window(SETTINGS) else {
+        return;
+    };
+    let maximized = window.is_maximized().unwrap_or(false);
+    if let Some(bounds) = app
+        .state::<SettingsWindowBounds>()
+        .0
+        .get()
+        .or_else(|| current_bounds(&window))
+    {
+        let state = WindowState {
+            maximized,
+            ..bounds
+        };
+        if let Err(err) = app
+            .state::<AppState>()
+            .settings
+            .set_settings_window_state(state)
+        {
+            log::error!("could not save settings window state: {err}");
+        }
+    }
+}
+
+/// Window event hook for the settings window: tracks and persists its bounds.
+fn on_settings_window_event<R: Runtime>(window: &Window<R>, event: &tauri::WindowEvent) {
+    let app = window.app_handle();
+    match event {
+        tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) => {
+            if let Some(webwin) = app.get_webview_window(SETTINGS)
+                && let Some(bounds) = current_bounds(&webwin)
+            {
+                app.state::<SettingsWindowBounds>().0.set(bounds);
+            }
+        }
+        tauri::WindowEvent::CloseRequested { .. } => save_settings_window_state(app),
+        _ => {}
+    }
+}
+
 /// Window event hook for the stage window: tracks and persists its bounds.
 fn on_stage_window_event<R: Runtime>(window: &Window<R>, event: &tauri::WindowEvent) {
     let app = window.app_handle();
@@ -442,6 +506,10 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &tauri::WindowEven
         on_stage_window_event(window, event);
         return;
     }
+    if window.label() == SETTINGS {
+        on_settings_window_event(window, event);
+        return;
+    }
     if window.label() != MAIN {
         return;
     }
@@ -464,6 +532,7 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &tauri::WindowEven
             save_main_window_state(app);
             // Quitting closes the stage window without its own close event.
             save_stage_window_state(app);
+            save_settings_window_state(app);
         }
         tauri::WindowEvent::Destroyed => {
             // The settings window must not keep the process alive on its own.
@@ -479,14 +548,14 @@ mod tests {
 
     #[test]
     fn settings_window_grows_with_the_interface_scale() {
-        assert_eq!(settings_window_size(100, None), (640.0, 480.0));
-        assert_eq!(settings_window_size(150, None), (960.0, 720.0));
+        assert_eq!(settings_window_size(100, None), (760.0, 560.0));
+        assert_eq!(settings_window_size(150, None), (1140.0, 840.0));
         assert_eq!(
             settings_window_size(200, Some((1920.0, 1040.0))),
-            (1280.0, 957.0)
+            (1520.0, 957.0)
         );
         // Out-of-range scales are clamped like the setting itself.
-        assert_eq!(settings_window_size(50, None), (640.0, 480.0));
+        assert_eq!(settings_window_size(50, None), (760.0, 560.0));
     }
 
     #[test]
@@ -494,10 +563,10 @@ mod tests {
         // 1366 × 728 work area at 200 %: clamped to 92 %, content scrolls.
         let (w, h) = settings_window_size(200, Some((1366.0, 728.0)));
         assert_eq!((w, h), (1257.0, 670.0));
-        // Never smaller than the 100 % layout, even on tiny screens.
+        // Never smaller than the window minimum, even on tiny screens.
         assert_eq!(
             settings_window_size(200, Some((600.0, 400.0))),
-            (640.0, 480.0)
+            (560.0, 420.0)
         );
     }
 

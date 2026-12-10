@@ -11,7 +11,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { Tabs as TabsPrimitive } from 'radix-ui';
-import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { Combobox } from '@/components/ui/Combobox';
@@ -870,6 +870,8 @@ function ProviderRow({
   provider,
   isDefault,
   hasKey,
+  aiEnabled,
+  loadingModels,
   models,
   feedback,
   onUpdate,
@@ -883,15 +885,17 @@ function ProviderRow({
   provider: AiProviderConfig;
   isDefault: boolean;
   hasKey: boolean | undefined;
+  aiEnabled: boolean;
+  loadingModels: boolean;
   models: readonly string[];
   feedback: ProviderFeedback | undefined;
   onUpdate: (patch: Partial<AiProviderConfig>) => void;
   onRemove: () => void;
   onMakeDefault: () => void;
-  onSaveKey: (key: string) => void;
+  onSaveKey: (key: string) => Promise<boolean>;
   onRemoveKey: () => void;
-  onLoadModels: () => void;
-  onTest: () => void;
+  onLoadModels: () => Promise<void>;
+  onTest: () => Promise<void>;
 }) {
   const { t, i18n } = useTranslation();
   const [keyDraft, setKeyDraft] = useState('');
@@ -902,10 +906,30 @@ function ProviderRow({
     (template) => template.kind === provider.kind && template.baseUrl === provider.baseUrl,
   )?.modelHint;
 
+  // A typed-but-unsaved key must reach the backend before the provider is
+  // asked for its models or tested – otherwise the old key (or none) is used.
+  const saveKeyDraft = async (loadAfter: boolean): Promise<boolean> => {
+    if (keyDraft.trim() === '') return false;
+    const saved = await onSaveKey(keyDraft);
+    if (saved) {
+      setKeyDraft('');
+      if (loadAfter) await onLoadModels();
+    }
+    return saved;
+  };
+  const handleLoadModels = async () => {
+    if (keyDraft.trim() !== '' && !(await saveKeyDraft(false))) return;
+    await onLoadModels();
+  };
+  const handleTest = async () => {
+    if (keyDraft.trim() !== '' && !(await saveKeyDraft(false))) return;
+    await onTest();
+  };
+
   return (
     <section
       aria-label={provider.name || t('settings.ai.providers')}
-      className="flex w-full max-w-xl flex-col gap-3 rounded-panel border border-line bg-surface p-3"
+      className="flex w-full flex-col gap-3 rounded-panel border border-line bg-surface p-3"
     >
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
@@ -948,17 +972,85 @@ function ProviderRow({
           className="w-full"
         />
 
+        <label htmlFor={`ai-base-${provider.id}`} className="text-right text-fg-1">
+          {t('settings.ai.baseUrl')}
+        </label>
+        <span className="flex min-w-0 flex-col gap-1">
+          <DraftInput
+            id={`ai-base-${provider.id}`}
+            value={provider.baseUrl}
+            onCommit={(baseUrl) => {
+              onUpdate({ baseUrl });
+            }}
+            spellCheck={false}
+            placeholder={AI_PROVIDER_PRESETS[provider.kind].baseUrl}
+            aria-describedby={`ai-base-hint-${provider.id}`}
+            className="font-mono text-caption"
+          />
+          <span id={`ai-base-hint-${provider.id}`} className="text-caption text-fg-3">
+            {t('settings.ai.baseUrlHint')}
+          </span>
+        </span>
+
         <span className="text-right text-fg-1">{t('settings.ai.model')}</span>
-        <Combobox
-          label={t('settings.ai.model')}
-          value={provider.model}
-          onValueChange={(model) => {
-            onUpdate({ model });
-          }}
-          options={models}
-          placeholder={modelHint ?? t('settings.ai.modelPlaceholder')}
-          className="w-full"
-        />
+        <span className="flex min-w-0 flex-col gap-1.5">
+          <span className="flex items-center gap-1.5">
+            <Combobox
+              label={t('settings.ai.model')}
+              value={provider.model}
+              onValueChange={(model) => {
+                onUpdate({ model });
+              }}
+              options={models}
+              placeholder={modelHint ?? t('settings.ai.modelPlaceholder')}
+              className="min-w-0 flex-1"
+            />
+            <Button
+              size="sm"
+              className="shrink-0"
+              disabled={loadingModels}
+              onClick={() => {
+                void handleLoadModels();
+              }}
+            >
+              {loadingModels ? t('settings.ai.modelsLoading') : t('settings.ai.loadModels')}
+            </Button>
+          </span>
+          {models.length > 0 && (
+            <>
+              <span className="text-caption text-fg-3">
+                {t('settings.ai.modelsDetected', { count: models.length })}
+              </span>
+              <ul
+                aria-label={t('settings.ai.detectedModels')}
+                className="flex max-h-36 w-full flex-col gap-0.5 overflow-auto rounded-panel border border-line bg-raised p-1"
+              >
+                {models.map((model) => (
+                  <li key={model}>
+                    <button
+                      type="button"
+                      aria-current={model === provider.model || undefined}
+                      onClick={() => {
+                        onUpdate({ model });
+                      }}
+                      className={cn(
+                        'flex w-full items-center gap-2 rounded-control px-2 py-1 text-left',
+                        model === provider.model
+                          ? 'bg-ink-wash text-ink'
+                          : 'text-fg-1 hover:bg-fill-hover',
+                      )}
+                    >
+                      {model === provider.model && (
+                        <Check className="size-3.5 shrink-0" strokeWidth={1.75} aria-hidden />
+                      )}
+                      <span className="truncate font-mono text-caption">{model}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </span>
 
         <span className="text-right text-fg-1">{t('settings.ai.temperature')}</span>
         {providerTemperatureSupported(provider) ? (
@@ -1013,8 +1105,9 @@ function ProviderRow({
                 size="sm"
                 className="shrink-0"
                 onClick={() => {
-                  onSaveKey(keyDraft);
-                  setKeyDraft('');
+                  // With AI already on, saving the key also refreshes the
+                  // detected models right away; with AI off nothing is sent.
+                  void saveKeyDraft(aiEnabled);
                 }}
               >
                 {t('settings.ai.saveKey')}
@@ -1037,25 +1130,6 @@ function ProviderRow({
           )}
         </span>
       </div>
-      <details className="text-footnote text-fg-2">
-        <summary className="cursor-pointer select-none">{t('settings.ai.advanced')}</summary>
-        <div className="mt-2 grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
-          <label htmlFor={`ai-base-${provider.id}`} className="text-right text-fg-1">
-            {t('settings.ai.baseUrl')}
-          </label>
-          <DraftInput
-            id={`ai-base-${provider.id}`}
-            value={provider.baseUrl}
-            onCommit={(baseUrl) => {
-              onUpdate({ baseUrl });
-            }}
-            spellCheck={false}
-            className="font-mono text-caption"
-          />
-        </div>
-        <p className="mt-1 text-caption text-fg-3">{t('settings.ai.baseUrlHint')}</p>
-      </details>
-
       {feedback && (
         <p
           role={feedback.kind === 'error' ? 'alert' : 'status'}
@@ -1074,10 +1148,13 @@ function ProviderRow({
       )}
 
       <div className="flex flex-wrap items-center gap-1">
-        <Button size="sm" onClick={onLoadModels}>
-          {t('settings.ai.loadModels')}
-        </Button>
-        <Button size="sm" onClick={onTest}>
+        <Button
+          size="sm"
+          disabled={loadingModels}
+          onClick={() => {
+            void handleTest();
+          }}
+        >
           {t('settings.ai.test')}
         </Button>
         {!isDefault && (
@@ -1105,8 +1182,14 @@ function AiPane() {
   const { save, error } = useSave();
   const [hasKeyById, setHasKeyById] = useState<Record<string, boolean>>({});
   const [modelsById, setModelsById] = useState<Record<string, string[]>>({});
+  const [loadingModelsById, setLoadingModelsById] = useState<Record<string, boolean>>({});
   const [feedbackById, setFeedbackById] = useState<Record<string, ProviderFeedback>>({});
+  const [providerSaveError, setProviderSaveError] = useState<string | null>(null);
   const [templateId, setTemplateId] = useState('openai');
+  // Provider edits are persisted asynchronously; loading models or testing
+  // must wait for the latest edit (e.g. a just-committed base URL) to land,
+  // or the backend would answer for the previous configuration.
+  const pendingProviderSave = useRef<Promise<void>>(Promise.resolve());
 
   const refreshStatuses = () => {
     void backend
@@ -1121,13 +1204,100 @@ function AiPane() {
   const saveProviders = (next: AiProviderConfig[]) => {
     save({ aiProviders: next });
   };
-  const updateProvider = (id: string, patch: Partial<AiProviderConfig>) => {
-    saveProviders(
-      providers.map((provider) => (provider.id === id ? { ...provider, ...patch } : provider)),
-    );
-  };
   const setFeedback = (id: string, feedback: ProviderFeedback) => {
     setFeedbackById((current) => ({ ...current, [id]: feedback }));
+  };
+
+  // Loading models and testing are explicit requests to the provider: they
+  // switch the assistant on first (the switch visibly follows), because the
+  // backend refuses every AI call while it is off.
+  const ensureAiEnabled = async (): Promise<boolean> => {
+    if (useSettingsStore.getState().settings.aiEnabled) return true;
+    try {
+      await updateSettings({ aiEnabled: true });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const loadModelsFor = async (providerId: string, enableAi: boolean): Promise<void> => {
+    setLoadingModelsById((current) => ({ ...current, [providerId]: true }));
+    try {
+      await pendingProviderSave.current;
+      if (!useSettingsStore.getState().settings.aiEnabled) {
+        if (!enableAi || !(await ensureAiEnabled())) return;
+      }
+      const models = await backend.aiListModels(providerId);
+      setModelsById((current) => ({ ...current, [providerId]: models }));
+      setFeedback(providerId, {
+        kind: 'ok',
+        text: t('settings.ai.modelsLoaded', { count: models.length }),
+      });
+    } catch (err: unknown) {
+      setFeedback(providerId, {
+        kind: 'error',
+        text: testErrorText((key) => t(key), err),
+      });
+    } finally {
+      setLoadingModelsById((current) => ({ ...current, [providerId]: false }));
+    }
+  };
+
+  const testConnectionFor = async (providerId: string): Promise<void> => {
+    try {
+      await pendingProviderSave.current;
+      if (!(await ensureAiEnabled())) {
+        setFeedback(providerId, { kind: 'error', text: t('settings.ai.failed') });
+        return;
+      }
+      const result = await backend.aiTestConnection(providerId);
+      if (!result.modelListAvailable) {
+        setFeedback(providerId, { kind: 'ok', text: t('settings.ai.testOkNoList') });
+      } else if (result.configuredModelListed === false) {
+        setFeedback(providerId, { kind: 'warn', text: t('settings.ai.testModelMissing') });
+      } else {
+        setFeedback(providerId, {
+          kind: 'ok',
+          text: t('settings.ai.testOk', { count: result.modelCount }),
+        });
+      }
+    } catch (err: unknown) {
+      setFeedback(providerId, {
+        kind: 'error',
+        text: testErrorText((key) => t(key), err),
+      });
+    }
+  };
+
+  const updateProvider = (id: string, patch: Partial<AiProviderConfig>) => {
+    const current = useSettingsStore.getState().settings.aiProviders;
+    const before = current.find((provider) => provider.id === id);
+    const urlChanged =
+      before !== undefined && patch.baseUrl !== undefined && patch.baseUrl !== before.baseUrl;
+    const kindChanged =
+      before !== undefined && patch.kind !== undefined && patch.kind !== before.kind;
+    if (urlChanged || kindChanged) {
+      // The detected list belonged to the old address/type.
+      setModelsById((previous) => (previous[id] ? { ...previous, [id]: [] } : previous));
+    }
+    setProviderSaveError(null);
+    const pending = updateSettings({
+      aiProviders: current.map((provider) =>
+        provider.id === id ? { ...provider, ...patch } : provider,
+      ),
+    }).catch((err: unknown) => {
+      setProviderSaveError(describeError(err));
+    });
+    pendingProviderSave.current = pending;
+    if (urlChanged) {
+      const needsKey = AI_PROVIDER_PRESETS[patch.kind ?? before.kind].needsKey;
+      void pending.then(() => {
+        if (!useSettingsStore.getState().settings.aiEnabled) return;
+        if (needsKey && !hasKeyById[id]) return;
+        void loadModelsFor(id, false);
+      });
+    }
   };
 
   return (
@@ -1142,7 +1312,7 @@ function AiPane() {
               save({ aiEnabled: checked });
             }}
           />
-          <p id="settings-ai-enabled-hint" className="max-w-80 text-footnote text-fg-2">
+          <p id="settings-ai-enabled-hint" className="max-w-xl text-footnote text-fg-2">
             {t('settings.ai.enabledHint')}
           </p>
         </div>
@@ -1186,6 +1356,8 @@ function AiPane() {
             provider={provider}
             isDefault={provider.id === defaultProviderId}
             hasKey={hasKeyById[provider.id]}
+            aiEnabled={enabled}
+            loadingModels={loadingModelsById[provider.id] ?? false}
             models={modelsById[provider.id] ?? []}
             feedback={feedbackById[provider.id]}
             onUpdate={(patch) => {
@@ -1211,20 +1383,22 @@ function AiPane() {
             onMakeDefault={() => {
               save({ aiDefaultProviderId: provider.id });
             }}
-            onSaveKey={(key) => {
-              void backend
+            onSaveKey={(key) =>
+              backend
                 .aiSetKey(provider.id, key)
                 .then(() => {
                   refreshStatuses();
                   setFeedback(provider.id, { kind: 'ok', text: t('settings.ai.keySaved') });
+                  return true;
                 })
                 .catch((err: unknown) => {
                   setFeedback(provider.id, {
                     kind: 'error',
                     text: `${t('settings.ai.failed')} ${describeError(err)}`,
                   });
-                });
-            }}
+                  return false;
+                })
+            }
             onRemoveKey={() => {
               void backend
                 .aiSetKey(provider.id, null)
@@ -1238,51 +1412,8 @@ function AiPane() {
                   });
                 });
             }}
-            onLoadModels={() => {
-              void backend
-                .aiListModels(provider.id)
-                .then((models) => {
-                  setModelsById((current) => ({ ...current, [provider.id]: models }));
-                  setFeedback(provider.id, {
-                    kind: 'ok',
-                    text: t('settings.ai.modelsLoaded', { count: models.length }),
-                  });
-                })
-                .catch((err: unknown) => {
-                  setFeedback(provider.id, {
-                    kind: 'error',
-                    text: `${t('settings.ai.failed')} ${describeError(err)}`,
-                  });
-                });
-            }}
-            onTest={() => {
-              void backend
-                .aiTestConnection(provider.id)
-                .then((result) => {
-                  if (!result.modelListAvailable) {
-                    setFeedback(provider.id, {
-                      kind: 'ok',
-                      text: t('settings.ai.testOkNoList'),
-                    });
-                  } else if (result.configuredModelListed === false) {
-                    setFeedback(provider.id, {
-                      kind: 'warn',
-                      text: t('settings.ai.testModelMissing'),
-                    });
-                  } else {
-                    setFeedback(provider.id, {
-                      kind: 'ok',
-                      text: t('settings.ai.testOk', { count: result.modelCount }),
-                    });
-                  }
-                })
-                .catch((err: unknown) => {
-                  setFeedback(provider.id, {
-                    kind: 'error',
-                    text: testErrorText((key) => t(key), err),
-                  });
-                });
-            }}
+            onLoadModels={() => loadModelsFor(provider.id, true)}
+            onTest={() => testConnectionFor(provider.id)}
           />
         ))}
       </div>
@@ -1297,12 +1428,12 @@ function AiPane() {
               save({ aiPortableKeys: checked });
             }}
           />
-          <p id="settings-ai-portable-keys-hint" className="max-w-80 text-footnote text-warning">
+          <p id="settings-ai-portable-keys-hint" className="max-w-xl text-footnote text-warning">
             {t('settings.ai.portableKeysHint')}
           </p>
         </div>
       </Row>
-      <SaveError message={error} />
+      <SaveError message={providerSaveError ?? error} />
     </div>
   );
 }
@@ -1365,22 +1496,26 @@ export function SettingsApp() {
           </TabsPrimitive.Trigger>
         ))}
       </TabsPrimitive.List>
-      <div className="min-h-0 flex-1 overflow-auto p-6">
-        <TabsPrimitive.Content value="general" className="outline-none">
-          <GeneralPane />
-        </TabsPrimitive.Content>
-        <TabsPrimitive.Content value="editor" className="outline-none">
-          <EditorPane />
-        </TabsPrimitive.Content>
-        <TabsPrimitive.Content value="audio" className="outline-none">
-          <AudioPane />
-        </TabsPrimitive.Content>
-        <TabsPrimitive.Content value="ai" className="outline-none">
-          <AiPane />
-        </TabsPrimitive.Content>
-        <TabsPrimitive.Content value="updates" className="outline-none">
-          <UpdatesPane />
-        </TabsPrimitive.Content>
+      <div className="min-h-0 flex-1 overflow-auto">
+        {/* Centered column: wide windows get a readable width instead of a
+            narrow strip at the left edge or lines stretched edge to edge. */}
+        <div className="mx-auto w-full max-w-4xl px-5 py-6 sm:px-7">
+          <TabsPrimitive.Content value="general" className="outline-none">
+            <GeneralPane />
+          </TabsPrimitive.Content>
+          <TabsPrimitive.Content value="editor" className="outline-none">
+            <EditorPane />
+          </TabsPrimitive.Content>
+          <TabsPrimitive.Content value="audio" className="outline-none">
+            <AudioPane />
+          </TabsPrimitive.Content>
+          <TabsPrimitive.Content value="ai" className="outline-none">
+            <AiPane />
+          </TabsPrimitive.Content>
+          <TabsPrimitive.Content value="updates" className="outline-none">
+            <UpdatesPane />
+          </TabsPrimitive.Content>
+        </div>
       </div>
     </TabsPrimitive.Root>
   );

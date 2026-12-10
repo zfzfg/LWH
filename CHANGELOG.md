@@ -11,6 +11,16 @@ wird beim Release zu den Release-Notes auf GitHub und im Update-Hinweis der App
 
 ### Geändert
 
+- **Einstellungen: KI-Anbieter und Fenster:** Die Basis-URL eines
+  KI-Anbieters ist jetzt ein direktes Hauptfeld (nicht mehr unter
+  „Erweitert“ versteckt). „Modelle laden“ sitzt am Modellfeld; die
+  erkannten Modelle erscheinen als auswählbare Liste, ein noch nicht
+  gespeicherter Schlüssel oder eine gerade geänderte URL werden vorher
+  übernommen, und nach dem Speichern eines Schlüssels (bei eingeschalteter
+  KI) bzw. nach einer URL-Änderung lädt LWH die Modelle automatisch neu.
+  Das Einstellungsfenster ist frei vergrößer-, verkleiner- und
+  maximierbar, startet größer und merkt sich Größe und Position; die
+  Inhalte nutzen die Breite in einer zentrierten Spalte.
 - **Plan archiviert:** Der Umsetzungsplan ist mit S16 vollständig
   abgeschlossen und wurde zusammen mit dem Softwarekonzept ins Archiv
   verschoben (`docs/archive/lwh_umsetzungsplan-v2.md` bzw.

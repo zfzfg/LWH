@@ -140,6 +140,7 @@ fn setup<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error
     });
     app.manage(windows::MainWindowBounds::default());
     app.manage(windows::StageWindowBounds::default());
+    app.manage(windows::SettingsWindowBounds::default());
     commands::updates::manage(app);
 
     windows::create_main_window(app)?;

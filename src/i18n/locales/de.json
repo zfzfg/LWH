@@ -684,7 +684,10 @@
       "model": "Modell",
       "modelPlaceholder": "Modell-ID eingeben",
       "loadModels": "Modelle laden",
+      "modelsLoading": "Modelle werden geladen …",
       "modelsLoaded": "{{count}} Modelle geladen.",
+      "detectedModels": "Erkannte Modelle",
+      "modelsDetected": "{{count}} Modelle erkannt – wähle eins aus der Liste oder tippe eine ID.",
       "temperature": "Temperatur",
       "apiKey": "API-Schlüssel",
       "apiKeyPlaceholder": "Schlüssel eingeben",
@@ -712,13 +715,12 @@
         "ollama": "Ollama (lokal)",
         "custom": "Anderer kompatibler Dienst"
       },
-      "advanced": "Erweitert",
       "temperatureUnsupported": "Dieses Modell steuert seine Kreativität selbst – die Temperatur wird nicht gesendet.",
       "testOkNoList": "Verbindung steht. Eine Modellliste bietet dieser Anbieter nicht an – die Verbindung wurde direkt geprüft.",
       "testModelMissing": "Verbindung steht, aber das eingetragene Modell wurde nicht gefunden. Lade die Modelle und wähle eines aus der Liste.",
       "testUnauthorized": "Das hat nicht geklappt. Der Schlüssel wurde abgelehnt – prüfe ihn und speichere ihn erneut.",
       "testQuota": "Das hat nicht geklappt. Das Kontingent ist erreicht oder der Anbieter ist gerade überlastet – versuche es später erneut.",
-      "testUnreachable": "Das hat nicht geklappt. Der Anbieter war nicht erreichbar – prüfe die Basis-URL (unter „Erweitert“) und deine Verbindung.",
+      "testUnreachable": "Das hat nicht geklappt. Der Anbieter war nicht erreichbar – prüfe die Basis-URL und deine Verbindung.",
       "testModelUnknown": "Das hat nicht geklappt. Das Modell wurde vom Anbieter nicht gefunden – lade die Modelle und wähle eines aus der Liste."
     },
     "updates": {

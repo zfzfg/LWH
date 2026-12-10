@@ -684,7 +684,10 @@
       "model": "Model",
       "modelPlaceholder": "Enter a model ID",
       "loadModels": "Load Models",
+      "modelsLoading": "Loading models…",
       "modelsLoaded": "{{count}} models loaded.",
+      "detectedModels": "Detected models",
+      "modelsDetected": "{{count}} models detected – pick one from the list or type an ID.",
       "temperature": "Temperature",
       "apiKey": "API Key",
       "apiKeyPlaceholder": "Enter key",
@@ -712,13 +715,12 @@
         "ollama": "Ollama (local)",
         "custom": "Other Compatible Service"
       },
-      "advanced": "Advanced",
       "temperatureUnsupported": "This model controls its own creativity – no temperature is sent.",
       "testOkNoList": "Connection works. This provider offers no model list – the connection was checked directly.",
       "testModelMissing": "Connection works, but the configured model was not found. Load the models and pick one from the list.",
       "testUnauthorized": "That didn't work. The key was rejected – check it and save it again.",
       "testQuota": "That didn't work. The quota is used up or the provider is overloaded right now – try again later.",
-      "testUnreachable": "That didn't work. The provider could not be reached – check the base URL (under “Advanced”) and your connection.",
+      "testUnreachable": "That didn't work. The provider could not be reached – check the base URL and your connection.",
       "testModelUnknown": "That didn't work. The provider does not know this model – load the models and pick one from the list."
     },
     "updates": {
