@@ -2,7 +2,41 @@ use std::path::Path;
 
 fn main() {
     ensure_license_texts();
+    link_clang_runtime_for_onnx();
     tauri_build::build()
+}
+
+/// macOS + `ml` (S15, found in the first release run): ONNX Runtime's
+/// prebuilt CoreML objects call `__isPlatformVersionAtLeast` (`@available`),
+/// which lives in clang's compiler runtime. rustc links Apple targets with
+/// `-nodefaultlibs`, so the runtime is missing and the link fails with
+/// "Undefined symbols: ___isPlatformVersionAtLeast". Link it explicitly.
+fn link_clang_runtime_for_onnx() {
+    println!("cargo:rerun-if-env-changed=CARGO_FEATURE_ML");
+    let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+    if target_os != "macos" || std::env::var_os("CARGO_FEATURE_ML").is_none() {
+        return;
+    }
+    let output = std::process::Command::new("xcrun")
+        .args(["clang", "-print-resource-dir"])
+        .output();
+    let Ok(output) = output else {
+        println!("cargo:warning=xcrun clang not found; ONNX Runtime may fail to link");
+        return;
+    };
+    let resource_dir = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+    let runtime = Path::new(&resource_dir)
+        .join("lib")
+        .join("darwin")
+        .join("libclang_rt.osx.a");
+    if runtime.is_file() {
+        println!("cargo:rustc-link-arg={}", runtime.display());
+    } else {
+        println!(
+            "cargo:warning=clang runtime not found at {}; ONNX Runtime may fail to link",
+            runtime.display()
+        );
+    }
 }
 
 /// `tauri.conf.json` bundles `../target/licenses/THIRD_PARTY_LICENSES.txt`,

@@ -14,6 +14,9 @@ name: Release
 on:
   push:
     tags: ['v*']
+  # Dry run (S15): builds and signs every platform without touching a
+  # release; the bundles are kept as workflow artifacts.
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -31,6 +34,7 @@ env:
 jobs:
   prepare:
     name: Draft release
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     outputs:
       release_id: ${{ steps.draft.outputs.release_id }}
@@ -64,6 +68,8 @@ jobs:
   build:
     name: Build (${{ matrix.name }})
     needs: prepare
+    # Runs after a successful draft (tag) or without one (dry run).
+    if: ${{ !cancelled() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix:
@@ -75,12 +81,17 @@ jobs:
             os: macos-latest
             args: --target aarch64-apple-darwin
             rust_targets: aarch64-apple-darwin
+          # ort ships no ONNX Runtime binaries for Intel Macs: that build
+          # leaves out the optional precise analysis (feature `ml`, D55);
+          # the app then shows it as unavailable and uses the DSP analysis.
           - name: macOS Intel
             os: macos-latest
-            args: --target x86_64-apple-darwin
+            args: --target x86_64-apple-darwin -- --no-default-features
             rust_targets: x86_64-apple-darwin
+          # ort's prebuilt ONNX Runtime needs glibc 2.38+ / a current
+          # libstdc++ (C23 strtol symbols), so Linux builds on 24.04.
           - name: Linux x64
-            os: ubuntu-22.04
+            os: ubuntu-24.04
             args: ''
     runs-on: ${{ matrix.os }}
     steps:
@@ -136,6 +147,7 @@ jobs:
           args: ${{ matrix.args }}
           uploadUpdaterJson: true
           updaterJsonPreferNsis: true
+          uploadWorkflowArtifacts: ${{ github.event_name == 'workflow_dispatch' }}
       - name: Keep the Windows executable for the portable job
         if: runner.os == 'Windows'
         uses: actions/upload-artifact@v7
@@ -150,6 +162,7 @@ jobs:
   portable:
     name: Portable ZIP (Windows)
     needs: [prepare, build]
+    if: github.event_name == 'push'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
