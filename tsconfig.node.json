@@ -7,6 +7,8 @@
     "types": ["node"],
     "skipLibCheck": true,
     "noEmit": true,
+    "incremental": true,
+    "tsBuildInfoFile": "./.cache/ts/tsconfig.node.tsbuildinfo",
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "strict": true,
@@ -15,5 +17,11 @@
     "allowJs": true,
     "checkJs": false
   },
-  "include": ["vite.config.ts", "eslint.config.js", "playwright.config.ts", "e2e"]
+  "include": [
+    "vite.config.ts",
+    "eslint.config.js",
+    "playwright.config.ts",
+    "e2e",
+    "scripts/check.mjs"
+  ]
 }

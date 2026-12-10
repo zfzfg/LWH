@@ -6,6 +6,9 @@ node_modules/
 dist/
 dist-ssr/
 target/
+# Local check caches (ESLint/Prettier/tsc incremental, plan S14b); the
+# `ml` feature builds into target/ml so it never evicts the default build.
+.cache/
 src-tauri/gen/schemas/
 *.tsbuildinfo
 coverage/
@@ -47,3 +50,5 @@ desktop.ini
 
 # Local AI tool settings
 .claude/settings.local.json
+Projekt-Statistik.cmd
+projekt-statistik.ps1

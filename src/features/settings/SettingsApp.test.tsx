@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { followUiLanguageSetting } from '@/app/language';
 import { i18n } from '@/i18n';
-import { BackendContext, MockBackend } from '@/lib/backend';
+import { BackendContext } from '@/lib/backend';
+import { MockBackend } from '@/lib/backend/mock-backend';
 import { bindSettings } from '@/store/settingsStore';
 import { SettingsApp } from './SettingsApp';
 

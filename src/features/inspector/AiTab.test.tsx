@@ -3,12 +3,8 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/Tooltip';
-import {
-  BackendContext,
-  DEFAULT_SETTINGS,
-  MockBackend,
-  type AiProviderConfig,
-} from '@/lib/backend';
+import { BackendContext, DEFAULT_SETTINGS, type AiProviderConfig } from '@/lib/backend';
+import { MockBackend } from '@/lib/backend/mock-backend';
 import { createDemoProject } from '@/lib/demo/demo-project';
 import { LyricsEditor } from '@/features/editor/LyricsEditor';
 import { useAiStore } from '@/store/aiStore';

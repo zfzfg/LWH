@@ -1,7 +1,8 @@
 import { Profiler } from 'react';
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BackendContext, DEFAULT_SETTINGS, MockBackend } from '@/lib/backend';
+import { BackendContext, DEFAULT_SETTINGS } from '@/lib/backend';
+import { MockBackend } from '@/lib/backend/mock-backend';
 import { createDemoProject } from '@/lib/demo/demo-project';
 import { barStartSec, type Project } from '@/lib/project/types';
 import { audioClock, resetAudioState, seekAudioPreview, useAudioStore } from '@/store/audioStore';

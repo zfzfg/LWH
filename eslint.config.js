@@ -80,5 +80,11 @@ export default tseslint.config(
     files: ['**/*.js'],
     ...tseslint.configs.disableTypeChecked,
   },
+  {
+    // Build-tool scripts (plan S14b): plain Node ESM, no type-checked rules.
+    files: ['scripts/*.mjs', 'scripts/**/*.mjs'],
+    ...tseslint.configs.disableTypeChecked,
+    languageOptions: { globals: globals.node },
+  },
   prettier,
 );

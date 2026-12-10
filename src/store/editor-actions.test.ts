@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { MockBackend } from '@/lib/backend';
+import { MockBackend } from '@/lib/backend/mock-backend';
 import { createMockStructureAnalysis } from '@/lib/backend/mock-backend';
 import { createDemoProject } from '@/lib/demo/demo-project';
 import type { Project, Section } from '@/lib/project/types';

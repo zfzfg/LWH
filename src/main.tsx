@@ -13,7 +13,7 @@ import { bindSettings } from '@/store/settingsStore';
 import '@/styles/index.css';
 
 async function boot() {
-  const backend = createBackend();
+  const backend = await createBackend();
   if (backend.window === 'stage') document.documentElement.dataset.stage = '';
   installGlobalErrorHandlers(backend);
   forwardConsoleToLog(backend);

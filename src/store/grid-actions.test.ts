@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MockBackend } from '@/lib/backend';
+import { MockBackend } from '@/lib/backend/mock-backend';
 import { MOCK_GRID_ANALYSIS } from '@/lib/backend/mock-backend';
 import { createDemoProject } from '@/lib/demo/demo-project';
 import { totalBarsFor, withBpm, withSegmentBpm } from '@/lib/grid/grid-math';

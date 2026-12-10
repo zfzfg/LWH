@@ -1,11 +1,10 @@
 export { BackendContext, useBackend, useOptionalBackend } from './context';
-export { DEFAULT_SETTINGS, SETTINGS_LIMITS } from './defaults';
-export {
-  MockBackend,
-  applySettingsPatch,
-  mockTakesDir,
-  type MockBackendOptions,
-} from './mock-backend';
+export { DEFAULT_SETTINGS, SETTINGS_LIMITS, applySettingsPatch } from './defaults';
+// NOTE (S14b/B18): `MockBackend` is deliberately NOT re-exported here. The
+// barrel is part of the production graph; a static re-export pulled the
+// mock (and the demo data behind it) into the Tauri bundle. Production code
+// loads it dynamically (`select.ts`, `audioStore.openDemoProject`); tests
+// import it from `@/lib/backend/mock-backend` directly.
 export { createBackend } from './select';
 export type {
   AnalysisMethod,

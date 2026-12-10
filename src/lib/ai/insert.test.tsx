@@ -1,7 +1,8 @@
 import { render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { TooltipProvider } from '@/components/ui/Tooltip';
-import { BackendContext, MockBackend } from '@/lib/backend';
+import { BackendContext } from '@/lib/backend';
+import { MockBackend } from '@/lib/backend/mock-backend';
 import { createDemoProject } from '@/lib/demo/demo-project';
 import { LyricsEditor } from '@/features/editor/LyricsEditor';
 import { editorFor } from '@/features/editor/cm/editor-registry';

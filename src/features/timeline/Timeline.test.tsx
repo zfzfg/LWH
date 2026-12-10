@@ -3,7 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '@/app/App';
-import { BackendContext, MockBackend } from '@/lib/backend';
+import { BackendContext } from '@/lib/backend';
+import { MockBackend } from '@/lib/backend/mock-backend';
 import { usePlatformStore } from '@/lib/platform';
 import { resetCommandHistory } from '@/lib/shortcuts/command-bus';
 import { snapToBeat } from '@/lib/grid/grid-math';

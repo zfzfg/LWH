@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SETTINGS, MockBackend, mockTakesDir } from '@/lib/backend';
+import { DEFAULT_SETTINGS } from '@/lib/backend';
+import { MockBackend, mockTakesDir } from '@/lib/backend/mock-backend';
 import { createDemoProject } from '@/lib/demo/demo-project';
 import { useHistoryStore } from '@/store/historyStore';
 import { useProjectStore } from '@/store/projectStore';

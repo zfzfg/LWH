@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { MockBackend } from '@/lib/backend';
+import { MockBackend } from '@/lib/backend/mock-backend';
 import type { AiRunRequest, AiSuggestion } from '@/lib/backend/types';
 import { useAiStore } from './aiStore';
 

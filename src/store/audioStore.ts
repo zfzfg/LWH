@@ -3,20 +3,18 @@ import { toast } from '@/components/ui/Toaster';
 import { i18n, translate } from '@/i18n';
 import { AudioClock, type FrameAnimator, type PositionListener } from '@/lib/audio/audio-clock';
 import { fileNameFromPath } from '@/lib/audio/formats';
-import {
-  MockBackend,
-  type AnalysisProgress,
-  type Backend,
-  type GridAnalysis,
-  type ImportProgress,
-  type LoopRange,
-  type PeakPyramidInfo,
-  type PlaybackState,
-  type PlaybackStatus,
-  type StructureAnalysis,
+import type {
+  AnalysisProgress,
+  Backend,
+  GridAnalysis,
+  ImportProgress,
+  LoopRange,
+  PeakLevelInfo,
+  PeakPyramidInfo,
+  PlaybackState,
+  PlaybackStatus,
+  StructureAnalysis,
 } from '@/lib/backend';
-import { MOCK_GRID_ANALYSIS } from '@/lib/backend/mock-backend';
-import { createDemoProject } from '@/lib/demo/demo-project';
 import { describeError, errorForLog, isCommandError } from '@/lib/errors';
 import {
   createProjectFromAudioImport,
@@ -758,16 +756,41 @@ export function cancelBeatImport(backend: Backend): void {
   });
 }
 
-/** Opens the built-in demo project and seeds mock playback audio when running under `MockBackend`. */
+/** Structural view of the mock-only demo seeding helper (plan S14b/B18). */
+interface DemoSeedableBackend {
+  seedLoadedAudio(durationSec: number): PeakLevelInfo[];
+}
+
+function demoSeedableBackend(backend: Backend): DemoSeedableBackend | null {
+  if (backend.kind !== 'mock') return null;
+  const candidate = backend as Backend & Partial<DemoSeedableBackend>;
+  return typeof candidate.seedLoadedAudio === 'function'
+    ? (candidate as DemoSeedableBackend)
+    : null;
+}
+
+/**
+ * Opens the built-in demo project and seeds mock playback audio when running
+ * under `MockBackend`. The demo data and mock backend are imported
+ * dynamically (plan S14b, B18) so they stay out of the production bundle
+ * that Tauri ships; they load only when a demo actually opens.
+ */
 export async function openDemoProject(
   backend: Backend,
   options: { tempoMap?: boolean } = {},
 ): Promise<void> {
+  const [{ createDemoProject }, mock] = await Promise.all([
+    import('@/lib/demo/demo-project'),
+    backend.kind === 'mock' || options.tempoMap
+      ? import('@/lib/backend/mock-backend')
+      : Promise.resolve(null),
+  ]);
   const demo = createDemoProject(options);
+  const seedable = demoSeedableBackend(backend);
   invalidateRunningAnalyses(backend);
   clearPeakCache();
-  if (backend instanceof MockBackend) {
-    const levels = backend.seedLoadedAudio(demo.audio.durationSec);
+  if (seedable) {
+    const levels = seedable.seedLoadedAudio(demo.audio.durationSec);
     const coarsest = levels.length - 1;
     const overviewPeaks = coarsest >= 0 ? await backend.getAudioPeaks(coarsest) : null;
     seedPeakCache(coarsest, overviewPeaks);
@@ -800,9 +823,9 @@ export async function openDemoProject(
     analysisStatus: 'idle',
     analysisProgress: null,
     analysis:
-      options.tempoMap && demo.grid
+      options.tempoMap && demo.grid && mock
         ? {
-            ...MOCK_GRID_ANALYSIS,
+            ...mock.MOCK_GRID_ANALYSIS,
             bpm: demo.grid.bpm,
             firstDownbeatSec: demo.grid.firstDownbeatSec,
             tempoSegments: demo.grid.tempoSegments.map((s) => ({ ...s })),
@@ -812,7 +835,7 @@ export async function openDemoProject(
     structureProgress: null,
   });
   syncGridToEngine(backend, demo.grid);
-  if (backend instanceof MockBackend && demo.grid) {
+  if (seedable && demo.grid) {
     // Demo sections already exist; only the transient vocal-space/key data
     // is fetched so the strip and key chip show in the browser demo (S06).
     try {

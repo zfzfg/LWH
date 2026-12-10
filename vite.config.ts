@@ -27,13 +27,42 @@ export default defineConfig({
     // Tauri webviews: WebView2 (Chromium) on Windows, WebKit on macOS/Linux.
     target: process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome120' : 'safari16',
     sourcemap: !!process.env.TAURI_ENV_DEBUG,
-    // The bundle is loaded from disk by the webview, never over a network;
-    // a single ~1.1 MB chunk is fine. The limit keeps real regressions
-    // visible instead of a permanent warning in `pnpm check` (S06c, bumped S08).
-    chunkSizeWarningLimit: 1280,
+    // Stable vendor groups (S14b): the bundle is loaded from disk, so this
+    // is not about HTTP caching — it keeps every chunk small enough that
+    // `chunkSizeWarningLimit` can guard growth again instead of sitting
+    // 13 kB under a 1280 kB ceiling (S14). The mock backend and demo data
+    // are separate dynamic chunks (B18) loaded only in the browser demo;
+    // pdf-export stays lazy as before. (Vite 8/Rolldown: `codeSplitting`
+    // groups replace the deprecated `manualChunks`.)
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            {
+              name: 'react-vendor',
+              test: /\/node_modules\/(react|react-dom|i18next|react-i18next)\//,
+            },
+            { name: 'editor-vendor', test: /\/node_modules\/@codemirror\// },
+            {
+              name: 'ui-vendor',
+              test: /\/node_modules\/(radix-ui|@radix-ui|lucide-react|sonner|zustand)\//,
+            },
+            { name: 'tauri-vendor', test: /\/node_modules\/@tauri-apps\// },
+          ],
+        },
+      },
+    },
+    // The initially loaded chunks are each below 512 kB after the split
+    // (app chunk ~424 kB, S14b); the limit is set by the intentionally
+    // lazy pdf-export chunk (~1.13 MB, only loaded on PDF export), so it
+    // sits just above it instead of at the old single-chunk ceiling.
+    chunkSizeWarningLimit: 1150,
   },
   test: {
     environment: 'jsdom',
+    // jsdom environment once per worker instead of once per file (S14b):
+    // still isolated module state per file, ~40% less environment setup.
+    pool: 'vmThreads',
     include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['./src/test/setup.ts'],
     restoreMocks: true,

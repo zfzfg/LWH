@@ -8,6 +8,8 @@
     "types": ["vite/client"],
     "skipLibCheck": true,
     "noEmit": true,
+    "incremental": true,
+    "tsBuildInfoFile": "./.cache/ts/tsconfig.app.tsbuildinfo",
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "resolveJsonModule": true,

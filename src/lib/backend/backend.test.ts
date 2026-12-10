@@ -54,16 +54,16 @@ afterEach(() => {
 });
 
 describe('createBackend', () => {
-  it('uses the mock outside Tauri and the IPC backend inside', () => {
-    expect(createBackend(false)).toBeInstanceOf(MockBackend);
-    expect(createBackend(true)).toBeInstanceOf(TauriBackend);
-    expect(createBackend(false).kind).toBe('mock');
+  it('uses the mock outside Tauri and the IPC backend inside', async () => {
+    expect(await createBackend(false)).toBeInstanceOf(MockBackend);
+    expect(await createBackend(true)).toBeInstanceOf(TauriBackend);
+    expect((await createBackend(false)).kind).toBe('mock');
   });
 
-  it('picks the mock in jsdom by default and the settings window by route', () => {
-    expect(createBackend().kind).toBe('mock');
+  it('picks the mock in jsdom by default and the settings window by route', async () => {
+    expect((await createBackend()).kind).toBe('mock');
     globalThis.location.hash = '#/settings';
-    expect(createBackend(false).window).toBe('settings');
+    expect((await createBackend(false)).window).toBe('settings');
     globalThis.location.hash = '';
   });
 });

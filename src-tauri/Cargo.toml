@@ -9,8 +9,10 @@ default-run = "lwh"
 
 [lib]
 # The `_lib` suffix keeps the lib name distinct from the bin name (cargo#8519 on Windows).
+# Desktop only (S14b): `rlib` suffices for the `lwh` binary. The template's
+# `staticlib`/`cdylib` (mobile) tripled lib compile/link time on every touch.
 name = "lwh_lib"
-crate-type = ["staticlib", "cdylib", "rlib"]
+crate-type = ["rlib"]
 
 [build-dependencies]
 tauri-build = { workspace = true }

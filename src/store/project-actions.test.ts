@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { MockBackend } from '@/lib/backend';
+import { MockBackend } from '@/lib/backend/mock-backend';
 import { createDemoProject } from '@/lib/demo/demo-project';
 import { resetAudioState, useAudioStore } from './audioStore';
 import { useEditorUiStore } from './editorUiStore';

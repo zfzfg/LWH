@@ -1,12 +1,6 @@
 import { create } from 'zustand';
-import {
-  DEFAULT_SETTINGS,
-  applySettingsPatch,
-  type Backend,
-  type Settings,
-  type SettingsPatch,
-  type Unlisten,
-} from '@/lib/backend';
+import { DEFAULT_SETTINGS, applySettingsPatch } from '@/lib/backend/defaults';
+import type { Backend, Settings, SettingsPatch, Unlisten } from '@/lib/backend';
 
 interface SettingsState {
   settings: Settings;

@@ -35,7 +35,7 @@ import {
   mergeWithNextSection,
 } from '@/store/structure-actions';
 import { useBackend, type PeakPyramidInfo } from '@/lib/backend';
-import { createDemoPeaks } from '@/lib/demo/demo-project';
+import { createFallbackPeaks } from '@/lib/audio/fallback-peaks';
 import { formatTime } from '@/lib/format/time';
 import { usePlatform } from '@/lib/platform';
 import { barStartSec, type Project } from '@/lib/project/types';
@@ -108,7 +108,7 @@ function synthesizeFallbackPeaks(project: Project): {
   info: PeakPyramidInfo;
   triples: Int16Array;
 } {
-  const demo = createDemoPeaks(project, 720);
+  const demo = createFallbackPeaks(project, 720);
   const triples = new Int16Array(demo.length * 3);
   for (let i = 0; i < demo.length; i++) {
     const p = demo[i] ?? 0.2;

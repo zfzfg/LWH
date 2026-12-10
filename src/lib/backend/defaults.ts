@@ -1,5 +1,5 @@
 import defaultSettings from './default-settings.json';
-import type { Settings } from './types';
+import type { AiProviderConfig, Settings, SettingsPatch } from './types';
 
 /**
  * `Settings::default()` from Rust. The JSON file is checked against Rust by the
@@ -23,4 +23,76 @@ export const SETTINGS_LIMITS = {
 
 export function clamp(value: number, [min, max]: readonly [number, number]): number {
   return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+/**
+ * Applies a patch with the same clamping as Rust (`Settings::apply`).
+ * Lives here (not in the mock, plan S14b/B18) so the production settings
+ * store can use it without pulling the browser-demo backend into the bundle.
+ */
+export function applySettingsPatch(settings: Settings, patch: SettingsPatch): Settings {
+  const layout = { ...settings.panelLayout, ...(patch.panelLayout ?? {}) };
+  const aiProviders = (patch.aiProviders ?? settings.aiProviders).map((provider) => {
+    const full = provider as AiProviderConfig;
+    const temperature: unknown = full.temperature;
+    return {
+      ...full,
+      temperature:
+        typeof temperature === 'number' && Number.isFinite(temperature)
+          ? Math.min(2, Math.max(0, temperature))
+          : 0.7,
+    };
+  });
+  const wantedDefault =
+    patch.aiDefaultProviderId !== undefined
+      ? patch.aiDefaultProviderId
+      : settings.aiDefaultProviderId;
+  const aiDefaultProviderId =
+    wantedDefault && aiProviders.some((provider) => provider.id === wantedDefault)
+      ? wantedDefault
+      : (aiProviders[0]?.id ?? null);
+  return {
+    ...settings,
+    uiLanguage: patch.uiLanguage ?? settings.uiLanguage,
+    uiScale: clamp(patch.uiScale ?? settings.uiScale, SETTINGS_LIMITS.uiScale),
+    checkUpdatesOnStart: patch.checkUpdatesOnStart ?? settings.checkUpdatesOnStart,
+    editorFontSize: clamp(
+      patch.editorFontSize ?? settings.editorFontSize,
+      SETTINGS_LIMITS.editorFontSize,
+    ),
+    settingsPane: patch.settingsPane ?? settings.settingsPane,
+    audioOutputDevice:
+      patch.audioOutputDevice !== undefined ? patch.audioOutputDevice : settings.audioOutputDevice,
+    audioInputDevice:
+      patch.audioInputDevice !== undefined ? patch.audioInputDevice : settings.audioInputDevice,
+    recordingOffsetMs: clamp(
+      patch.recordingOffsetMs ?? settings.recordingOffsetMs,
+      SETTINGS_LIMITS.recordingOffsetMs,
+    ),
+    audioVolume: clamp(patch.audioVolume ?? settings.audioVolume, SETTINGS_LIMITS.audioVolume),
+    countInEnabled: patch.countInEnabled ?? settings.countInEnabled,
+    countInBars: clamp(patch.countInBars ?? settings.countInBars, SETTINGS_LIMITS.countInBars),
+    stageTextScale: clamp(
+      patch.stageTextScale ?? settings.stageTextScale,
+      SETTINGS_LIMITS.stageTextScale,
+    ),
+    countAdlibs: patch.countAdlibs ?? settings.countAdlibs,
+    rhymeMode: patch.rhymeMode ?? settings.rhymeMode,
+    aiEnabled: patch.aiEnabled ?? settings.aiEnabled,
+    aiProviders,
+    aiDefaultProviderId,
+    aiPortableKeys: patch.aiPortableKeys ?? settings.aiPortableKeys,
+    mlAnalysisEnabled: patch.mlAnalysisEnabled ?? settings.mlAnalysisEnabled,
+    mlModelVariant: patch.mlModelVariant ?? settings.mlModelVariant,
+    flowWarnPerSecond: clamp(
+      patch.flowWarnPerSecond ?? settings.flowWarnPerSecond,
+      SETTINGS_LIMITS.flowWarnPerSecond,
+    ),
+    panelLayout: {
+      ...layout,
+      sidebarWidth: clamp(layout.sidebarWidth, SETTINGS_LIMITS.sidebarWidth),
+      inspectorWidth: clamp(layout.inspectorWidth, SETTINGS_LIMITS.inspectorWidth),
+      timelineHeight: clamp(layout.timelineHeight, SETTINGS_LIMITS.timelineHeight),
+    },
+  };
 }

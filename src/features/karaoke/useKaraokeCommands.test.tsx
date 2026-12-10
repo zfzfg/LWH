@@ -1,7 +1,8 @@
 import { act, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Toaster } from '@/components/ui/Toaster';
-import { DEFAULT_SETTINGS, MockBackend } from '@/lib/backend';
+import { DEFAULT_SETTINGS } from '@/lib/backend';
+import { MockBackend } from '@/lib/backend/mock-backend';
 import { createDemoProject } from '@/lib/demo/demo-project';
 import { barStartSec } from '@/lib/project/types';
 import { executeCommand } from '@/lib/shortcuts/command-bus';

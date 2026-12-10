@@ -81,6 +81,102 @@ codegen-units = 1
 lto = "thin"
 strip = true
 
-# Dependencies (decoding, DSP) are unusably slow unoptimized; keep our own crates debuggable.
-[profile.dev.package."*"]
+# Fast local release builds (smoke tests, benchmarks) without giving up the
+# release profile above: `cargo build --profile release-fast`.
+# Shipping builds always use `release` (thin LTO, one codegen unit).
+[profile.release-fast]
+inherits = "release"
+codegen-units = 16
+lto = false
+
+# Selective optimization in dev/test (S14b): decoding, resampling and DSP are
+# unusably slow unoptimized, but compiling every dependency (tauri, reqwest,
+# proc-macros, ...) at opt-level 2 only costs build time. Note the `*`
+# wildcard does NOT cover workspace members, so `lwh-core` (analysis loops)
+# needs its explicit entry — without it the analysis tests ran at opt-level 0.
+[profile.dev.package.lwh-core]
+opt-level = 2
+
+[profile.dev.package.symphonia]
+opt-level = 2
+
+[profile.dev.package.symphonia-adapter-libopus]
+opt-level = 2
+
+[profile.dev.package.symphonia-bundle-flac]
+opt-level = 2
+
+[profile.dev.package.symphonia-bundle-mp3]
+opt-level = 2
+
+[profile.dev.package.symphonia-codec-aac]
+opt-level = 2
+
+[profile.dev.package.symphonia-codec-adpcm]
+opt-level = 2
+
+[profile.dev.package.symphonia-codec-alac]
+opt-level = 2
+
+[profile.dev.package.symphonia-codec-pcm]
+opt-level = 2
+
+[profile.dev.package.symphonia-codec-vorbis]
+opt-level = 2
+
+[profile.dev.package.symphonia-common]
+opt-level = 2
+
+[profile.dev.package.symphonia-core]
+opt-level = 2
+
+[profile.dev.package.symphonia-format-caf]
+opt-level = 2
+
+[profile.dev.package.symphonia-format-isomp4]
+opt-level = 2
+
+[profile.dev.package.symphonia-format-mkv]
+opt-level = 2
+
+[profile.dev.package.symphonia-format-ogg]
+opt-level = 2
+
+[profile.dev.package.symphonia-format-riff]
+opt-level = 2
+
+[profile.dev.package.symphonia-metadata]
+opt-level = 2
+
+[profile.dev.package.audioadapter]
+opt-level = 2
+
+[profile.dev.package.audioadapter-buffers]
+opt-level = 2
+
+[profile.dev.package.audioadapter-sample]
+opt-level = 2
+
+[profile.dev.package.blake3]
+opt-level = 2
+
+[profile.dev.package.cpal]
+opt-level = 2
+
+[profile.dev.package.hound]
+opt-level = 2
+
+[profile.dev.package.num-complex]
+opt-level = 2
+
+[profile.dev.package.opusic-sys]
+opt-level = 2
+
+[profile.dev.package.realfft]
+opt-level = 2
+
+[profile.dev.package.rubato]
+opt-level = 2
+
+[profile.dev.package.rustfft]
 opt-level = 2

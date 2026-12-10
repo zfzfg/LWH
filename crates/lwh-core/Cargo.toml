@@ -32,7 +32,10 @@ symphonia-adapter-libopus = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-ort = { workspace = true }
+# NOTE (S14b): `ort` is deliberately NOT a dev-dependency. No test/example
+# imports it directly (they go through `lwh_core::analysis::beat_this::onnx`),
+# and an unconditional dev-dependency made every default-features
+# `cargo test`/`clippy --all-targets` build (and link) ONNX Runtime.
 tempfile = { workspace = true }
 
 [lints]

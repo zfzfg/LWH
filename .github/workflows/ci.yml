@@ -36,6 +36,14 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      # ESLint/Prettier/tsc incremental caches (S14b). Content-based
+      # validation keeps a restored cache honest on a fresh checkout.
+      - uses: actions/cache@v4
+        with:
+          path: .cache
+          key: ${{ runner.os }}-check-cache-${{ hashFiles('pnpm-lock.yaml', 'eslint.config.js', 'tsconfig.app.json', 'tsconfig.node.json', 'package.json') }}
+          restore-keys: |
+            ${{ runner.os }}-check-cache-
       - run: pnpm install --frozen-lockfile
       - run: pnpm run format:check
       - run: pnpm run lint
@@ -59,18 +67,37 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
-      # Optional precise analysis (S14): ONNX Runtime behind the `ml` feature.
-      - run: cargo clippy --workspace --all-targets --features ml -- -D warnings
-      - run: cargo test --workspace --features ml
       - name: Generated bindings are up to date
         run: |
           cargo run -p lwh --example export_bindings
           git diff --exit-code -- src/lib/backend/bindings.ts
 
+  # Optional precise analysis (S14) as its own parallel job (S14b): the
+  # `--features ml` build (including ort's ONNX Runtime download) gets its
+  # own rust-cache key instead of evicting the default-feature cache in
+  # the rust job. Locally, `pnpm test:rust:ml` isolates via target/ml.
+  rust-ml:
+    name: Rust ML (clippy, test --features ml)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y $LINUX_DEPS
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ml
+      - run: cargo clippy --workspace --all-targets --features ml -- -D warnings
+      - run: cargo test --workspace --features ml
+
   build:
     name: Build (${{ matrix.os }})
     if: github.event_name == 'workflow_dispatch' && inputs.build_matrix
-    needs: [frontend, rust]
+    needs: [frontend, rust, rust-ml]
     strategy:
       fail-fast: false
       matrix:

@@ -1,7 +1,8 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { BackendContext, MockBackend } from '@/lib/backend';
+import { BackendContext } from '@/lib/backend';
+import { MockBackend } from '@/lib/backend/mock-backend';
 import { createDemoProject } from '@/lib/demo/demo-project';
 import { resetAudioState } from '@/store/audioStore';
 import { useProjectLifecycleStore } from '@/store/project-actions';
