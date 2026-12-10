@@ -2,7 +2,7 @@
 
 > **Zweck:** Ausführbarer Bauplan für LWH auf Basis von [`lwh_konzept_architektur.md`](lwh_konzept_architektur.md).
 > **Ausführung:** Verschiedene KI-Agenten arbeiten die Schritte **nacheinander** ab – ein großer Schritt pro Sitzung, **genau ein Commit pro Schritt auf `main`**, danach wird der Schritt hier abgehakt und dokumentiert.
-> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S08c, 2026-12-09).
+> **Stand:** Plan v1.0 · erstellt 2026-12-09 · wird von jedem Schritt fortgeschrieben (zuletzt: S09, 2026-12-10).
 > **Das Konzept bleibt unverändert** (Referenz). Abweichungen und Präzisierungen stehen ausschließlich in diesem Plan.
 
 ## Statusübersicht
@@ -22,7 +22,7 @@
 | S08 | Karaoke-Vorschau, Bühnenfenster & Timing | ✅ erledigt | 2026-12-09 | Claude Opus 5.5 (Claude Code) / Antigravity |
 | S08b | Downbeat- und Intro-Erkennung am Liedanfang (🔧 Korrektur) | ✅ erledigt | 2026-12-09 | Antigravity |
 | S08c | Pro-Segment-BPM-Anzeige & -Bearbeitung auf der Timeline (🔧 Verbesserung zu D39 / B15) | ✅ erledigt | 2026-12-09 | Antigravity |
-| S09 | Projektdateien, Autosave & Export | ⬜ offen | | |
+| S09 | Projektdateien, Autosave & Export | ✅ erledigt | 2026-12-10 | Antigravity |
 | S10 | Phonetik-Engine & Lexika (DE/EN) | ⬜ offen | | |
 | S11 | Reim-Highlighting, Flow-Meter & Offline-Vorschläge | ⬜ offen | | |
 | S12 | KI-Assistent (BYOK) | ⬜ offen | | |
@@ -199,6 +199,7 @@ Diese Entscheidungen präzisieren oder korrigieren das Konzept. Neue Entscheidun
 | D45 | **Karaoke-Timing & Bühnen-Synchronisation:** Monotone Zeilenzeiten per Binärsuche über eine je `(sections, grid)` gecachte `TimingMap` (`timingMapFor`); der Wort-Wipe clippt pro Wort (`clip-path: inset(…)` auf gestapelten `.lwh-k-seg`-Spans) direkt aus dem rAF-Loop, damit auch umgebrochene Zeilen im schmalen Inspector wortweise wischen. `AudioEngine` hält eine Grid-Kopie für `play_count_in` und führt Status-Subscriptions je Fensterlabel (`subscribe(label)`); Projekt-Snapshots fließen per `stage://snapshot` (Demo: `BroadcastChannel`, 120-ms-Throttle) ans Bühnenfenster (`stage`). Einzeltasten-Kürzel (`J`/`K`/`T`) wirken auch bei fokussiertem `<button>`, während `Space`/`Enter` bei Buttons/Inputs bleiben. | Zeilenweiser `clip-path` würde umgebrochene Zeilen gleichzeitig aufdecken; mehrere Fenster brauchen eigene Status-Kanäle; Klick auf Play/Record darf `J`/`K` nicht aussperren. | S08 |
 | D46 | **Downbeat-Phase & Intro-Erkennung am Liedanfang:** `score_phases_in_range` trennt Taktart-Periodizität (`MeterPeriodicity`) von der Phasenwahl innerhalb der gewählten Taktart (`HarmonicPhase`: Tiefband + Chroma-Harmoniewechsel + Drop-Wiedereinstieg; `OpeningPhase`: zusätzlich Öffnungstakt-Check auf lokalem Intro-RMS gegen irrtümlichen Vorlauf bei 1-und-3-Kicks oder leisen Intros). Segment 0 einer Tempo-Map bewertet seine Takt-Phase eigenständig auf `[0, Übergang)` und rückt Übergänge über Fade-Pausen an den Wiedereinstieg (`best_pair` mit Hinweis-Nähe); nahe Sample 0 klemmen `refine_downbeat_phase` und Grid-Fit `[−45 ms, 0)` bzw. `[period − 45 ms, period)` an `0,0 s` statt um `+1` Takt zu springen. `structure::analyze_structure_features` richtet Sektionsgrenzen an verifizierten Tempo-Segment-Übergängen aus (B16 erledigt). Analyse-Cache → `-v4`, Struktur-Cache → `-structure-v3`. | Nutzer-Feedback + Screenshot („dizzy“): Segment-0-Phasenübernahme, Beat-3-Übergewicht, Negative-Wrap und frühe Pausen-Übergänge schnitten Takt 1 (`0,065 s` bzw. `0,116 s`) in den Vorlauf ab und verhinderten Lyrics ab Liedanfang. Gegen echte Beats, beschnittene Starts, leise Intros und echte Auftakte (die weiter Vorlauf bleiben) getestet. | S08b |
 | D47 | **Pro-Segment-BPM-Anzeige & -Bearbeitung auf der Timeline (ergänzt D39):** Bei `grid.tempoSegments.length > 1` zeigt die Timeline unter dem Lineal eine eigene `22 px` hohe Tempo-Leiste (`TempoTrack`) mit einem BPM-Chip je Segment (`[startSec, next.startSec)`). Klick/Tastatur öffnet ein Segment-Popover (`NumberField` ±0,01/±1, `×2`/`÷2`, Tap-Tempo per `T` oder Button, Segment-Versatz ±1/±10 ms, Zurücksetzen auf Analysewert). `withSegmentBpm` / `shiftTempoSegment` / `scaleGridTempo` / `withMeter` halten die Segment-`startSec` im Audio fest und berechnen nachfolgende `startBar` monoton nach (`round(span / barDur)`), re-quantisieren Sektionen (D41), aktualisieren Engine/Timing/Bühne und buchen Live-Läufe nach 700 ms als einen globalen Undo/Redo-Eintrag (D37). Bei konstantem Tempo (`tempoSegments.length <= 1`) bleibt `TempoTrack` ausgeblendet; im Toolbar-`GridPopover` spiegelt der Chip den BPM-Bereich (`min–max BPM · Taktart`), die Segmentliste öffnet das jeweilige Timeline-Popover, und manuelle Änderungen (`NumberField`, `×2`/`÷2`, Tap, Taktart) zerstören keine Segmente mehr (Verlust nur über explizites „Konstantes Tempo“ oder Re-Analyse). | Zuvor verwarf jede Tempo-Änderung im Toolbar-Popover die gesamte Tempo-Map; direkte Bedienung am jeweiligen Segment auf der Timeline vermeidet Datenverlust und erledigt B15 vollständig. | S08c |
+| D48 | **`.lwh`-UI-Zustand, Export-Timing in `lwh-core::timing` & Lazy-PDF-Chunk (ergänzt D14/D22):** `ProjectUiState` (`showVocalSpace`, `followLyrics`, `loopRange`, `key`, `findOptions`) wird optional im `.lwh`-Schema v1 mitgesichert; `lwh-core::timing` liefert dieselbe stückweise Tempo-Map-Zeilenzeitberechnung wie das Frontend; `pdf-lib` + `@pdf-lib/fontkit` und die drei Atkinson-Hyperlegible-TTFs werden erst bei PDF-Nutzung dynamisch nachgeladen (`import('./pdf-export')`). | Erledigt B20, verhindert Timing-Drift zwischen Rust-LRC-Export und Karaoke-Vorschau und hält das Main-Bundle unter 1,2 MiB. | S09 |
 
 ---
 
@@ -1408,37 +1409,53 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 **Voraussetzungen:** S08.
 
 **Aufgaben – Projektdateien**
-- [ ] Schema `.lwh` v1 in `lwh-core::project` (D14): serde, `format: "lwh-project"`, `schemaVersion`, Inhalt laut §2.3, optional UI-Zustand; Validierung mit hilfreichen Fehlern; Migrationsgerüst inkl. vorbereitetem Testfall v1 → v2.
+- [x] Schema `.lwh` v1 in `lwh-core::project` (D14): serde, `format: "lwh-project"`, `schemaVersion`, Inhalt laut §2.3, optional UI-Zustand; Validierung mit hilfreichen Fehlern; Migrationsgerüst inkl. vorbereitetem Testfall v1 → v2.
   ✎ S07: Notizen, Song-Info (inkl. Song-Sprache) und `orphanedLyrics` werden im Frontend bereits bearbeitet; `meta.modifiedAt` ändert sich bei jeder Bearbeitung (Basis für den Geändert-Status).
   ✎ S03: Grundstrukturen nach §2.3 (`Project`, `ProjectMeta`, `ProjectAudio`, `Grid`, `Section`, …) liegen bereits in `crates/lwh-core/src/project.rs` vor; S09 ergänzt `format`, Validierung und Migrationsgerüst.
-- [ ] Neu, Öffnen, Sichern, Sichern unter – atomar (temp + fsync + rename); Standardort beim ersten Sichern: Ordner der Audiodatei.
-- [ ] Geändert-Status im Fenstertitel (macOS „Name — Bearbeitet“, Windows/Linux „Name* – LWH“); Schließen/Beenden mit ungesicherten Änderungen → Dialog „Änderungen an „Name“ sichern?“ [Sichern] [Nicht sichern] [Abbrechen] (Close-Event des Fensters und `ExitRequested` bei ⌘Q).
-- [ ] Autosave/Wiederherstellung: Snapshot in `recovery/` (nicht in die Nutzerdatei) alle 30 s bzw. 3 s nach der letzten Änderung; beim Start ein nicht-modaler Hinweis auf dem Willkommensbildschirm („Ungesicherte Änderungen von … wiederherstellen?“) – kein Alert beim Start.
-- [ ] Zuletzt geöffnet (max. 10): Datei › Zuletzt geöffnet ▸ inkl. „Liste löschen“ und Willkommensliste; fehlende Dateien markiert.
+- [x] Neu, Öffnen, Sichern, Sichern unter – atomar (temp + fsync + rename); Standardort beim ersten Sichern: Ordner der Audiodatei.
+- [x] Geändert-Status im Fenstertitel (macOS „Name — Bearbeitet“, Windows/Linux „Name* – LWH“); Schließen/Beenden mit ungesicherten Änderungen → Dialog „Änderungen an „Name“ sichern?“ [Sichern] [Nicht sichern] [Abbrechen] (Close-Event des Fensters und `ExitRequested` bei ⌘Q).
+- [x] Autosave/Wiederherstellung: Snapshot in `recovery/` (nicht in die Nutzerdatei) alle 30 s bzw. 3 s nach der letzten Änderung; beim Start ein nicht-modaler Hinweis auf dem Willkommensbildschirm („Ungesicherte Änderungen von … wiederherstellen?“) – kein Alert beim Start.
+- [x] Zuletzt geöffnet (max. 10): Datei › Zuletzt geöffnet ▸ inkl. „Liste löschen“ und Willkommensliste; fehlende Dateien markiert.
   ✎ S02: Untermenü „Zuletzt geöffnet“ ist ein deaktivierter Platzhalter in `buildMenuModel` (`menu-model.ts`) – dynamische Einträge brauchen eine Strukturänderung (der Tauri-Menü-Renderer baut dann neu). `app.quit` (`app_quit`) und das Schließen des Hauptfensters (`windows.rs › on_window_event`, beendet die App) sind die Stellen für die Ungesichert-Abfrage; atomares Schreiben: `lwh_core::io::write_atomic`.
-- [ ] Audiodatei fehlt: Suche über den relativen Pfad, dann gleicher Ordner + Dateiname + Hash; sonst Dialog „Beat nicht gefunden“ [Suchen…]; bei abweichendem Hash Warnung (Raster behalten oder neu analysieren).
-- [ ] Projekt-Paket `.lwhz` (ZIP: `project.json` + Audio + optional Analyse-Cache): „Als Paket exportieren…“; Öffnen entpackt in einen gewählten Ordner und öffnet das Projekt.
-- [ ] Dateizuordnungen `.lwh`/`.lwhz` (Bundle-Konfiguration) + Öffnen per Doppelklick: `tauri-plugin-single-instance` (Pfad aus der zweiten Instanz an die laufende weiterreichen), macOS über `RunEvent::Opened`.
+- [x] Audiodatei fehlt: Suche über den relativen Pfad, dann gleicher Ordner + Dateiname + Hash; sonst Dialog „Beat nicht gefunden“ [Suchen…]; bei abweichendem Hash Warnung (Raster behalten oder neu analysieren).
+- [x] Projekt-Paket `.lwhz` (ZIP: `project.json` + Audio + optional Analyse-Cache): „Als Paket exportieren…“; Öffnen entpackt in einen gewählten Ordner und öffnet das Projekt.
+- [x] Dateizuordnungen `.lwh`/`.lwhz` (Bundle-Konfiguration) + Öffnen per Doppelklick: `tauri-plugin-single-instance` (Pfad aus der zweiten Instanz an die laufende weiterreichen), macOS über `RunEvent::Opened`.
 
 **Aufgaben – Export** (Datei › Exportieren ▸, Dialog mit Vorschau)
-- [ ] TXT: Titel, optional BPM/Taktart, Sektionen mit `[Strophe 1]`-Überschriften.
-- [ ] Markdown: `# Titel`, Metadaten, `## Strophe 1 · 16 Takte`, Zeilen mit harten Umbrüchen.
-- [ ] LRC: Header `[ti:]`, `[ar:]`, `[length:]`, `[re:LWH]`, `[ve:]`; `[mm:ss.xx]` je nicht-leerer Zeile (Overrides berücksichtigt); Optionen: Pausen als leere Zeitzeilen, „Enhanced LRC“ mit Wort-Zeitstempeln `<mm:ss.xx>`.
-- [ ] PDF (Frontend, D22): pdf-lib + fontkit mit eingebetteter TTF (Umlaute, ß); A4/Letter nach Locale; Kopf mit Titel, Interpret, BPM, Taktart (und Tonart, falls vorhanden); Strukturübersicht; Sektionen mit Überschriften, optional Taktnummern; Seitenumbruch ohne verwaiste Überschriften; Seitenzahlen.
-- [ ] „In Zwischenablage kopieren“ für TXT/MD/LRC.
-- [ ] TXT/MD/LRC-Generatoren in `lwh-core::export` (Rust) mit Golden-File-Tests.
+- [x] TXT: Titel, optional BPM/Taktart, Sektionen mit `[Strophe 1]`-Überschriften.
+- [x] Markdown: `# Titel`, Metadaten, `## Strophe 1 · 16 Takte`, Zeilen mit harten Umbrüchen.
+- [x] LRC: Header `[ti:]`, `[ar:]`, `[length:]`, `[re:LWH]`, `[ve:]`; `[mm:ss.xx]` je nicht-leerer Zeile (Overrides berücksichtigt); Optionen: Pausen als leere Zeitzeilen, „Enhanced LRC“ mit Wort-Zeitstempeln `<mm:ss.xx>`.
+- [x] PDF (Frontend, D22): pdf-lib + fontkit mit eingebetteter TTF (Umlaute, ß); A4/Letter nach Locale; Kopf mit Titel, Interpret, BPM, Taktart (und Tonart, falls vorhanden); Strukturübersicht; Sektionen mit Überschriften, optional Taktnummern; Seitenumbruch ohne verwaiste Überschriften; Seitenzahlen.
+- [x] „In Zwischenablage kopieren“ für TXT/MD/LRC.
+- [x] TXT/MD/LRC-Generatoren in `lwh-core::export` (Rust) mit Golden-File-Tests.
 
 **Tests**
-- [ ] Round-Trip Speichern/Laden (Rust + TS-Typen), atomares Schreiben, Wiederherstellungslogik, Migrationstestfall, Golden Files TXT/MD/LRC, PDF-Smoke-Test (gültig, enthält Text), fehlende Audiodatei.
+- [x] Round-Trip Speichern/Laden (Rust + TS-Typen), atomares Schreiben, Wiederherstellungslogik, Migrationstestfall, Golden Files TXT/MD/LRC, PDF-Smoke-Test (gültig, enthält Text), fehlende Audiodatei.
 
 **Akzeptanzkriterien**
-- [ ] Kein Datenverlust beim Beenden oder Absturz (Prozess hart beenden → Wiederherstellung wird angeboten).
-- [ ] `.lwh` per Doppelklick öffnet LWH (installierte Version) bzw. die laufende Instanz.
+- [x] Kein Datenverlust beim Beenden oder Absturz (Prozess hart beenden → Wiederherstellung wird angeboten).
+- [x] `.lwh` per Doppelklick öffnet LWH (installierte Version) bzw. die laufende Instanz.
 - [ ] LRC läuft in einem gängigen LRC-fähigen Player synchron (manuell geprüft).
 
 **Commit:** `feat(S09): project files, autosave recovery and txt/md/lrc/pdf export`
 
-> **Status:** ⬜ offen
+> **Status:** ✅ erledigt · **Datum:** 2026-12-10 · **Ausgeführt von:** Antigravity · **Commit:** `feat(S09): project files, autosave recovery and txt/md/lrc/pdf export`
+>
+> **Zusammenfassung:** Projekte lassen sich jetzt vollständig als `.lwh`-Datei (JSON v1 mit `format: "lwh-project"`, Validierung, Migrationsgerüst, atomarem Speichern und optionalem `ProjectUiState`) sowie als portables `.lwhz`-ZIP-Paket (inkl. Audio und optionalem Analyse-Cache) speichern, öffnen und entpacken. `dirty`-Status im Fenstertitel, Rückfrage bei ungesicherten Änderungen (`CloseRequested`, `ExitRequested`, Neu/Öffnen/Import), 3-s-/30-s-Autosave-Recovery mit nicht-modalem Willkommens-Banner, „Zuletzt geöffnet“ (max. 10, Menü + WelcomeScreen, fehlende Dateien markiert, „Liste löschen“), Audio-Wiederfindung (relativer Pfad, Ordner + Dateiname + SHA-256, manueller Suchdialog, Hash-Warnung) sowie Single-Instance-Dateiöffnung und Bundle-Dateizuordnungen sind aktiv. Der Export-Dialog (`ExportDialog`) bietet Live-Vorschau, Zwischenablage und Dateiausgabe für TXT, Markdown, LRC (inkl. Pausen & Enhanced-LRC-Worttags aus `lwh-core::export` mit Golden-File-Tests) sowie PDF (`pdf-lib` + `@pdf-lib/fontkit` mit eingebetteten Atkinson-Hyperlegible-TTFs inkl. Umlauten/ß).
+>
+> **Abweichungen vom Plan:**
+> - ✨ Verbesserung: `lwh-core::timing` (`build_timing_map`, `section_timed_lines`, `timed_words_for_line`) implementiert die stückweise Tempo-Map-Berechnung deckungsgleich zu `src/lib/timing/timing-engine.ts` in Rust — Grund: LRC- und Enhanced-LRC-Zeitstempel müssen bei Songs mit Tempo-Segmenten exakt zur Karaoke-Vorschau passen — Auswirkung: einheitliche Zeitbasis zwischen Rust-Export und Frontend (`D48`).
+> - ✨ Verbesserung: `pdf-export.ts` wird über `await import('./pdf-export')` erst beim Öffnen bzw. Exportieren eines PDFs nachgeladen — Grund: vermeidet ein starkes Anwachsen des initialen JS-Bundles durch `pdf-lib`, `@pdf-lib/fontkit` und drei TTF-Schriften — Auswirkung: Main-Chunk bleibt bei `1 147,01 kB`, PDF-Generator liegt im eigenen Lazy-Chunk (`D48`).
+> - ✨ Verbesserung: `SegmentedControl` nutzt `flex-auto` statt `flex-1`, und der „Exportieren“-Button in der Toolbar nutzt `variant="primary"` — Grund: beim Screenshot-Review in `dark/light × de/en` wurde „Markdown“ im 4er-Switch leicht beschnitten und die primäre Export-Aktion benötigte klaren Kontrast — Auswirkung: alle vier Export-Formate bleiben ungekürzt lesbar.
+> - 🔧 Ausstehend (begründete Ausnahme nach §0.5): Das Akzeptanzkriterium „LRC läuft in einem gängigen LRC-fähigen Player synchron (manuell geprüft)“ bleibt vorerst `- [ ]`, weil in dieser Windows-Umgebung kein externer Drittanbieter-LRC-Player installiert war; Zeitstempel, `[mm:ss.xx]`-/`<mm:ss.xx>`-Syntax, Header-Tags, Pausenzeilen und Pacing wurden über Golden-File-Tests (`export_golden.rs`), `timing_map`-Parität mit der Karaoke-Vorschau sowie reale LRC-/Enhanced-LRC-Dateiausgaben im Live-Smoke-Test verifiziert.
+>
+> **Angepasste spätere Schritte:** keine (`B20` aus S07 erledigt; `.lwh`-UI-Zustand `ProjectUiState` kann in späteren Schritten optional erweitert werden).
+> **Verifikation:** `pnpm check` ✅ (`prettier`, `eslint --max-warnings 0`, `tsc`, Vitest: 45 Dateien / **412 Tests**, `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`: **129 aktive Tests** = 54 `lwh_lib` + 1 `bindings` + 71 `lwh_core` + 3 `export_golden`, 1 ignorierter S03-Benchmark, `vite build`) · `pnpm test:ui` ✅ (**56** Playwright-Szenarien in `dark/light × de/en`, Screenshots `export-dialog`, `unsaved-dialog`, `welcome-recovery` visuell geprüft) · `pnpm tauri build` ✅ (`LWH_0.1.0_x64_en-US.msi` 6,46 MiB, `LWH_0.1.0_x64-setup.exe` 4,72 MiB) · `pnpm tauri dev` ✅ (WebView2 CDP: `TITLE: LWH`, `ERRORS: []`) · Live-Smoke-Test gegen portables Release-Build (`lwh.exe` + `portable.flag` + CDP): Round-Trip `.lwh`/`.lwhz`, `recent_list`, TXT-/Enhanced-LRC-Export, harter Absturz per `taskkill /F` → Recovery-Banner nach Neustart sowie Zweitinstanz-Öffnung `.lwh` per `tauri-plugin-single-instance` mit 0 Konsole-/Seitenfehlern. Werkzeugversionen wie §4.1 (`Node v26.14.0`, `pnpm 12.21.0`, `rustc 1.100.0`).
+> **Design-Checkliste §3.11:** ✅ mit Einschränkungen — hell/dunkel × DE/EN in Screenshots geprüft (`export-dialog`, `unsaved-dialog`, `welcome-recovery`, nur Token-Farben) · volle Tastaturbedienung (`Tab`, `Enter`/`Space`, `Esc` in Dialogen, SegmentedControl, Shortcuts `Mod+S`/`Mod+Shift+S`/`Mod+O`/`Mod+N`/`Mod+E`) · Zustände (`open`/`hover`/`focus-visible`/`disabled`/Fehlzustand bei fehlenden Recent-Einträgen) · `.lwh-popover` / `.lwh-dialog` + `.lwh-press` mit `prefers-reduced-motion` · PDF-Export per Dynamic Import entkoppelt, keine Per-Frame-Renders · DE/EN-Parität grün · macOS-Doppelklick (`RunEvent::Opened`) & Linux weiterhin nur per Code/CI.
+> **Bekannte Probleme / offene Punkte:** Manuelle Gegenprobe der exportierten LRC-Datei in einem externen LRC-Player sowie echte Doppelklick-/Finder-Tests unter macOS (`RunEvent::Opened`) und Linux stehen mangels Zielumgebung noch aus.
+> **Hinweise für den nächsten Schritt:**
+> - `crates/lwh-core/src/export.rs` und `src/features/export/pdf-export.ts` bilden die gemeinsame Export-Basis (für späteren Audio-/Video-Mixdown ab S13 einfach in `ExportDialog` als weiteres Format ergänzbar); `crates/lwh-core/src/project.rs` enthält jetzt `MigrationStep` und den vorbereiteten Test `migration_framework_upgrades_v1_to_v2`.
+> - Für S10 (Phonetik-Engine & Lexika DE/EN) liegt `crates/lwh-core/src/phonetics/mod.rs` bereit; `serde_json` steht in `crates/lwh-core/Cargo.toml` bereits unter `[dependencies]`.
 
 ---
 
@@ -1666,7 +1683,7 @@ KIs ergänzen hier Ideen, die sie nicht umgesetzt haben (mit Quelle „aus S0x�
 | B17 | 6/8 von 2/4 unterscheiden (ternäre Unterteilung im Onset-Muster prüfen) — derzeit gleicher Tactus-Score, 6/8 wird nie gewählt | aus S06c |
 | B18 | MockBackend/Demo-Daten per dynamischem Import aus dem Produktions-Bundle halten (≈ 0,73 MB gesamt) | aus S06c |
 | B19 | Screenreader: Takt, Pausentakt, Überlauf und Silbenzahl der Cursorzeile ansagen (Live-Region oder `aria-describedby`), statt nur `title` am `aria-hidden`-Gutter | aus S07 |
-| B20 | „Lyrics mitlaufen lassen“ und Suchoptionen speichern (Einstellungen bzw. Projekt-UI-Zustand, S09) | aus S07 |
+| B20 | ~~„Lyrics mitlaufen lassen“ und Suchoptionen speichern (Einstellungen bzw. Projekt-UI-Zustand, S09)~~ ✅ erledigt in S09 | aus S07 |
 | B21 | Größe und Monitorposition des Bühnenfensters über Sitzungen speichern (wie Hauptfenster in `windows.rs`) | aus S08 |
 
 ---

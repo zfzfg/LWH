@@ -26,7 +26,10 @@ serde_json = { workspace = true }
 tauri-plugin-dialog = { workspace = true }
 tauri-plugin-log = { workspace = true }
 tauri-plugin-opener = { workspace = true }
+tauri-plugin-single-instance = { workspace = true }
 log = { workspace = true }
+time = { workspace = true }
+zip = { workspace = true }
 cpal = { workspace = true }
 rtrb = { workspace = true }
 

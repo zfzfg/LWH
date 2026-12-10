@@ -5,6 +5,10 @@ import { useHistoryStore } from './historyStore';
 interface ProjectState {
   /** The open project, `null` on the welcome screen. */
   project: Project | null;
+  /** Path to the `.lwh` file on disk (`null` for unsaved/demo projects, S09). */
+  filePath: string | null;
+  /** Whether the project has unsaved edits (S09). */
+  dirty: boolean;
   /** Selected section (sidebar/timeline focus), `null` when none. */
   selectedSectionId: string | null;
   /** Section briefly highlighted after an edit (plan §3.2, S06). */
@@ -13,12 +17,19 @@ interface ProjectState {
   renameRequest: { sectionId: string; nonce: number } | null;
   /** True once the user edited sections manually (re-analysis confirms). */
   sectionsManuallyEdited: boolean;
-  open: (project: Project) => void;
+  open: (project: Project, options?: { filePath?: string | null; dirty?: boolean }) => void;
   close: () => void;
+  /** Records a completed save (updates path, relativePath and clears `dirty`). */
+  markSaved: (project: Project, filePath: string) => void;
+  setDirty: (dirty: boolean) => void;
   /** Replaces the musical grid (S05 analysis results and edits). */
-  setGrid: (grid: Grid | null) => void;
+  setGrid: (grid: Grid | null, options?: { markDirty?: boolean }) => void;
   /** Replaces sections (and optionally orphaned lyrics) after an edit. */
-  setSections: (sections: Section[], orphanedLyrics?: OrphanedLyric[]) => void;
+  setSections: (
+    sections: Section[],
+    orphanedLyrics?: OrphanedLyric[],
+    options?: { markDirty?: boolean },
+  ) => void;
   /**
    * Replaces one section's lyrics (S07 editor). No history entry: text undo
    * lives in the section's CodeMirror history (D21). `timing` replaces the
@@ -45,15 +56,19 @@ let renameNonce = 0;
  */
 export const useProjectStore = create<ProjectState>((set) => ({
   project: null,
+  filePath: null,
+  dirty: false,
   selectedSectionId: null,
   highlightedSectionId: null,
   renameRequest: null,
   sectionsManuallyEdited: false,
-  open: (project) => {
+  open: (project, options) => {
     useHistoryStore.getState().clear();
     if (flashTimer) clearTimeout(flashTimer);
     set({
       project,
+      filePath: options?.filePath ?? null,
+      dirty: options?.dirty ?? false,
       selectedSectionId: project.sections[0]?.id ?? null,
       highlightedSectionId: null,
       renameRequest: null,
@@ -65,13 +80,21 @@ export const useProjectStore = create<ProjectState>((set) => ({
     if (flashTimer) clearTimeout(flashTimer);
     set({
       project: null,
+      filePath: null,
+      dirty: false,
       selectedSectionId: null,
       highlightedSectionId: null,
       renameRequest: null,
       sectionsManuallyEdited: false,
     });
   },
-  setGrid: (grid) => {
+  markSaved: (project, filePath) => {
+    set({ project, filePath, dirty: false });
+  },
+  setDirty: (dirty) => {
+    set({ dirty });
+  },
+  setGrid: (grid, options) => {
     set((s) =>
       s.project
         ? {
@@ -80,11 +103,12 @@ export const useProjectStore = create<ProjectState>((set) => ({
               grid,
               meta: { ...s.project.meta, modifiedAt: new Date().toISOString() },
             },
+            dirty: options?.markDirty === false ? s.dirty : true,
           }
         : s,
     );
   },
-  setSections: (sections, orphanedLyrics) => {
+  setSections: (sections, orphanedLyrics, options) => {
     set((s) =>
       s.project
         ? {
@@ -94,6 +118,7 @@ export const useProjectStore = create<ProjectState>((set) => ({
               ...(orphanedLyrics ? { orphanedLyrics } : {}),
               meta: { ...s.project.meta, modifiedAt: new Date().toISOString() },
             },
+            dirty: options?.markDirty === false ? s.dirty : true,
             selectedSectionId:
               s.selectedSectionId && sections.some((sec) => sec.id === s.selectedSectionId)
                 ? s.selectedSectionId
@@ -116,6 +141,7 @@ export const useProjectStore = create<ProjectState>((set) => ({
           sections,
           meta: { ...s.project.meta, modifiedAt: new Date().toISOString() },
         },
+        dirty: true,
       };
     });
   },
@@ -128,6 +154,7 @@ export const useProjectStore = create<ProjectState>((set) => ({
               notes,
               meta: { ...s.project.meta, modifiedAt: new Date().toISOString() },
             },
+            dirty: true,
           }
         : s,
     );
@@ -135,7 +162,10 @@ export const useProjectStore = create<ProjectState>((set) => ({
   setMeta: (meta) => {
     set((s) =>
       s.project
-        ? { project: { ...s.project, meta: { ...meta, modifiedAt: new Date().toISOString() } } }
+        ? {
+            project: { ...s.project, meta: { ...meta, modifiedAt: new Date().toISOString() } },
+            dirty: true,
+          }
         : s,
     );
   },

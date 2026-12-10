@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { FindOptions } from '@/lib/editor/find';
 
 export type FindMode = 'find' | 'replace';
 
@@ -7,17 +8,24 @@ interface EditorUiState {
   followLyrics: boolean;
   /** Find bar state (S07). */
   find: { open: boolean; mode: FindMode; nonce: number };
+  /** Search options (persisted per project in S09, B20). */
+  findOptions: FindOptions;
   setFollowLyrics: (follow: boolean) => void;
+  setFindOptions: (options: Partial<FindOptions>) => void;
   openFind: (mode: FindMode) => void;
   closeFind: () => void;
 }
 
-/** Session UI state of the lyrics editor (not persisted). */
+/** Session UI state of the lyrics editor (persisted in `project.ui` on save, S09). */
 export const useEditorUiStore = create<EditorUiState>((set) => ({
   followLyrics: true,
   find: { open: false, mode: 'find', nonce: 0 },
+  findOptions: { caseSensitive: false, wholeWord: false },
   setFollowLyrics: (followLyrics) => {
     set({ followLyrics });
+  },
+  setFindOptions: (options) => {
+    set((s) => ({ findOptions: { ...s.findOptions, ...options } }));
   },
   openFind: (mode) => {
     // The nonce re-focuses the search field when the bar is already open.

@@ -7,7 +7,10 @@ use specta_typescript::Typescript;
 use tauri_specta::{Builder, collect_commands};
 
 use crate::{
-    audio::DeviceChangedPayload, commands, error::CommandError, storage::settings::Settings,
+    audio::DeviceChangedPayload,
+    commands,
+    error::CommandError,
+    storage::{recent::RecentProjectEntry, recovery::RecoveryEntry, settings::Settings},
 };
 use lwh_core::project::Project;
 
@@ -21,6 +24,8 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::app::app_info,
             commands::app::app_open_folder,
             commands::app::app_quit,
+            commands::app::app_confirm_quit,
+            commands::app::app_take_pending_file,
             commands::app::system_appearance,
             commands::settings::settings_get,
             commands::settings::settings_update,
@@ -43,12 +48,30 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::analysis::engine_set_grid,
             commands::analysis::engine_set_metronome,
             commands::phonetics::phonetics_analyze_lines,
+            commands::project::project_save,
+            commands::project::project_open,
+            commands::project::project_check_audio_hash,
+            commands::project::project_set_dirty,
+            commands::project::project_export_package,
+            commands::project::project_open_package,
+            commands::project::recent_list,
+            commands::project::recent_clear,
+            commands::project::recovery_save,
+            commands::project::recovery_list,
+            commands::project::recovery_load,
+            commands::project::recovery_discard,
+            commands::export::export_render_text,
+            commands::export::export_write_text,
+            commands::export::export_write_binary,
         ])
         .typ::<CommandError>()
         // Payload of the `settings://changed` event.
         .typ::<Settings>()
         // Payload of the `audio://device-changed` event.
         .typ::<DeviceChangedPayload>()
+        // Payload of the `recents://changed` event and recovery list.
+        .typ::<RecentProjectEntry>()
+        .typ::<RecoveryEntry>()
         // Domain project model (plan D14).
         .typ::<Project>()
 }

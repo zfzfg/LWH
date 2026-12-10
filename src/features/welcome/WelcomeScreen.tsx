@@ -1,4 +1,4 @@
-import { AudioLines } from 'lucide-react';
+import { AlertTriangle, AudioLines, FolderOpen, RotateCcw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { ImportErrorView } from '@/features/import/ImportProgressView';
@@ -7,13 +7,30 @@ import { usePlatform } from '@/lib/platform';
 import { executeCommand, isCommandAvailable, useCommandBus } from '@/lib/shortcuts/command-bus';
 import { useShortcutText } from '@/lib/shortcuts/format';
 import { openDemoProject, pickAndImportBeat, useAudioStore } from '@/store/audioStore';
+import {
+  clearRecentProjects,
+  discardRecoveryEntry,
+  openRecentProject,
+  restoreRecovery,
+  useProjectLifecycleStore,
+} from '@/store/project-actions';
+
+function formatShortDate(iso: string, language: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat(language, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date);
+}
 
 /**
  * Welcome screen when no project is open (plan §3.3): calm, centred, one primary
- * action. The whole window is the drop target for audio files (S03).
+ * action, non-modal recovery banner (S09) and clickable recent projects list.
+ * The whole window is the drop target for audio and project files.
  */
 export function WelcomeScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const backend = useBackend();
   const platform = usePlatform();
   useCommandBus((s) => s.handlers);
@@ -22,6 +39,9 @@ export function WelcomeScreen() {
   const importStatus = useAudioStore((s) => s.importStatus);
   const importError = useAudioStore((s) => s.importError);
   const clearImportError = useAudioStore((s) => s.clearImportError);
+  const recents = useProjectLifecycleStore((s) => s.recents);
+  const recoveries = useProjectLifecycleStore((s) => s.recoveries);
+  const latestRecovery = recoveries[0];
   // The demo project is a development aid: browser demo and `tauri dev` only.
   const showDemo = backend.kind === 'mock' || import.meta.env.DEV;
 
@@ -40,6 +60,49 @@ export function WelcomeScreen() {
           />
         ) : (
           <div className="flex w-full max-w-md flex-col items-center gap-6 text-center">
+            {latestRecovery && (
+              <section
+                aria-label={t('welcome.recovery.label')}
+                className="shadow-sm flex w-full flex-col gap-2.5 rounded-panel border border-line-strong bg-surface p-3.5 text-left"
+              >
+                <div className="flex items-start gap-2.5">
+                  <RotateCcw
+                    aria-hidden
+                    className="mt-0.5 size-4 shrink-0 text-ink"
+                    strokeWidth={1.75}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-body font-medium text-fg-1">
+                      {t('welcome.recovery.prompt', { name: latestRecovery.title })}
+                    </p>
+                    <p className="text-caption text-fg-3">
+                      {formatShortDate(latestRecovery.savedAt, i18n.language)}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      void discardRecoveryEntry(backend, latestRecovery.id);
+                    }}
+                  >
+                    {t('welcome.recovery.discard')}
+                  </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => {
+                      void restoreRecovery(backend, latestRecovery.id);
+                    }}
+                  >
+                    {t('welcome.recovery.restore')}
+                  </Button>
+                </div>
+              </section>
+            )}
+
             <span aria-hidden className="text-ink [&_svg]:size-10">
               <AudioLines />
             </span>
@@ -66,14 +129,75 @@ export function WelcomeScreen() {
               </Button>
             </div>
 
-            <section aria-labelledby="welcome-recent" className="flex w-full flex-col gap-2 pt-4">
-              <h2
-                id="welcome-recent"
-                className="border-b border-line pb-1 text-left text-caption font-semibold tracking-wide text-fg-2 uppercase"
-              >
-                {t('welcome.recent')}
-              </h2>
-              <p className="py-2 text-left text-footnote text-fg-3">{t('welcome.recentEmpty')}</p>
+            <section aria-labelledby="welcome-recent" className="flex w-full flex-col gap-2 pt-2">
+              <div className="flex items-center justify-between border-b border-line pb-1">
+                <h2
+                  id="welcome-recent"
+                  className="text-left text-caption font-semibold tracking-wide text-fg-2 uppercase"
+                >
+                  {t('welcome.recent')}
+                </h2>
+                {recents.length > 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      void clearRecentProjects(backend);
+                    }}
+                  >
+                    {t('welcome.recentClear')}
+                  </Button>
+                )}
+              </div>
+              {recents.length === 0 ? (
+                <p className="py-2 text-left text-footnote text-fg-3">{t('welcome.recentEmpty')}</p>
+              ) : (
+                <ul className="flex flex-col gap-1 text-left">
+                  {recents.map((entry) => (
+                    <li key={entry.path}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          openRecentProject(backend, entry.path);
+                        }}
+                        className="lwh-press flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left transition-colors hover:bg-fill-hover"
+                      >
+                        {entry.exists ? (
+                          <FolderOpen
+                            aria-hidden
+                            className="size-4 shrink-0 text-fg-2"
+                            strokeWidth={1.75}
+                          />
+                        ) : (
+                          <AlertTriangle
+                            aria-hidden
+                            className="size-4 shrink-0 text-warning"
+                            strokeWidth={1.75}
+                          />
+                        )}
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-2">
+                            <span className="truncate text-body font-medium text-fg-1">
+                              {entry.title}
+                            </span>
+                            {!entry.exists && (
+                              <span className="rounded shrink-0 bg-fill-subtle px-1.5 py-0.5 text-caption text-warning">
+                                {t('welcome.recentMissing')}
+                              </span>
+                            )}
+                          </span>
+                          <span className="block truncate font-mono text-caption text-fg-3">
+                            {entry.path}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-caption text-fg-3">
+                          {formatShortDate(entry.modifiedAt, i18n.language)}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
 
             {showDemo && (

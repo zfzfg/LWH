@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { inputClass } from '@/components/ui/Input';
-import { findMatches, nextMatchIndex, type FindOptions } from '@/lib/editor/find';
+import { findMatches, nextMatchIndex } from '@/lib/editor/find';
 import type { Project } from '@/lib/project/types';
 import { useShortcutText } from '@/lib/shortcuts/format';
 import { cn } from '@/lib/utils/cn';
@@ -30,9 +30,10 @@ export function FindBar({ project }: { project: Project }) {
   const { t } = useTranslation();
   const mode = useEditorUiStore((s) => s.find.mode);
   const nonce = useEditorUiStore((s) => s.find.nonce);
+  const options = useEditorUiStore((s) => s.findOptions);
+  const setFindOptions = useEditorUiStore((s) => s.setFindOptions);
   const [query, setQuery] = useState('');
   const [replacement, setReplacement] = useState('');
-  const [options, setOptions] = useState<FindOptions>({ caseSensitive: false, wholeWord: false });
   const [current, setCurrent] = useState(-1);
   const [announcement, setAnnouncement] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
@@ -197,7 +198,7 @@ export function FindBar({ project }: { project: Project }) {
           pressed={options.caseSensitive}
           className={toggleClass(options.caseSensitive)}
           onClick={() => {
-            setOptions((o) => ({ ...o, caseSensitive: !o.caseSensitive }));
+            setFindOptions({ caseSensitive: !options.caseSensitive });
           }}
         />
         <IconButton
@@ -207,7 +208,7 @@ export function FindBar({ project }: { project: Project }) {
           pressed={options.wholeWord}
           className={toggleClass(options.wholeWord)}
           onClick={() => {
-            setOptions((o) => ({ ...o, wholeWord: !o.wholeWord }));
+            setFindOptions({ wholeWord: !options.wholeWord });
           }}
         />
         <IconButton

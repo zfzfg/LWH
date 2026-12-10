@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use lwh_core::audio::ImportedAudio;
 
 use crate::audio::AudioEngine;
-use crate::storage::{paths::AppPaths, settings::SettingsStore};
+use crate::storage::{paths::AppPaths, recent::RecentStore, settings::SettingsStore};
 
 /// In-memory imported audio and cancellation state for the active import.
 #[derive(Debug, Default)]
@@ -150,10 +150,18 @@ pub struct AppState {
     pub paths: AppPaths,
     /// Persisted settings.
     pub settings: SettingsStore,
+    /// Recent projects list (`recent-projects.json`, S09).
+    pub recents: RecentStore,
     /// Currently imported audio & cancellation token.
     pub audio: AudioStore,
     /// Grid-analysis cancellation token.
     pub analysis: AnalysisStore,
     /// Dedicated cpal playback engine.
     pub engine: AudioEngine,
+    /// Whether the main window currently holds unsaved changes (S09).
+    pub dirty: AtomicBool,
+    /// Set once the user confirmed quitting or there are no unsaved changes.
+    pub allow_exit: AtomicBool,
+    /// File path passed via CLI / OS file association before the UI subscribed.
+    pub pending_open_file: Mutex<Option<String>>,
 }

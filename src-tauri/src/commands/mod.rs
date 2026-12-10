@@ -3,5 +3,7 @@
 pub mod analysis;
 pub mod app;
 pub mod audio;
+pub mod export;
 pub mod phonetics;
+pub mod project;
 pub mod settings;

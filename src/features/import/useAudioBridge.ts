@@ -1,18 +1,18 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from '@/components/ui/Toaster';
-import { pickDroppedAudioPath } from '@/lib/audio/formats';
+import { extensionOfPath, pickDroppedAudioPath } from '@/lib/audio/formats';
 import type { Backend } from '@/lib/backend';
 import { errorForLog } from '@/lib/errors';
 import { useCommand } from '@/lib/shortcuts/command-bus';
 import {
   importBeatFromPath,
   jumpToStart,
-  pickAndImportBeat,
   toggleLoop,
   togglePlayback,
   useAudioStore,
 } from '@/store/audioStore';
+import { importBeatGuarded, openProjectAtPath, runWithUnsavedGuard } from '@/store/project-actions';
 import { updateSettings, useSetting, useSettingsStore } from '@/store/settingsStore';
 
 /**
@@ -27,7 +27,9 @@ export function useAudioBridge(backend: Backend): void {
   const canTogglePlayback = playbackState !== 'stopped';
   const hasTimelineAudio = canTogglePlayback && durationSec > 0;
 
-  useCommand('file.importBeat', () => void pickAndImportBeat(backend));
+  useCommand('file.importBeat', () => {
+    importBeatGuarded(backend);
+  });
 
   useCommand('playback.playPause', () => void togglePlayback(backend), {
     enabled: canTogglePlayback,
@@ -122,13 +124,23 @@ export function useAudioBridge(backend: Backend): void {
         }
 
         useAudioStore.getState().setDraggingFiles(false);
+        const droppedProject = event.paths.find((p) => {
+          const ext = extensionOfPath(p);
+          return ext === 'lwh' || ext === 'lwhz';
+        });
+        if (droppedProject) {
+          runWithUnsavedGuard(() =>
+            openProjectAtPath(backend, droppedProject).then(() => undefined),
+          );
+          return;
+        }
         const picked = pickDroppedAudioPath(event.paths);
         if (picked === null) return;
         if (picked.kind === 'unsupported') {
           toast.error(t('errors.unsupportedFormatWithFile', { file: picked.fileName }));
           return;
         }
-        void importBeatFromPath(backend, picked.path);
+        runWithUnsavedGuard(() => importBeatFromPath(backend, picked.path).then(() => undefined));
       })
       .then((fn) => {
         if (!active) fn();

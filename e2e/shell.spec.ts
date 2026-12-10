@@ -306,3 +306,98 @@ test('per-segment BPM display and editing on timeline (S08c)', async ({ page }) 
   await expect(chip1).toContainText('96 BPM');
   expect(errors).toEqual([]);
 });
+
+test('export preview, dirty state, unsaved prompt and welcome recovery (S09)', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('/?demo=1&platform=windows');
+  await expect(page.getByRole('heading', { name: 'Nachtlicht', level: 1 })).toBeVisible();
+
+  // Open Export dialog from the primary toolbar button and inspect formats.
+  await page.getByRole('button', { name: /^(Export|Exportieren)$/ }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(page.getByLabel(/Export Preview|Export-Vorschau/)).toContainText('[Strophe 1]');
+  await page.getByRole('radio', { name: 'LRC' }).click();
+  await expect(page.getByLabel(/Export Preview|Export-Vorschau/)).toContainText('[ti:Nachtlicht]');
+  await page.screenshot(shot('export-dialog'));
+  await page.keyboard.press('Escape');
+
+  // Typing marks the project dirty in the window title and triggers unsaved prompt on Ctrl+N.
+  const intro = page.locator('[data-section-editor] .cm-content').first();
+  await intro.click();
+  await page.keyboard.type('Entwurf');
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveTitle(/Nachtlicht\* – LWH/);
+
+  await page.keyboard.press('Control+n');
+  const alert = page.getByRole('alertdialog');
+  await expect(alert).toBeVisible();
+  await page.screenshot(shot('unsaved-dialog'));
+  await alert.getByRole('button', { name: /^(Don’t Save|Nicht sichern)$/ }).click();
+  await expect(
+    page.getByRole('heading', { name: /Start with a Beat|Starte mit einem Beat/ }),
+  ).toBeVisible();
+
+  // Non-modal recovery banner on welcome screen restores an autosaved snapshot.
+  await page.evaluate(() => {
+    const entry = [
+      'recovered-1',
+      {
+        project: {
+          schemaVersion: 1,
+          id: 'recovered-1',
+          meta: {
+            title: 'Wiederhergestellt',
+            songLanguage: 'de',
+            keywords: [],
+            createdAt: '2026-12-10T08:00:00Z',
+            modifiedAt: '2026-12-10T08:05:00Z',
+          },
+          audio: {
+            path: '/demo/nachtlicht-beat.wav',
+            fileName: 'nachtlicht-beat.wav',
+            hash: 'blake3:demo',
+            durationSec: 180,
+            sampleRate: 44100,
+            channels: 2,
+          },
+          grid: {
+            bpm: 92,
+            beatsPerBar: 4,
+            beatUnit: 4,
+            firstDownbeatSec: 0.52,
+            source: 'analysis',
+            locked: false,
+            tempoSegments: [],
+          },
+          sections: [
+            {
+              id: 'sec-1',
+              kind: 'verse',
+              name: 'Strophe 1',
+              startBar: 0,
+              barCount: 8,
+              barsPerLine: 1,
+              lyrics: 'Gerettete Zeile',
+              timing: [],
+            },
+          ],
+          notes: '',
+          orphanedLyrics: [],
+        },
+        filePath: null,
+        savedAt: '2026-12-10T08:05:00Z',
+      },
+    ];
+    localStorage.setItem('lwh.demo.recovery', JSON.stringify([entry]));
+  });
+  await page.goto('/?platform=windows');
+  await expect(
+    page.getByText(
+      /Restore unsaved changes from “Wiederhergestellt”\?|Ungesicherte Änderungen von „Wiederhergestellt“ wiederherstellen\?/,
+    ),
+  ).toBeVisible();
+  await page.screenshot(shot('welcome-recovery'));
+  await page.getByRole('button', { name: /^(Restore|Wiederherstellen)$/ }).click();
+  await expect(page.getByRole('heading', { name: 'Wiederhergestellt', level: 1 })).toBeVisible();
+  expect(errors).toEqual([]);
+});

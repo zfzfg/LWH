@@ -53,6 +53,7 @@
       "saveAs_mac": "Save As…",
       "export": "Export…",
       "exportPackage": "Export as Package…",
+      "clearRecent": "Clear Menu",
       "closeWindow": "Close Window"
     },
     "edit": {
@@ -240,7 +241,8 @@
     },
     "resizeSidebar": "Sidebar width",
     "resizeInspector": "Inspector width",
-    "resizeTimeline": "Timeline height"
+    "resizeTimeline": "Timeline height",
+    "titleEditedMac": "{{title}} — Edited"
   },
   "history": {
     "undoBpm": "Undo: Change BPM",
@@ -397,6 +399,14 @@
     "openProject": "Open Project…",
     "recent": "Recent Projects",
     "recentEmpty": "No projects yet. Saved projects appear here.",
+    "recentClear": "Clear List",
+    "recentMissing": "missing",
+    "recovery": {
+      "label": "Recovery",
+      "prompt": "Restore unsaved changes from “{{name}}”?",
+      "restore": "Restore",
+      "discard": "Discard"
+    },
     "demo": "View Demo Project",
     "dropHint": "Drop to Import"
   },
@@ -501,6 +511,10 @@
     "tooLongWithFile": "“{{file}}” is longer than 60 minutes. Trim or split the track before importing.",
     "cancelled": "The audio import was cancelled.",
     "audioDevice": "LWH couldn’t open an audio output device. Check whether headphones or speakers are connected.",
+    "invalidProject": "LWH couldn’t read this project file — it may be damaged or not a valid LWH project.",
+    "invalidProjectWithFile": "LWH couldn’t read “{{file}}” — it may be damaged or not a valid LWH project.",
+    "unsupportedProjectVersion": "This project was created with a newer version of LWH. Update LWH to open it.",
+    "unsupportedProjectVersionWithFile": "“{{file}}” was created with a newer version of LWH. Update LWH to open it.",
     "boundaryTitle": "This area stopped unexpectedly",
     "boundaryText": "Reload the interface. If the problem comes back, the log helps to find it.",
     "reload": "Reload Interface",
@@ -554,5 +568,71 @@
     "textLarger": "Larger Text",
     "fullscreen": "Toggle Full Screen",
     "close": "Close Stage Window"
+  },
+  "project": {
+    "openFilterName": "LWH Projects",
+    "lwhFilterName": "LWH Project",
+    "lwhzFilterName": "LWH Project Package",
+    "unpackTitle": "Choose Folder to Unpack Into",
+    "saved": "Project saved",
+    "packageExported": "Project package exported",
+    "unsaved": {
+      "title": "Save changes to “{{name}}”?",
+      "description": "Your unsaved changes to lyrics, grid and structure will be lost if you don’t save.",
+      "save": "Save",
+      "dontSave": "Don’t Save",
+      "cancel": "Cancel"
+    },
+    "missingAudio": {
+      "title": "Beat “{{file}}” Not Found",
+      "description": "LWH looked in the project folder and the saved path for “{{file}}”. Locate the audio file manually.",
+      "locate": "Locate…",
+      "cancel": "Cancel"
+    },
+    "hashMismatch": {
+      "title": "Audio File Changed",
+      "description": "“{{file}}” differs from the file used when the project was saved. Keep the existing grid or analyze it again?",
+      "keepGrid": "Keep Grid",
+      "reanalyze": "Analyze Again",
+      "cancel": "Cancel"
+    }
+  },
+  "export": {
+    "title": "Export Lyrics",
+    "subtitle": "Review the preview and save as a file or copy to the clipboard.",
+    "formatLabel": "Export Format",
+    "formats": {
+      "txt": "TXT",
+      "markdown": "Markdown",
+      "lrc": "LRC",
+      "pdf": "PDF"
+    },
+    "filters": {
+      "txt": "Text File",
+      "markdown": "Markdown File",
+      "lrc": "LRC File",
+      "pdf": "PDF Document"
+    },
+    "options": {
+      "includeMetadata": "Include Title & BPM",
+      "includeBarCounts": "Bar Count per Section",
+      "includeEmptySections": "Include Empty Sections",
+      "includeRests": "Rests as Empty Time Tags",
+      "enhancedLrc": "Enhanced LRC (Word Timestamps)",
+      "pageSize": "Page Size",
+      "a4": "A4",
+      "letter": "US Letter",
+      "includeBarNumbers": "Show Bar Numbers"
+    },
+    "lrcNeedsGrid": "An LRC export requires a beat grid. Analyze the beat or set the tempo first.",
+    "pdfPreviewHint": "Print-ready lyric sheet with embedded typography (Atkinson Hyperlegible), structure overview and page numbers.",
+    "previewLabel": "Export Preview",
+    "copy": "Copy to Clipboard",
+    "copied": "Copied to clipboard",
+    "copiedShort": "Copied",
+    "copyFailed": "Couldn’t copy to clipboard.",
+    "exportAction": "Export…",
+    "exported": "Export saved",
+    "cancel": "Close"
   }
 }

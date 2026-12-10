@@ -3,11 +3,14 @@ import type {
   AudioImportResult_Serialize as GeneratedAudioImportResult,
   Grid as GeneratedGrid,
   GridSource,
+  KeyEstimate as GeneratedKeyEstimate,
   LineTiming as GeneratedLineTiming,
   OrphanedLyric,
   Project_Serialize as GeneratedProject,
   ProjectAudio_Serialize as GeneratedProjectAudio,
+  ProjectLoop as GeneratedProjectLoop,
   ProjectMeta_Serialize as GeneratedProjectMeta,
+  ProjectUiState_Serialize as GeneratedProjectUiState,
   Section as GeneratedSection,
   SectionKind,
   SongLanguage,
@@ -51,19 +54,32 @@ export type Section = Omit<GeneratedSection, 'barsPerLine' | 'timing'> & {
   timing: LineTiming[];
 };
 
+/** Persisted loop range in project UI state (S09). */
+export type ProjectLoop = Omit<GeneratedProjectLoop, 'startSec' | 'endSec'> & {
+  startSec: number;
+  endSec: number;
+};
+
+/** Optional persisted project UI state (S09, B20). */
+export type ProjectUiState = Omit<GeneratedProjectUiState, 'loopRange' | 'key'> & {
+  loopRange?: ProjectLoop;
+  key?: Omit<GeneratedKeyEstimate, 'confidence'> & { confidence: number };
+};
+
 /**
  * Complete LWH project domain model (plan §2.3), derived from the Rust
  * definitions in `bindings.ts` with stricter TypeScript invariants.
  */
 export type Project = Omit<
   GeneratedProject,
-  'schemaVersion' | 'meta' | 'audio' | 'grid' | 'sections'
+  'schemaVersion' | 'meta' | 'audio' | 'grid' | 'sections' | 'ui'
 > & {
   schemaVersion: 1;
   meta: ProjectMeta;
   audio: ProjectAudio;
   grid: Grid | null;
   sections: Section[];
+  ui?: ProjectUiState;
 };
 
 export interface NormalizedAudioImport {

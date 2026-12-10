@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ExportDialog } from '@/features/export/ExportDialog';
 import { DropOverlay } from '@/features/import/DropOverlay';
 import { ImportProgressView } from '@/features/import/ImportProgressView';
 import { useAudioBridge } from '@/features/import/useAudioBridge';
 import { useKaraokeCommands } from '@/features/karaoke/useKaraokeCommands';
+import { ProjectPrompts } from '@/features/project/ProjectPrompts';
 import { Workspace } from '@/features/shell/Workspace';
 import { ShortcutsDialog } from '@/features/shortcuts/ShortcutsDialog';
 import { WelcomeScreen } from '@/features/welcome/WelcomeScreen';
@@ -11,6 +13,7 @@ import { useBackend } from '@/lib/backend';
 import { currentPlatform, usePlatform } from '@/lib/platform';
 import { installKeyboardShortcuts } from '@/lib/shortcuts/keyboard';
 import { cancelBeatImport, useAudioStore } from '@/store/audioStore';
+import { useProjectLifecycle } from '@/store/project-actions';
 import { useProjectStore } from '@/store/projectStore';
 import { useAppCommands } from './useAppCommands';
 import { useNativeMenu } from './useNativeMenu';
@@ -21,27 +24,44 @@ export function MainApp() {
   const { t } = useTranslation();
   const platform = usePlatform();
   const project = useProjectStore((s) => s.project);
+  const dirty = useProjectStore((s) => s.dirty);
   const importStatus = useAudioStore((s) => s.importStatus);
   const importFileName = useAudioStore((s) => s.importFileName);
   const importProgress = useAudioStore((s) => s.importProgress);
   const liveAnnouncement = useAudioStore((s) => s.liveAnnouncement);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
 
-  useAppCommands(backend, () => {
-    setShortcutsOpen(true);
-  });
+  useAppCommands(
+    backend,
+    () => {
+      setShortcutsOpen(true);
+    },
+    () => {
+      setExportOpen(true);
+    },
+  );
   useAudioBridge(backend);
   useKaraokeCommands(backend);
+  useProjectLifecycle(backend);
   useNativeMenu(backend);
   useEffect(() => installKeyboardShortcuts(currentPlatform), []);
 
-  // Window title = project name (plan §3.2); Windows/Linux append the app name.
+  // Window title = project name (+ dirty indicator, plan §3.2 / S09); Windows/Linux append the app name.
   const title = project?.meta.title;
   useEffect(() => {
     const appName = t('app.name');
-    const text = !title ? appName : platform === 'macos' ? title : `${title} – ${appName}`;
+    const text = !title
+      ? appName
+      : platform === 'macos'
+        ? dirty
+          ? t('shell.titleEditedMac', { title })
+          : title
+        : dirty
+          ? `${title}* – ${appName}`
+          : `${title} – ${appName}`;
     void backend.setWindowTitle(text);
-  }, [backend, platform, title, t]);
+  }, [backend, platform, title, dirty, t]);
 
   const loading = importStatus === 'loading';
   const cancelImport = () => {
@@ -83,6 +103,8 @@ export function MainApp() {
 
       <DropOverlay />
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      {project && <ExportDialog open={exportOpen} onOpenChange={setExportOpen} project={project} />}
+      <ProjectPrompts />
     </>
   );
 }

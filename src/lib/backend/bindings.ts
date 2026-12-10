@@ -14,8 +14,12 @@ export const commands = {
 	 * names the folder; the path never comes from the webview (plan §2.6).
 	 */
 	appOpenFolder: (folder: AppFolder, options?: InvokeOptions) => __TAURI_INVOKE<null>("app_open_folder", { folder }, options),
-	/** Quits the app. S09 adds the unsaved-changes check in front of this. */
+	/** Quits the app; if unsaved changes exist, asks the main window to prompt first. */
 	appQuit: (options?: InvokeOptions) => __TAURI_INVOKE<void>("app_quit", undefined, options),
+	/** Exits the app unconditionally (after the user saved or discarded changes). */
+	appConfirmQuit: (options?: InvokeOptions) => __TAURI_INVOKE<void>("app_confirm_quit", undefined, options),
+	/** Returns and clears any `.lwh`/`.lwhz` path passed via CLI or OS file open at startup. */
+	appTakePendingFile: (options?: InvokeOptions) => __TAURI_INVOKE<string | null>("app_take_pending_file", undefined, options),
 	/**
 	 * Reads accessibility preferences natively where WebKit does not expose them
 	 * (plan §3.2 Materials: WebKit lacks `prefers-reduced-transparency`).
@@ -86,6 +90,45 @@ export const commands = {
 	 * changes from the heuristic to the lexicon engine.
 	 */
 	phoneticsAnalyzeLines: (language: SongLanguage, lines: string[], options?: InvokeOptions) => __TAURI_INVOKE<LinePhonetics[]>("phonetics_analyze_lines", { language, lines }, options),
+	/**
+	 * Saves `project` atomically as a `.lwh` JSON file at `path`, updates recents,
+	 * clears the recovery snapshot and clears the dirty flag.
+	 */
+	projectSave: (project: Project_Deserialize, path: string, options?: InvokeOptions) => __TAURI_INVOKE<Project_Serialize>("project_save", { project, path }, options),
+	/** Opens and validates a `.lwh` file at `path`, resolving its backing audio. */
+	projectOpen: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<ProjectOpenResult_Serialize>("project_open", { path }, options),
+	/** Computes the BLAKE3 hash of a candidate replacement audio file. */
+	projectCheckAudioHash: (path: string, expectedHash: string, options?: InvokeOptions) => __TAURI_INVOKE<AudioHashCheck>("project_check_audio_hash", { path, expectedHash }, options),
+	/** Synchronizes the dirty state for close/quit confirmation guards. */
+	projectSetDirty: (dirty: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("project_set_dirty", { dirty }, options),
+	/**
+	 * Exports `project`, its backing audio and any cached analysis files into a
+	 * `.lwhz` ZIP archive (written atomically via a temporary sibling file).
+	 */
+	projectExportPackage: (project: Project_Deserialize, destPath: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("project_export_package", { project, destPath }, options),
+	/**
+	 * Unpacks a `.lwhz` project package into `extract_dir` and opens the resulting
+	 * `.lwh` project.
+	 */
+	projectOpenPackage: (packagePath: string, extractDir: string, options?: InvokeOptions) => __TAURI_INVOKE<ProjectOpenResult_Serialize>("project_open_package", { packagePath, extractDir }, options),
+	/** Returns the recent projects list (max 10) with fresh disk existence flags. */
+	recentList: (options?: InvokeOptions) => __TAURI_INVOKE<RecentProjectEntry_Serialize[]>("recent_list", undefined, options),
+	/** Clears the recent projects list and notifies listeners. */
+	recentClear: (options?: InvokeOptions) => __TAURI_INVOKE<RecentProjectEntry_Serialize[]>("recent_clear", undefined, options),
+	/** Writes an autosave recovery snapshot to `AppPaths::recovery`. */
+	recoverySave: (project: Project_Deserialize, filePath: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("recovery_save", { project, filePath }, options),
+	/** Lists available recovery snapshots, newest first. */
+	recoveryList: (options?: InvokeOptions) => __TAURI_INVOKE<RecoveryEntry_Serialize[]>("recovery_list", undefined, options),
+	/** Loads a recovery snapshot and verifies its backing audio file. */
+	recoveryLoad: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<ProjectOpenResult_Serialize>("recovery_load", { id }, options),
+	/** Discards the recovery snapshot for project `id`. */
+	recoveryDiscard: (id: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("recovery_discard", { id }, options),
+	/** Renders `project` to TXT, Markdown or LRC via `lwh-core::export`. */
+	exportRenderText: (project: Project_Deserialize, options: ExportTextOptions_Deserialize, _options?: InvokeOptions) => __TAURI_INVOKE<string>("export_render_text", { project, options }, _options),
+	/** Atomically writes UTF-8 text `content` to `path` (chosen via native Save dialog). */
+	exportWriteText: (path: string, content: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("export_write_text", { path, content }, options),
+	/** Atomically writes raw `bytes` (e.g. a generated PDF) to `path`. */
+	exportWriteBinary: (path: string, bytes: number[], options?: InvokeOptions) => __TAURI_INVOKE<null>("export_write_binary", { path, bytes }, options),
 };
 
 /** Built-in Tauri events */
@@ -195,6 +238,14 @@ export type AudioDeviceInfo = {
 	name: string,
 	/**  Whether this device is currently the OS default output device. */
 	isDefault: boolean,
+};
+
+/**  Result of checking a manually picked replacement audio file's hash. */
+export type AudioHashCheck = {
+	/**  Whether the file's BLAKE3 hash equals the project's expected hash. */
+	matches: boolean,
+	/**  Actual `blake3:...` hash of the checked file. */
+	actualHash: string,
 };
 
 /**  Result of importing an audio beat into memory. */
@@ -374,6 +425,62 @@ export type DeviceChangedPayload_Serialize = {
 	reason: string,
 	/**  Whether playback was paused because of a device loss or error. */
 	paused: boolean,
+};
+
+/**  Supported text-based export formats generated in `lwh-core`. */
+export type ExportTextFormat = 
+/**  Plain text (`.txt`). */
+"txt" | 
+/**  Markdown (`.md`). */
+"markdown" | 
+/**  Synchronized lyrics (`.lrc`). */
+"lrc";
+
+/**  Parameters controlling text rendering for preview, clipboard and file export. */
+export type ExportTextOptions = ExportTextOptions_Serialize | ExportTextOptions_Deserialize;
+
+/**  Parameters controlling text rendering for preview, clipboard and file export. */
+export type ExportTextOptions_Deserialize = {
+	/**  Output format. */
+	format: ExportTextFormat,
+	/**  Include artist/BPM/meter/key header (TXT & Markdown). */
+	includeMetadata: boolean,
+	/**  Include empty sections (TXT & Markdown). */
+	includeEmptySections: boolean,
+	/**  Include bar counts on section headings (Markdown). */
+	includeBarCounts: boolean,
+	/**  Emit empty timestamp lines for rest bars (LRC). */
+	includeRests: boolean,
+	/**  Emit per-word `<mm:ss.xx>` timestamps (Enhanced LRC). */
+	enhancedLrc: boolean,
+	/**  Optional formatted key string (e.g. `"a-Moll"` / `"A minor"`). */
+	keyLabel?: string | null,
+	/**  Localized singular unit for bar count (`"Takt"` / `"bar"`). */
+	barsUnitOne: string,
+	/**  Localized plural unit for bar count (`"Takte"` / `"bars"`). */
+	barsUnitOther: string,
+};
+
+/**  Parameters controlling text rendering for preview, clipboard and file export. */
+export type ExportTextOptions_Serialize = {
+	/**  Output format. */
+	format: ExportTextFormat,
+	/**  Include artist/BPM/meter/key header (TXT & Markdown). */
+	includeMetadata: boolean,
+	/**  Include empty sections (TXT & Markdown). */
+	includeEmptySections: boolean,
+	/**  Include bar counts on section headings (Markdown). */
+	includeBarCounts: boolean,
+	/**  Emit empty timestamp lines for rest bars (LRC). */
+	includeRests: boolean,
+	/**  Emit per-word `<mm:ss.xx>` timestamps (Enhanced LRC). */
+	enhancedLrc: boolean,
+	/**  Optional formatted key string (e.g. `"a-Moll"` / `"A minor"`). */
+	keyLabel?: string | null,
+	/**  Localized singular unit for bar count (`"Takt"` / `"bar"`). */
+	barsUnitOne: string,
+	/**  Localized plural unit for bar count (`"Takte"` / `"bars"`). */
+	barsUnitOther: string,
 };
 
 /**  Musical beat grid (plan D09; variable tempo via `tempo_segments`, S06b). */
@@ -670,6 +777,15 @@ export type Project = Project_Serialize | Project_Deserialize;
 /**  Reference and properties of the backing audio beat (non-destructive). */
 export type ProjectAudio = ProjectAudio_Serialize | ProjectAudio_Deserialize;
 
+/**  Result of verifying a project's backing audio on disk. */
+export type ProjectAudioStatus = 
+/**  Found on disk and its BLAKE3 hash matches `project.audio.hash`. */
+"ok" | 
+/**  Found on disk, but its BLAKE3 hash differs from the saved project. */
+"hashMismatch" | 
+/**  No candidate file exists on disk. */
+"missing";
+
 /**  Reference and properties of the backing audio beat (non-destructive). */
 export type ProjectAudio_Deserialize = {
 	/**  Absolute path to the audio file on disk. */
@@ -704,6 +820,16 @@ export type ProjectAudio_Serialize = {
 	sampleRate: number,
 	/**  Original channel count. */
 	channels: number,
+};
+
+/**  Persisted loop range in the project's optional UI state (plan S09). */
+export type ProjectLoop = {
+	/**  Loop start in seconds. */
+	startSec: number | null,
+	/**  Loop end in seconds. */
+	endSec: number | null,
+	/**  Whether the loop is currently active. */
+	enabled: boolean,
 };
 
 /**  Descriptive metadata of a project. */
@@ -749,6 +875,72 @@ export type ProjectMeta_Serialize = {
 	modifiedAt: string,
 };
 
+/**  Outcome of opening a `.lwh` file, `.lwhz` package or recovery snapshot. */
+export type ProjectOpenResult = ProjectOpenResult_Serialize | ProjectOpenResult_Deserialize;
+
+/**  Outcome of opening a `.lwh` file, `.lwhz` package or recovery snapshot. */
+export type ProjectOpenResult_Deserialize = {
+	/**  Parsed and validated project. */
+	project: Project_Deserialize,
+	/**  Path to the `.lwh` project file on disk (`None` for unsaved recovery). */
+	filePath?: string | null,
+	/**  Verification result for the backing audio file. */
+	audioStatus: ProjectAudioStatus,
+	/**  Best candidate path found on disk (`None` when `audio_status == Missing`). */
+	resolvedAudioPath?: string | null,
+	/**  BLAKE3 hash of the found file (`None` when `Missing`). */
+	actualAudioHash?: string | null,
+};
+
+/**  Outcome of opening a `.lwh` file, `.lwhz` package or recovery snapshot. */
+export type ProjectOpenResult_Serialize = {
+	/**  Parsed and validated project. */
+	project: Project_Serialize,
+	/**  Path to the `.lwh` project file on disk (`None` for unsaved recovery). */
+	filePath: string | null,
+	/**  Verification result for the backing audio file. */
+	audioStatus: ProjectAudioStatus,
+	/**  Best candidate path found on disk (`None` when `audio_status == Missing`). */
+	resolvedAudioPath: string | null,
+	/**  BLAKE3 hash of the found file (`None` when `Missing`). */
+	actualAudioHash: string | null,
+};
+
+/**  Optional per-project UI state saved alongside the document (plan S09, B20). */
+export type ProjectUiState = ProjectUiState_Serialize | ProjectUiState_Deserialize;
+
+/**  Optional per-project UI state saved alongside the document (plan S09, B20). */
+export type ProjectUiState_Deserialize = {
+	/**  Whether the vocal-space strip is visible on the timeline. */
+	showVocalSpace?: boolean | null,
+	/**  Whether lyrics auto-follow playback ("Lyrics mitlaufen lassen", B20). */
+	followLyrics?: boolean | null,
+	/**  Last loop boundaries and active flag. */
+	loopRange?: ProjectLoop | null,
+	/**  Estimated musical key (S06/S09). */
+	key?: KeyEstimate | null,
+	/**  Find & replace: case-sensitive toggle (B20). */
+	findCaseSensitive?: boolean | null,
+	/**  Find & replace: whole-word toggle (B20). */
+	findWholeWord?: boolean | null,
+};
+
+/**  Optional per-project UI state saved alongside the document (plan S09, B20). */
+export type ProjectUiState_Serialize = {
+	/**  Whether the vocal-space strip is visible on the timeline. */
+	showVocalSpace?: boolean,
+	/**  Whether lyrics auto-follow playback ("Lyrics mitlaufen lassen", B20). */
+	followLyrics?: boolean,
+	/**  Last loop boundaries and active flag. */
+	loopRange?: ProjectLoop,
+	/**  Estimated musical key (S06/S09). */
+	key?: KeyEstimate,
+	/**  Find & replace: case-sensitive toggle (B20). */
+	findCaseSensitive?: boolean,
+	/**  Find & replace: whole-word toggle (B20). */
+	findWholeWord?: boolean,
+};
+
 /**  Complete LWH project (plan §2.3). */
 export type Project_Deserialize = {
 	/**  Schema version (`1`). */
@@ -767,6 +959,8 @@ export type Project_Deserialize = {
 	notes: string,
 	/**  Lyrics salvaged from removed sections. */
 	orphanedLyrics: OrphanedLyric[],
+	/**  Optional persisted UI state (S09). */
+	ui?: ProjectUiState_Deserialize | null,
 };
 
 /**  Complete LWH project (plan §2.3). */
@@ -787,6 +981,62 @@ export type Project_Serialize = {
 	notes: string,
 	/**  Lyrics salvaged from removed sections. */
 	orphanedLyrics: OrphanedLyric[],
+	/**  Optional persisted UI state (S09). */
+	ui?: ProjectUiState_Serialize,
+};
+
+/**  One entry in the recent-projects list. */
+export type RecentProjectEntry = RecentProjectEntry_Serialize | RecentProjectEntry_Deserialize;
+
+/**  One entry in the recent-projects list. */
+export type RecentProjectEntry_Deserialize = {
+	/**  Absolute path to the `.lwh` project file. */
+	path: string,
+	/**  Display title of the project at the time it was last opened or saved. */
+	title: string,
+	/**  Last modification timestamp (ISO 8601 UTC). */
+	modifiedAt: string,
+	/**  Whether the file still exists on disk when listed (not persisted). */
+	exists?: boolean,
+};
+
+/**  One entry in the recent-projects list. */
+export type RecentProjectEntry_Serialize = {
+	/**  Absolute path to the `.lwh` project file. */
+	path: string,
+	/**  Display title of the project at the time it was last opened or saved. */
+	title: string,
+	/**  Last modification timestamp (ISO 8601 UTC). */
+	modifiedAt: string,
+	/**  Whether the file still exists on disk when listed (not persisted). */
+	exists: boolean,
+};
+
+/**  Summary entry shown on the welcome screen for non-modal recovery. */
+export type RecoveryEntry = RecoveryEntry_Serialize | RecoveryEntry_Deserialize;
+
+/**  Summary entry shown on the welcome screen for non-modal recovery. */
+export type RecoveryEntry_Deserialize = {
+	/**  Project ID (`project.id`). */
+	id: string,
+	/**  Project title (`project.meta.title`). */
+	title: string,
+	/**  Original `.lwh` path if the project had been saved before. */
+	filePath?: string | null,
+	/**  UTC timestamp of the snapshot (ISO 8601). */
+	savedAt: string,
+};
+
+/**  Summary entry shown on the welcome screen for non-modal recovery. */
+export type RecoveryEntry_Serialize = {
+	/**  Project ID (`project.id`). */
+	id: string,
+	/**  Project title (`project.meta.title`). */
+	title: string,
+	/**  Original `.lwh` path if the project had been saved before. */
+	filePath?: string,
+	/**  UTC timestamp of the snapshot (ISO 8601). */
+	savedAt: string,
 };
 
 /**  A structural section of the song, coupled to bars and lyrics. */

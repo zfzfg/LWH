@@ -82,8 +82,8 @@ function sameBarTiming(a: Grid, b: Grid): boolean {
   );
 }
 
-function restoreSections(state: SectionsState): void {
-  useProjectStore.getState().setSections(state.sections, state.orphanedLyrics);
+function restoreSections(state: SectionsState, markDirty = true): void {
+  useProjectStore.getState().setSections(state.sections, state.orphanedLyrics, { markDirty });
 }
 
 /** Undo/redo: restore sections but keep text typed since (S07). */
@@ -101,7 +101,7 @@ export function applyGrid(
   backend: Backend,
   next: Grid | null,
   kind: GridHistoryKind,
-  options: { record?: boolean; force?: boolean } = {},
+  options: { record?: boolean; force?: boolean; markDirty?: boolean } = {},
 ): boolean {
   const project = useProjectStore.getState().project;
   if (!project) return false;
@@ -109,10 +109,11 @@ export function applyGrid(
   if (prev?.locked && !options.force) return false;
   if (prev === next) return true;
 
+  const markDirty = options.markDirty !== false;
   const sectionsBefore = sectionsStateOf(project);
   const sectionsAfter = fitSectionsToGrid(project, sectionsBefore, prev, next);
-  useProjectStore.getState().setGrid(next);
-  if (sectionsAfter) restoreSections(sectionsAfter);
+  useProjectStore.getState().setGrid(next, { markDirty });
+  if (sectionsAfter) restoreSections(sectionsAfter, markDirty);
   syncGridToEngine(backend, next);
 
   if (options.record !== false) {

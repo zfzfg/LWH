@@ -1,3 +1,4 @@
+import type { RecentProjectEntry } from '@/lib/backend/bindings';
 import type { UiPlatform } from '@/lib/platform';
 import { formatAccelerator, isPlainKey, parseAccelerator, type KeyLabels } from './accelerator';
 import { commandDef, commandKeys, type CommandId } from './registry';
@@ -25,6 +26,7 @@ export type MenuRole = 'window' | 'help';
 
 export type MenuNode =
   | { kind: 'command'; id: CommandId }
+  | { kind: 'recent'; index: number; entry: RecentProjectEntry }
   | { kind: 'separator' }
   | { kind: 'predefined'; item: PredefinedItem }
   | { kind: 'submenu'; labelKey: string; items: MenuNode[]; role?: MenuRole; disabled?: boolean };
@@ -40,7 +42,10 @@ const sub = (labelKey: string, items: MenuNode[], role?: MenuRole): MenuNode => 
 });
 
 /** Menu structure in standard order (macOS: App · File · Edit · View · Playback · Structure · Window · Help). */
-export function buildMenuModel(platform: UiPlatform): MenuNode[] {
+export function buildMenuModel(
+  platform: UiPlatform,
+  recents: readonly RecentProjectEntry[] = [],
+): MenuNode[] {
   const mac = platform === 'macos';
   // macOS needs the predefined clipboard items for ⌘C/⌘V to work in the webview at
   // all; GTK handles them fine too. On Windows they would steal Ctrl+C from the
@@ -64,10 +69,24 @@ export function buildMenuModel(platform: UiPlatform): MenuNode[] {
     cmd('app.quit'),
   ]);
 
+  const recentItems: MenuNode[] =
+    recents.length === 0
+      ? [cmd('file.clearRecent')]
+      : [
+          ...recents.map((entry, index): MenuNode => ({ kind: 'recent', index, entry })),
+          sep,
+          cmd('file.clearRecent'),
+        ];
+
   const file = sub('menu.file', [
     cmd('file.new'),
     cmd('file.open'),
-    { kind: 'submenu', labelKey: 'menu.openRecent', items: [], disabled: true },
+    {
+      kind: 'submenu',
+      labelKey: 'menu.openRecent',
+      items: recentItems,
+      disabled: recents.length === 0,
+    },
     sep,
     cmd('file.importBeat'),
     sep,
@@ -178,6 +197,7 @@ export type MenuItemSpec =
       /** Defined for toggle commands (`CheckMenuItem`). */
       checked?: boolean;
     }
+  | { type: 'recent'; index: number; path: string; text: string; enabled: boolean }
   | { type: 'separator' }
   | { type: 'predefined'; item: PredefinedItem }
   | { type: 'submenu'; text: string; items: MenuItemSpec[]; role?: MenuRole; enabled: boolean };
@@ -191,6 +211,8 @@ export interface ResolveContext {
   isChecked?: (id: CommandId) => boolean;
   /** Label key override from the registered handler (e.g. Show ↔ Hide Sidebar). */
   labelKeyFor: (id: CommandId) => string | undefined;
+  /** Optional suffix for missing recent project files (e.g. "missing"). */
+  missingLabel?: string;
 }
 
 /** Escapes `&`, which Windows menus treat as a mnemonic marker. */
@@ -229,6 +251,21 @@ export function resolveMenu(nodes: MenuNode[], ctx: ResolveContext): MenuItemSpe
     switch (node.kind) {
       case 'command':
         return resolveCommand(node.id, ctx);
+      case 'recent': {
+        const base = node.entry.title.trim() || node.entry.path;
+        const raw = node.entry.exists
+          ? base
+          : ctx.missingLabel
+            ? `${base} (${ctx.missingLabel})`
+            : `${base} (?)`;
+        return {
+          type: 'recent',
+          index: node.index,
+          path: node.entry.path,
+          text: escapeMnemonic(raw, ctx.platform),
+          enabled: true,
+        };
+      }
       case 'separator':
         return { type: 'separator' };
       case 'predefined':

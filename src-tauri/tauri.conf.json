@@ -31,6 +31,22 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "fileAssociations": [
+      {
+        "ext": ["lwh"],
+        "name": "LWH Project",
+        "description": "LWH Lyrics Project",
+        "mimeType": "application/vnd.lwh.project+json",
+        "role": "Editor"
+      },
+      {
+        "ext": ["lwhz"],
+        "name": "LWH Project Package",
+        "description": "LWH Lyrics Project Package",
+        "mimeType": "application/vnd.lwh.package+zip",
+        "role": "Editor"
+      }
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

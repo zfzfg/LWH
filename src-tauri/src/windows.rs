@@ -4,9 +4,12 @@
 //! profile directory can be set (plan S02) and the main window bounds restored.
 
 use std::sync::Mutex;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window};
+use tauri::{
+    AppHandle, Emitter, Manager, Runtime, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window,
+};
 
 use crate::state::AppState;
 use crate::storage::settings::WindowState;
@@ -258,7 +261,7 @@ pub fn apply_zoom_all<R: Runtime>(app: &AppHandle<R>, percent: u32) {
     }
 }
 
-fn current_bounds<R: Runtime>(window: &Window<R>) -> Option<WindowState> {
+fn current_bounds<R: Runtime>(window: &WebviewWindow<R>) -> Option<WindowState> {
     if window.is_maximized().unwrap_or(false)
         || window.is_minimized().unwrap_or(false)
         || window.is_fullscreen().unwrap_or(false)
@@ -279,8 +282,44 @@ fn current_bounds<R: Runtime>(window: &Window<R>) -> Option<WindowState> {
     })
 }
 
-/// Window event hook: tracks the main window bounds, persists them on close and
-/// quits the app when the main window is gone.
+/// Event emitted when closing/quitting is blocked by unsaved project changes (S09).
+pub const CLOSE_REQUESTED_EVENT: &str = "app://close-requested";
+
+/// Persists the main window bounds if available.
+pub fn save_main_window_state<R: Runtime>(app: &AppHandle<R>) {
+    let Some(window) = app.get_webview_window(MAIN) else {
+        return;
+    };
+    let maximized = window.is_maximized().unwrap_or(false);
+    if let Some(bounds) = app
+        .state::<MainWindowBounds>()
+        .get()
+        .or_else(|| current_bounds(&window))
+    {
+        let state = WindowState {
+            maximized,
+            ..bounds
+        };
+        if let Err(err) = app.state::<AppState>().settings.set_window_state(state) {
+            log::error!("could not save window state: {err}");
+        }
+    }
+}
+
+/// Brings the main window to the front and asks the UI to confirm unsaved changes.
+pub fn request_main_close_prompt<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(window) = app.get_webview_window(MAIN) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+        if let Err(err) = window.emit(CLOSE_REQUESTED_EVENT, ()) {
+            log::warn!("could not emit close-requested prompt: {err}");
+        }
+    }
+}
+
+/// Window event hook: tracks the main window bounds, guards unsaved changes on
+/// close, persists bounds and quits the app when the main window is gone.
 pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &tauri::WindowEvent) {
     if window.label() != MAIN {
         return;
@@ -288,25 +327,20 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &tauri::WindowEven
     let app = window.app_handle();
     match event {
         tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) => {
-            if let Some(bounds) = current_bounds(window) {
+            if let Some(webwin) = app.get_webview_window(MAIN)
+                && let Some(bounds) = current_bounds(&webwin)
+            {
                 app.state::<MainWindowBounds>().set(bounds);
             }
         }
-        tauri::WindowEvent::CloseRequested { .. } => {
-            let maximized = window.is_maximized().unwrap_or(false);
-            if let Some(bounds) = app
-                .state::<MainWindowBounds>()
-                .get()
-                .or_else(|| current_bounds(window))
-            {
-                let state = WindowState {
-                    maximized,
-                    ..bounds
-                };
-                if let Err(err) = app.state::<AppState>().settings.set_window_state(state) {
-                    log::error!("could not save window state: {err}");
-                }
+        tauri::WindowEvent::CloseRequested { api, .. } => {
+            let state = app.state::<AppState>();
+            if state.dirty.load(Ordering::Relaxed) && !state.allow_exit.load(Ordering::Relaxed) {
+                api.prevent_close();
+                request_main_close_prompt(app);
+                return;
             }
+            save_main_window_state(app);
         }
         tauri::WindowEvent::Destroyed => {
             // The settings window must not keep the process alive on its own.

@@ -44,7 +44,7 @@ export function SegmentedControl<T extends string>({
           key={option.value}
           value={option.value}
           className={cn(
-            'inline-flex h-6 min-w-8 flex-1 items-center justify-center rounded-[4px] px-2.5 text-footnote font-medium whitespace-nowrap text-fg-2',
+            'inline-flex h-6 min-w-8 flex-auto items-center justify-center rounded-[4px] px-2.5 text-footnote font-medium whitespace-nowrap text-fg-2',
             'transition-[background-color,color] duration-[120ms] ease-out hover:text-fg-1',
             'data-[state=on]:bg-raised data-[state=on]:text-fg-1 data-[state=on]:shadow-[0_0_0_1px_var(--lwh-border)]',
           )}

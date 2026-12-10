@@ -1,5 +1,7 @@
 //! App-level commands: diagnostics, folders, quitting, system appearance.
 
+use std::sync::atomic::Ordering;
+
 use serde::{Deserialize, Serialize};
 use specta::Type;
 use tauri::{AppHandle, State};
@@ -8,6 +10,7 @@ use tauri_plugin_opener::OpenerExt;
 use crate::error::CommandError;
 use crate::state::AppState;
 use crate::storage::paths::AppPathsInfo;
+use crate::windows;
 
 /// Operating system the app runs on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Type)]
@@ -103,11 +106,33 @@ pub fn app_open_folder(
         .map_err(|err| CommandError::internal(err.to_string()))
 }
 
-/// Quits the app. S09 adds the unsaved-changes check in front of this.
+/// Quits the app; if unsaved changes exist, asks the main window to prompt first.
 #[tauri::command]
-pub fn app_quit(app: AppHandle) {
-    log::info!("quit requested");
+pub fn app_quit(app: AppHandle, state: State<'_, AppState>) {
+    if state.dirty.load(Ordering::Relaxed) && !state.allow_exit.load(Ordering::Relaxed) {
+        windows::request_main_close_prompt(&app);
+        return;
+    }
+    app_confirm_quit(app, state);
+}
+
+/// Exits the app unconditionally (after the user saved or discarded changes).
+#[tauri::command]
+pub fn app_confirm_quit(app: AppHandle, state: State<'_, AppState>) {
+    log::info!("quit confirmed");
+    state.allow_exit.store(true, Ordering::Relaxed);
+    windows::save_main_window_state(&app);
     app.exit(0);
+}
+
+/// Returns and clears any `.lwh`/`.lwhz` path passed via CLI or OS file open at startup.
+#[tauri::command]
+pub fn app_take_pending_file(state: State<'_, AppState>) -> Option<String> {
+    state
+        .pending_open_file
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .take()
 }
 
 /// Accessibility preferences the webview cannot read itself.

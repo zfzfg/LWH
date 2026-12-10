@@ -5,8 +5,9 @@ import { platformFromUserAgent } from '@/lib/platform';
 import type { MenuItemSpec } from '@/lib/shortcuts/menu-model';
 import type { CommandId } from '@/lib/shortcuts/registry';
 import { DEFAULT_SETTINGS, SETTINGS_LIMITS, clamp } from './defaults';
+import { renderMockTextExport } from '@/lib/export/text-export';
 import { beatTimeSec, countInSeconds } from '@/lib/grid/grid-math';
-import { barStartSec, type Grid, type SongLanguage } from '@/lib/project/types';
+import { barStartSec, type Grid, type Project, type SongLanguage } from '@/lib/project/types';
 import { analyzeLineHeuristic } from '@/lib/phonetics/heuristic-syllables';
 import type { LinePhonetics } from './bindings';
 import type {
@@ -14,9 +15,11 @@ import type {
   AppFolder,
   AppInfo,
   AudioDeviceInfo,
+  AudioHashCheck,
   AudioImportResult,
   Backend,
   DeviceChangedPayload,
+  ExportTextOptions,
   FileDropEvent,
   GridAnalysis,
   ImportProgress,
@@ -27,6 +30,10 @@ import type {
   Platform,
   PlaybackStatus,
   PlaybackSubscription,
+  ProjectAudioStatus,
+  ProjectOpenResult,
+  RecentProjectEntry,
+  RecoveryEntry,
   Settings,
   StructureAnalysis,
   SettingsPatch,
@@ -37,6 +44,8 @@ import type {
 } from './types';
 
 const STORAGE_KEY = 'lwh.demo.settings';
+const RECENTS_STORAGE_KEY = 'lwh.demo.recents';
+const RECOVERY_STORAGE_KEY = 'lwh.demo.recovery';
 const CHANNEL_NAME = 'lwh.demo.settings';
 /** Main tab ↔ stage tab of the browser demo (S08), like Tauri events. */
 const STAGE_CHANNEL_NAME = 'lwh.demo.stage';
@@ -317,11 +326,33 @@ export class MockBackend implements Backend {
   private activeAnalysisSignal: { cancelled: boolean } | null = null;
   private engineGrid: Grid | null = null;
   private metronomeSettings: MetronomeSettings = { enabled: false, volume: 0.7 };
+  private dirty = false;
+  private pendingOpenFile: string | null = null;
+  private readonly closeListeners = new Set<() => void>();
+  private readonly openFileListeners = new Set<() => void>();
+  private readonly recentsListeners = new Set<(entries: RecentProjectEntry[]) => void>();
+  private recents: RecentProjectEntry[] = [];
+  private readonly savedProjects = new Map<
+    string,
+    { project: Project; audioStatus?: ProjectAudioStatus }
+  >();
+  private readonly recoverySnapshots = new Map<
+    string,
+    { project: Project; filePath: string | null; savedAt: string; audioStatus?: ProjectAudioStatus }
+  >();
+  private readonly exportedFiles = new Map<string, string | Uint8Array>();
+  private pickedProjectFile: string | null = '/demo/Nachtlicht.lwh';
+  private pickedSaveProjectFile: string | null = '/demo/Nachtlicht.lwh';
+  private pickedSavePackageFile: string | null = '/demo/Nachtlicht.lwhz';
+  private pickedDirectory: string | null = '/demo/unpacked';
+  private pickedExportFile: string | null = '/demo/Nachtlicht.txt';
 
   /** Last menu passed to {@link setMenu} (tests and debugging). */
   menu: MenuItemSpec[] = [];
   /** Action callback of the last menu (lets tests "click" menu items). */
   menuAction: ((id: CommandId) => void) | null = null;
+  /** Recent-item callback of the last menu (lets tests "click" recent items). */
+  menuRecentAction: ((path: string) => void) | null = null;
   /** Calls to side-effect methods, for tests. */
   readonly calls: string[] = [];
 
@@ -377,6 +408,22 @@ export class MockBackend implements Backend {
     this.stageChannel?.addEventListener('message', (event: MessageEvent<StageMessage>) => {
       this.onStageMessage(event.data);
     });
+    if (this.persist) {
+      try {
+        const rec = globalThis.localStorage.getItem(RECENTS_STORAGE_KEY);
+        if (rec) this.recents = JSON.parse(rec) as RecentProjectEntry[];
+        const snap = globalThis.localStorage.getItem(RECOVERY_STORAGE_KEY);
+        if (snap) {
+          const parsed = JSON.parse(snap) as [
+            string,
+            { project: Project; filePath: string | null; savedAt: string },
+          ][];
+          for (const [id, entry] of parsed) this.recoverySnapshots.set(id, entry);
+        }
+      } catch {
+        // Ignore corrupt demo localStorage state.
+      }
+    }
   }
 
   /** Browser demo: the stage tab mirrors the main tab's playback and project. */
@@ -501,7 +548,47 @@ export class MockBackend implements Backend {
 
   quit(): Promise<void> {
     this.calls.push('quit');
+    if (this.dirty) {
+      for (const listener of this.closeListeners) listener();
+    }
     return Promise.resolve();
+  }
+
+  confirmQuit(): Promise<void> {
+    this.calls.push('confirmQuit');
+    this.dirty = false;
+    return Promise.resolve();
+  }
+
+  onCloseRequested(listener: () => void): Promise<Unlisten> {
+    this.closeListeners.add(listener);
+    return Promise.resolve(() => {
+      this.closeListeners.delete(listener);
+    });
+  }
+
+  takePendingOpenFile(): Promise<string | null> {
+    const next = this.pendingOpenFile;
+    this.pendingOpenFile = null;
+    return Promise.resolve(next);
+  }
+
+  onOpenFile(listener: () => void): Promise<Unlisten> {
+    this.openFileListeners.add(listener);
+    return Promise.resolve(() => {
+      this.openFileListeners.delete(listener);
+    });
+  }
+
+  /** Test helper: simulates OS/window close request. */
+  triggerCloseRequested(): void {
+    for (const listener of this.closeListeners) listener();
+  }
+
+  /** Test helper: simulates OS/single-instance file open. */
+  triggerOpenFile(path: string): void {
+    this.pendingOpenFile = path;
+    for (const listener of this.openFileListeners) listener();
   }
 
   getSettings(): Promise<Settings> {
@@ -1015,9 +1102,307 @@ export class MockBackend implements Backend {
     return Promise.resolve();
   }
 
-  setMenu(items: MenuItemSpec[], onAction: (id: CommandId) => void): Promise<void> {
+  setMenu(
+    items: MenuItemSpec[],
+    onAction: (id: CommandId) => void,
+    onRecent?: (path: string) => void,
+  ): Promise<void> {
     this.menu = items;
     this.menuAction = onAction;
+    this.menuRecentAction = onRecent ?? null;
+    return Promise.resolve();
+  }
+
+  /** Test helpers for S09 project/export flows. */
+  setMockProjectDialogs(opts: {
+    projectFile?: string | null;
+    saveProjectFile?: string | null;
+    savePackageFile?: string | null;
+    directory?: string | null;
+    exportFile?: string | null;
+  }): void {
+    if (opts.projectFile !== undefined) this.pickedProjectFile = opts.projectFile;
+    if (opts.saveProjectFile !== undefined) this.pickedSaveProjectFile = opts.saveProjectFile;
+    if (opts.savePackageFile !== undefined) this.pickedSavePackageFile = opts.savePackageFile;
+    if (opts.directory !== undefined) this.pickedDirectory = opts.directory;
+    if (opts.exportFile !== undefined) this.pickedExportFile = opts.exportFile;
+  }
+
+  seedMockProjectFile(
+    path: string,
+    project: Project,
+    audioStatus: ProjectAudioStatus = 'ok',
+  ): void {
+    this.savedProjects.set(path, { project, audioStatus });
+  }
+
+  seedMockRecovery(
+    project: Project,
+    filePath: string | null = null,
+    audioStatus: ProjectAudioStatus = 'ok',
+  ): void {
+    this.recoverySnapshots.set(project.id, {
+      project,
+      filePath,
+      savedAt: new Date().toISOString(),
+      audioStatus,
+    });
+    this.persistRecovery();
+  }
+
+  getMockSavedProject(path: string): Project | undefined {
+    return this.savedProjects.get(path)?.project;
+  }
+
+  getMockExportedFile(path: string): string | Uint8Array | undefined {
+    return this.exportedFiles.get(path);
+  }
+
+  getMockDirty(): boolean {
+    return this.dirty;
+  }
+
+  private persistRecents(): void {
+    if (!this.persist) return;
+    try {
+      globalThis.localStorage.setItem(RECENTS_STORAGE_KEY, JSON.stringify(this.recents));
+    } catch {
+      // Ignore quota errors.
+    }
+  }
+
+  private persistRecovery(): void {
+    if (!this.persist) return;
+    try {
+      globalThis.localStorage.setItem(
+        RECOVERY_STORAGE_KEY,
+        JSON.stringify([...this.recoverySnapshots.entries()]),
+      );
+    } catch {
+      // Ignore quota errors.
+    }
+  }
+
+  private recordRecent(path: string, title: string, modifiedAt: string): void {
+    this.recents = [
+      { path, title, modifiedAt, exists: true },
+      ...this.recents.filter((r) => r.path.toLowerCase() !== path.toLowerCase()),
+    ].slice(0, 10);
+    this.persistRecents();
+    for (const listener of this.recentsListeners) {
+      listener(this.recents.map((r) => ({ ...r })));
+    }
+  }
+
+  pickProjectFile(filterName: string): Promise<string | null> {
+    this.calls.push(`pickProjectFile:${filterName}`);
+    return Promise.resolve(this.pickedProjectFile);
+  }
+
+  pickSaveProjectFile(filterName: string, defaultPath?: string): Promise<string | null> {
+    this.calls.push(`pickSaveProjectFile:${filterName}:${defaultPath ?? ''}`);
+    return Promise.resolve(this.pickedSaveProjectFile);
+  }
+
+  pickSavePackageFile(filterName: string, defaultPath?: string): Promise<string | null> {
+    this.calls.push(`pickSavePackageFile:${filterName}:${defaultPath ?? ''}`);
+    return Promise.resolve(this.pickedSavePackageFile);
+  }
+
+  pickDirectory(title?: string): Promise<string | null> {
+    this.calls.push(`pickDirectory:${title ?? ''}`);
+    return Promise.resolve(this.pickedDirectory);
+  }
+
+  pickExportFile(
+    filterName: string,
+    extension: string,
+    defaultPath?: string,
+  ): Promise<string | null> {
+    this.calls.push(`pickExportFile:${filterName}:${extension}:${defaultPath ?? ''}`);
+    return Promise.resolve(this.pickedExportFile);
+  }
+
+  saveProject(project: Project, path: string): Promise<Project> {
+    this.calls.push(`saveProject:${path}`);
+    const saved: Project = {
+      ...project,
+      audio: {
+        ...project.audio,
+        relativePath: project.audio.fileName,
+      },
+    };
+    this.savedProjects.set(path, { project: saved, audioStatus: 'ok' });
+    this.recordRecent(path, saved.meta.title, saved.meta.modifiedAt);
+    this.recoverySnapshots.delete(saved.id);
+    this.persistRecovery();
+    this.dirty = false;
+    return Promise.resolve(saved);
+  }
+
+  openProject(path: string): Promise<ProjectOpenResult> {
+    this.calls.push(`openProject:${path}`);
+    const entry = this.savedProjects.get(path);
+    if (!entry) {
+      return Promise.reject(commandError('notFound', `Mock project not found: ${path}`));
+    }
+    this.recordRecent(path, entry.project.meta.title, entry.project.meta.modifiedAt);
+    const status = entry.audioStatus ?? 'ok';
+    return Promise.resolve({
+      project: entry.project,
+      filePath: path,
+      audioStatus: status,
+      resolvedAudioPath: status === 'missing' ? null : entry.project.audio.path,
+      actualAudioHash:
+        status === 'missing'
+          ? null
+          : status === 'hashMismatch'
+            ? 'blake3:different'
+            : entry.project.audio.hash,
+    });
+  }
+
+  checkAudioHash(path: string, expectedHash: string): Promise<AudioHashCheck> {
+    this.calls.push(`checkAudioHash:${path}`);
+    const actualHash = path.toLowerCase().includes('mismatch') ? 'blake3:different' : expectedHash;
+    return Promise.resolve({ matches: actualHash === expectedHash, actualHash });
+  }
+
+  setDirty(dirty: boolean): Promise<void> {
+    this.dirty = dirty;
+    return Promise.resolve();
+  }
+
+  exportPackage(project: Project, destPath: string): Promise<void> {
+    this.calls.push(`exportPackage:${destPath}`);
+    this.savedProjects.set(destPath, { project, audioStatus: 'ok' });
+    return Promise.resolve();
+  }
+
+  openPackage(packagePath: string, extractDir: string): Promise<ProjectOpenResult> {
+    this.calls.push(`openPackage:${packagePath}:${extractDir}`);
+    const entry = this.savedProjects.get(packagePath);
+    if (!entry) {
+      return Promise.reject(commandError('notFound', `Mock package not found: ${packagePath}`));
+    }
+    const lwhPath = `${extractDir}/${fileNameFromPath(packagePath).replace(/\.lwhz$/i, '.lwh')}`;
+    this.savedProjects.set(lwhPath, entry);
+    this.recordRecent(lwhPath, entry.project.meta.title, entry.project.meta.modifiedAt);
+    return Promise.resolve({
+      project: entry.project,
+      filePath: lwhPath,
+      audioStatus: 'ok',
+      resolvedAudioPath: entry.project.audio.path,
+      actualAudioHash: entry.project.audio.hash,
+    });
+  }
+
+  listRecents(): Promise<RecentProjectEntry[]> {
+    return Promise.resolve(this.recents.map((r) => ({ ...r })));
+  }
+
+  clearRecents(): Promise<RecentProjectEntry[]> {
+    this.recents = [];
+    this.persistRecents();
+    for (const listener of this.recentsListeners) listener([]);
+    return Promise.resolve([]);
+  }
+
+  onRecentsChanged(listener: (entries: RecentProjectEntry[]) => void): Promise<Unlisten> {
+    this.recentsListeners.add(listener);
+    return Promise.resolve(() => {
+      this.recentsListeners.delete(listener);
+    });
+  }
+
+  saveRecovery(project: Project, filePath: string | null): Promise<void> {
+    this.calls.push(`saveRecovery:${project.id}`);
+    this.recoverySnapshots.set(project.id, {
+      project,
+      filePath,
+      savedAt: new Date().toISOString(),
+    });
+    this.persistRecovery();
+    return Promise.resolve();
+  }
+
+  listRecoveries(): Promise<RecoveryEntry[]> {
+    const entries = [...this.recoverySnapshots.values()]
+      .map((snap) => ({
+        id: snap.project.id,
+        title: snap.project.meta.title,
+        filePath: snap.filePath,
+        savedAt: snap.savedAt,
+      }))
+      .sort((a, b) => b.savedAt.localeCompare(a.savedAt));
+    return Promise.resolve(entries);
+  }
+
+  loadRecovery(id: string): Promise<ProjectOpenResult> {
+    this.calls.push(`loadRecovery:${id}`);
+    const snap = this.recoverySnapshots.get(id);
+    if (!snap) {
+      return Promise.reject(commandError('notFound', `Recovery snapshot not found: ${id}`));
+    }
+    const status = snap.audioStatus ?? 'ok';
+    return Promise.resolve({
+      project: snap.project,
+      filePath: snap.filePath,
+      audioStatus: status,
+      resolvedAudioPath: status === 'missing' ? null : snap.project.audio.path,
+      actualAudioHash:
+        status === 'missing'
+          ? null
+          : status === 'hashMismatch'
+            ? 'blake3:different'
+            : snap.project.audio.hash,
+    });
+  }
+
+  discardRecovery(id: string): Promise<void> {
+    this.calls.push(`discardRecovery:${id}`);
+    this.recoverySnapshots.delete(id);
+    this.persistRecovery();
+    return Promise.resolve();
+  }
+
+  renderExportText(project: Project, options: ExportTextOptions): Promise<string> {
+    try {
+      return Promise.resolve(renderMockTextExport(project, options, this.info.version));
+    } catch (error) {
+      return Promise.reject(commandError('invalidArgument', String(error)));
+    }
+  }
+
+  writeExportText(path: string, content: string): Promise<void> {
+    this.calls.push(`writeExportText:${path}`);
+    this.exportedFiles.set(path, content);
+    if (this.persist && typeof document !== 'undefined') {
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = fileNameFromPath(path);
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+    return Promise.resolve();
+  }
+
+  writeExportBinary(path: string, bytes: Uint8Array): Promise<void> {
+    this.calls.push(`writeExportBinary:${path}`);
+    this.exportedFiles.set(path, bytes);
+    if (this.persist && typeof document !== 'undefined') {
+      const copy = new Uint8Array(bytes.byteLength);
+      copy.set(bytes);
+      const blob = new Blob([copy], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = fileNameFromPath(path);
+      link.click();
+      URL.revokeObjectURL(url);
+    }
     return Promise.resolve();
   }
 

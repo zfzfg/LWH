@@ -12,12 +12,54 @@ pub mod state;
 pub mod storage;
 pub mod windows;
 
-use tauri::{AppHandle, Manager, Runtime};
+use std::path::Path;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::audio::AudioEngine;
 use crate::state::{AnalysisStore, AppState, AudioStore};
 use crate::storage::paths::{AppPaths, OsDirs};
+use crate::storage::recent::RecentStore;
 use crate::storage::settings::{self, LoadOutcome, SettingsStore};
+
+/// Event emitted when the OS or a second instance asks LWH to open a `.lwh`/`.lwhz` file.
+pub const OPEN_FILE_EVENT: &str = "app://open-file";
+
+fn is_project_file_path(arg: &str) -> bool {
+    let ext = Path::new(arg)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase);
+    matches!(ext.as_deref(), Some("lwh" | "lwhz"))
+}
+
+fn find_project_arg<I, S>(args: I) -> Option<String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    args.into_iter()
+        .skip(1)
+        .map(|s| s.as_ref().to_owned())
+        .find(|s| is_project_file_path(s) && Path::new(s).is_file())
+}
+
+fn dispatch_open_file<R: Runtime>(app: &AppHandle<R>, path: String) {
+    if let Some(state) = app.try_state::<AppState>() {
+        *state
+            .pending_open_file
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(path);
+    }
+    if let Some(window) = app.get_webview_window(windows::MAIN) {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+        let _ = window.emit(OPEN_FILE_EVENT, ());
+    }
+}
 
 /// Resolves the storage locations for the running executable.
 fn resolve_paths<R: Runtime>(app: &AppHandle<R>) -> AppPaths {
@@ -75,12 +117,19 @@ fn setup<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error
     if let Err(err) = engine.set_volume(settings.audio_volume as f32 / 100.0) {
         log::warn!("could not apply saved audio volume at startup: {err}");
     }
+    let recents = RecentStore::load(paths.recent_projects_file());
+    let pending = find_project_arg(std::env::args());
+
     app.manage(AppState {
         paths,
         settings: SettingsStore::new(settings_path, settings),
+        recents,
         audio: AudioStore::default(),
         analysis: AnalysisStore::default(),
         engine,
+        dirty: AtomicBool::new(false),
+        allow_exit: AtomicBool::new(false),
+        pending_open_file: Mutex::new(pending),
     });
     app.manage(windows::MainWindowBounds::default());
 
@@ -111,20 +160,59 @@ pub fn run() {
         }
     };
 
-    let result = tauri::Builder::default()
+    let built = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if let Some(path) = find_project_arg(&args) {
+                dispatch_open_file(app, path);
+            } else if let Some(window) = app.get_webview_window(windows::MAIN) {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(invoke_handler)
         .setup(|app| setup(app.handle()))
         .on_window_event(windows::on_window_event)
-        .run(tauri::generate_context!());
+        .build(tauri::generate_context!());
 
-    if let Err(err) = result {
-        // Binary boundary: nothing left to recover, report and exit non-zero.
-        #[allow(clippy::print_stderr)]
-        {
-            eprintln!("LWH failed to start: {err}");
+    match built {
+        Ok(app) => {
+            app.run(|app, event| match event {
+                tauri::RunEvent::ExitRequested { api, .. } => {
+                    if let Some(state) = app.try_state::<AppState>()
+                        && state.dirty.load(Ordering::Relaxed)
+                        && !state.allow_exit.load(Ordering::Relaxed)
+                    {
+                        api.prevent_exit();
+                        windows::request_main_close_prompt(app);
+                    }
+                }
+                #[cfg(any(target_os = "macos", target_os = "ios"))]
+                tauri::RunEvent::Opened { urls } => {
+                    if let Some(path) = urls
+                        .into_iter()
+                        .filter_map(|url| url.to_file_path().ok())
+                        .find(|p| {
+                            p.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+                                e.eq_ignore_ascii_case("lwh") || e.eq_ignore_ascii_case("lwhz")
+                            })
+                        })
+                    {
+                        dispatch_open_file(app, path.display().to_string());
+                    }
+                }
+                _ => {}
+            });
         }
-        std::process::exit(1);
+        Err(err) => {
+            // Binary boundary: nothing left to recover, report and exit non-zero.
+            #[allow(clippy::print_stderr)]
+            {
+                eprintln!("LWH failed to start: {err}");
+            }
+            std::process::exit(1);
+        }
     }
 }

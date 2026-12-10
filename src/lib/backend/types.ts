@@ -13,10 +13,15 @@ import type {
   AppFolder,
   AppInfo,
   AudioDeviceInfo,
+  AudioHashCheck,
+  ExportTextOptions,
   ImportProgress,
   LinePhonetics,
   PanelLayout_Serialize,
   PlaybackState,
+  ProjectAudioStatus,
+  RecentProjectEntry,
+  RecoveryEntry,
   Settings_Serialize,
   SettingsPatch_Deserialize,
   SystemAppearance_Serialize,
@@ -29,8 +34,11 @@ export type {
   AppInfo,
   AppPathsInfo,
   AudioDeviceInfo,
+  AudioHashCheck,
   BpmCandidate,
   CommandError,
+  ExportTextFormat,
+  ExportTextOptions,
   ImportProgress,
   ImportStage,
   InspectorTab,
@@ -39,6 +47,9 @@ export type {
   PeakPyramidInfo,
   Platform,
   PlaybackState,
+  ProjectAudioStatus,
+  RecentProjectEntry,
+  RecoveryEntry,
   SettingsPane,
   UiLanguageSetting,
 } from './bindings';
@@ -145,6 +156,15 @@ export interface DeviceChangedPayload {
   paused: boolean;
 }
 
+/** Normalized result of opening a `.lwh` file, `.lwhz` package or recovery snapshot (S09). */
+export interface ProjectOpenResult {
+  project: Project;
+  filePath: string | null;
+  audioStatus: ProjectAudioStatus;
+  resolvedAudioPath: string | null;
+  actualAudioHash: string | null;
+}
+
 /** Platform-agnostic file drag-and-drop events delivered to the main window. */
 export type FileDropEvent =
   | { type: 'enter'; paths: string[] }
@@ -185,8 +205,16 @@ export interface Backend {
   systemAppearance(): Promise<SystemAppearance>;
   /** Opens an app folder (data, logs) in the file manager. */
   openFolder(folder: AppFolder): Promise<void>;
-  /** Quits the app. */
+  /** Quits the app (prompts for confirmation if unsaved changes exist). */
   quit(): Promise<void>;
+  /** Quits unconditionally after the user confirmed unsaved changes. */
+  confirmQuit(): Promise<void>;
+  /** Fires when closing/quitting was intercepted due to unsaved changes. */
+  onCloseRequested(listener: () => void): Promise<Unlisten>;
+  /** Returns and clears any `.lwh`/`.lwhz` path passed at startup or from OS open. */
+  takePendingOpenFile(): Promise<string | null>;
+  /** Fires when the OS or a second instance wants to open a project file. */
+  onOpenFile(listener: () => void): Promise<Unlisten>;
 
   getSettings(): Promise<Settings>;
   /** Applies a partial update; all windows receive the result via `onSettingsChanged`. */
@@ -278,7 +306,38 @@ export interface Backend {
    * Installs or updates the native menu of the main window. Repeated calls with
    * the same structure only patch changed labels and enabled states.
    */
-  setMenu(items: MenuItemSpec[], onAction: (id: CommandId) => void): Promise<void>;
+  setMenu(
+    items: MenuItemSpec[],
+    onAction: (id: CommandId) => void,
+    onRecent?: (path: string) => void,
+  ): Promise<void>;
+
+  /** Project files, packages, recents, recovery and export (S09). */
+  pickProjectFile(filterName: string): Promise<string | null>;
+  pickSaveProjectFile(filterName: string, defaultPath?: string): Promise<string | null>;
+  pickSavePackageFile(filterName: string, defaultPath?: string): Promise<string | null>;
+  pickDirectory(title?: string): Promise<string | null>;
+  pickExportFile(
+    filterName: string,
+    extension: string,
+    defaultPath?: string,
+  ): Promise<string | null>;
+  saveProject(project: Project, path: string): Promise<Project>;
+  openProject(path: string): Promise<ProjectOpenResult>;
+  checkAudioHash(path: string, expectedHash: string): Promise<AudioHashCheck>;
+  setDirty(dirty: boolean): Promise<void>;
+  exportPackage(project: Project, destPath: string): Promise<void>;
+  openPackage(packagePath: string, extractDir: string): Promise<ProjectOpenResult>;
+  listRecents(): Promise<RecentProjectEntry[]>;
+  clearRecents(): Promise<RecentProjectEntry[]>;
+  onRecentsChanged(listener: (entries: RecentProjectEntry[]) => void): Promise<Unlisten>;
+  saveRecovery(project: Project, filePath: string | null): Promise<void>;
+  listRecoveries(): Promise<RecoveryEntry[]>;
+  loadRecovery(id: string): Promise<ProjectOpenResult>;
+  discardRecovery(id: string): Promise<void>;
+  renderExportText(project: Project, options: ExportTextOptions): Promise<string>;
+  writeExportText(path: string, content: string): Promise<void>;
+  writeExportBinary(path: string, bytes: Uint8Array): Promise<void>;
 
   /** Writes to the app log (native log file in the desktop app, console in the browser). */
   log(level: LogLevel, message: string): void;

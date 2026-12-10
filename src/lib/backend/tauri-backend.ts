@@ -2,13 +2,13 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { open as openDialog } from '@tauri-apps/plugin-dialog';
+import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
 import { debug, error, info, warn } from '@tauri-apps/plugin-log';
 import { AUDIO_PICKER_EXTENSIONS } from '@/lib/audio/formats';
 import { platformFromUserAgent } from '@/lib/platform';
 import type { MenuItemSpec } from '@/lib/shortcuts/menu-model';
 import type { CommandId } from '@/lib/shortcuts/registry';
-import type { Grid, SongLanguage } from '@/lib/project/types';
+import type { Grid, Project, SongLanguage } from '@/lib/project/types';
 import {
   commands,
   type AnalysisProgress,
@@ -17,6 +17,8 @@ import {
   type ImportProgress,
   type LinePhonetics,
   type PlaybackStatus as BindingsPlaybackStatus,
+  type Project_Serialize as BindingsProject,
+  type ProjectOpenResult_Serialize as BindingsProjectOpenResult,
   type StructureAnalysis as BindingsStructureAnalysis,
 } from './bindings';
 import { TauriMenu } from './tauri-menu';
@@ -24,9 +26,11 @@ import type {
   AppFolder,
   AppInfo,
   AudioDeviceInfo,
+  AudioHashCheck,
   AudioImportResult,
   Backend,
   DeviceChangedPayload,
+  ExportTextOptions,
   FileDropEvent,
   GridAnalysis,
   LogLevel,
@@ -34,6 +38,9 @@ import type {
   MetronomeSettings,
   PlaybackStatus,
   PlaybackSubscription,
+  ProjectOpenResult,
+  RecentProjectEntry,
+  RecoveryEntry,
   Settings,
   SettingsPatch,
   StageSnapshot,
@@ -51,6 +58,12 @@ const AUDIO_DEVICE_CHANGED = 'audio://device-changed';
 const STAGE_SNAPSHOT = 'stage://snapshot';
 /** Stage → main window: please send a snapshot. */
 const STAGE_REQUEST = 'stage://request';
+/** Event emitted when recent projects change (S09). */
+const RECENTS_CHANGED = 'recents://changed';
+/** Event emitted when close/quit is blocked by unsaved changes (S09). */
+const CLOSE_REQUESTED = 'app://close-requested';
+/** Event emitted when OS/single-instance asks to open a `.lwh`/`.lwhz` file (S09). */
+const OPEN_FILE = 'app://open-file';
 
 const LOGGERS: Record<LogLevel, (message: string) => Promise<void>> = { debug, info, warn, error };
 
@@ -131,6 +144,88 @@ function normalizePlaybackStatus(raw: BindingsPlaybackStatus): PlaybackStatus {
   };
 }
 
+function normalizeBeatUnit(unit: number): 2 | 4 | 8 {
+  return unit === 2 || unit === 8 ? unit : 4;
+}
+
+function normalizeBarsPerLine(bars: number | null): 0.5 | 1 | 2 {
+  if (bars === 0.5 || bars === 2) return bars;
+  return 1;
+}
+
+function normalizeProject(raw: BindingsProject): Project {
+  const ui = raw.ui
+    ? {
+        ...(raw.ui.showVocalSpace !== undefined ? { showVocalSpace: raw.ui.showVocalSpace } : {}),
+        ...(raw.ui.followLyrics !== undefined ? { followLyrics: raw.ui.followLyrics } : {}),
+        ...(raw.ui.findCaseSensitive !== undefined
+          ? { findCaseSensitive: raw.ui.findCaseSensitive }
+          : {}),
+        ...(raw.ui.findWholeWord !== undefined ? { findWholeWord: raw.ui.findWholeWord } : {}),
+        ...(raw.ui.loopRange
+          ? {
+              loopRange: {
+                startSec: raw.ui.loopRange.startSec ?? 0,
+                endSec: raw.ui.loopRange.endSec ?? 0,
+                enabled: raw.ui.loopRange.enabled,
+              },
+            }
+          : {}),
+        ...(raw.ui.key
+          ? {
+              key: {
+                root: raw.ui.key.root,
+                mode: raw.ui.key.mode,
+                confidence: raw.ui.key.confidence ?? 0,
+              },
+            }
+          : {}),
+      }
+    : undefined;
+  return {
+    schemaVersion: 1,
+    id: raw.id,
+    meta: raw.meta,
+    audio: {
+      ...raw.audio,
+      durationSec: raw.audio.durationSec ?? 0,
+    },
+    grid: raw.grid
+      ? {
+          bpm: raw.grid.bpm ?? 0,
+          beatsPerBar: raw.grid.beatsPerBar,
+          beatUnit: normalizeBeatUnit(raw.grid.beatUnit),
+          firstDownbeatSec: raw.grid.firstDownbeatSec ?? 0,
+          source: raw.grid.source,
+          locked: raw.grid.locked,
+          tempoSegments: (raw.grid.tempoSegments ?? []).map((s) => ({
+            startBar: s.startBar,
+            bpm: s.bpm ?? 0,
+            startSec: s.startSec ?? 0,
+          })),
+        }
+      : null,
+    sections: raw.sections.map((s) => ({
+      ...s,
+      barsPerLine: normalizeBarsPerLine(s.barsPerLine),
+      timing: s.timing.map((t) => ({ line: t.line, startSec: t.startSec ?? 0 })),
+    })),
+    notes: raw.notes,
+    orphanedLyrics: raw.orphanedLyrics,
+    ...(ui ? { ui } : {}),
+  };
+}
+
+function normalizeProjectOpenResult(raw: BindingsProjectOpenResult): ProjectOpenResult {
+  return {
+    project: normalizeProject(raw.project),
+    filePath: raw.filePath ?? null,
+    audioStatus: raw.audioStatus,
+    resolvedAudioPath: raw.resolvedAudioPath ?? null,
+    actualAudioHash: raw.actualAudioHash ?? null,
+  };
+}
+
 function windowKindOf(label: string): WindowKind {
   return label === 'settings' || label === 'stage' ? label : 'main';
 }
@@ -159,6 +254,26 @@ export class TauriBackend implements Backend {
 
   quit(): Promise<void> {
     return commands.appQuit();
+  }
+
+  confirmQuit(): Promise<void> {
+    return commands.appConfirmQuit();
+  }
+
+  onCloseRequested(listener: () => void): Promise<Unlisten> {
+    return listen(CLOSE_REQUESTED, () => {
+      listener();
+    });
+  }
+
+  takePendingOpenFile(): Promise<string | null> {
+    return commands.appTakePendingFile();
+  }
+
+  onOpenFile(listener: () => void): Promise<Unlisten> {
+    return listen(OPEN_FILE, () => {
+      listener();
+    });
   }
 
   getSettings(): Promise<Settings> {
@@ -363,9 +478,125 @@ export class TauriBackend implements Backend {
     return getCurrentWindow().toggleMaximize();
   }
 
-  setMenu(items: MenuItemSpec[], onAction: (id: CommandId) => void): Promise<void> {
+  setMenu(
+    items: MenuItemSpec[],
+    onAction: (id: CommandId) => void,
+    onRecent?: (path: string) => void,
+  ): Promise<void> {
     this.menu ??= new TauriMenu(platformFromUserAgent(globalThis.navigator.userAgent));
-    return this.menu.set(items, onAction);
+    return this.menu.set(items, onAction, onRecent);
+  }
+
+  async pickProjectFile(filterName: string): Promise<string | null> {
+    const selected = await openDialog({
+      multiple: false,
+      directory: false,
+      filters: [{ name: filterName, extensions: ['lwh', 'lwhz'] }],
+    });
+    return typeof selected === 'string' ? selected : null;
+  }
+
+  async pickSaveProjectFile(filterName: string, defaultPath?: string): Promise<string | null> {
+    const selected = await saveDialog({
+      ...(defaultPath ? { defaultPath } : {}),
+      filters: [{ name: filterName, extensions: ['lwh'] }],
+    });
+    return typeof selected === 'string' ? selected : null;
+  }
+
+  async pickSavePackageFile(filterName: string, defaultPath?: string): Promise<string | null> {
+    const selected = await saveDialog({
+      ...(defaultPath ? { defaultPath } : {}),
+      filters: [{ name: filterName, extensions: ['lwhz'] }],
+    });
+    return typeof selected === 'string' ? selected : null;
+  }
+
+  async pickDirectory(title?: string): Promise<string | null> {
+    const selected = await openDialog({
+      multiple: false,
+      directory: true,
+      ...(title ? { title } : {}),
+    });
+    return typeof selected === 'string' ? selected : null;
+  }
+
+  async pickExportFile(
+    filterName: string,
+    extension: string,
+    defaultPath?: string,
+  ): Promise<string | null> {
+    const selected = await saveDialog({
+      ...(defaultPath ? { defaultPath } : {}),
+      filters: [{ name: filterName, extensions: [extension] }],
+    });
+    return typeof selected === 'string' ? selected : null;
+  }
+
+  async saveProject(project: Project, path: string): Promise<Project> {
+    return normalizeProject(await commands.projectSave(project, path));
+  }
+
+  async openProject(path: string): Promise<ProjectOpenResult> {
+    return normalizeProjectOpenResult(await commands.projectOpen(path));
+  }
+
+  checkAudioHash(path: string, expectedHash: string): Promise<AudioHashCheck> {
+    return commands.projectCheckAudioHash(path, expectedHash);
+  }
+
+  async setDirty(dirty: boolean): Promise<void> {
+    await commands.projectSetDirty(dirty);
+  }
+
+  async exportPackage(project: Project, destPath: string): Promise<void> {
+    await commands.projectExportPackage(project, destPath);
+  }
+
+  async openPackage(packagePath: string, extractDir: string): Promise<ProjectOpenResult> {
+    return normalizeProjectOpenResult(await commands.projectOpenPackage(packagePath, extractDir));
+  }
+
+  listRecents(): Promise<RecentProjectEntry[]> {
+    return commands.recentList();
+  }
+
+  clearRecents(): Promise<RecentProjectEntry[]> {
+    return commands.recentClear();
+  }
+
+  onRecentsChanged(listener: (entries: RecentProjectEntry[]) => void): Promise<Unlisten> {
+    return listen<RecentProjectEntry[]>(RECENTS_CHANGED, (event) => {
+      listener(event.payload);
+    });
+  }
+
+  async saveRecovery(project: Project, filePath: string | null): Promise<void> {
+    await commands.recoverySave(project, filePath);
+  }
+
+  listRecoveries(): Promise<RecoveryEntry[]> {
+    return commands.recoveryList();
+  }
+
+  async loadRecovery(id: string): Promise<ProjectOpenResult> {
+    return normalizeProjectOpenResult(await commands.recoveryLoad(id));
+  }
+
+  async discardRecovery(id: string): Promise<void> {
+    await commands.recoveryDiscard(id);
+  }
+
+  renderExportText(project: Project, options: ExportTextOptions): Promise<string> {
+    return commands.exportRenderText(project, options);
+  }
+
+  async writeExportText(path: string, content: string): Promise<void> {
+    await commands.exportWriteText(path, content);
+  }
+
+  async writeExportBinary(path: string, bytes: Uint8Array): Promise<void> {
+    await commands.exportWriteBinary(path, Array.from(bytes));
   }
 
   log(level: LogLevel, message: string): void {

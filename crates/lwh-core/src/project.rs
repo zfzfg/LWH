@@ -1,9 +1,19 @@
 //! Project schema (single source of truth) and migrations (plan D14).
 //!
 //! Domain types are exported to TypeScript via `specta` (`src-tauri/src/ipc.rs`)
-//! so Rust and the frontend never drift. File I/O and migrations arrive in S09.
+//! so Rust and the frontend never drift. Serialization, validation, relative
+//! audio lookup and schema migrations live here (plan S09).
+
+use std::path::{Component, Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::analysis::structure::KeyEstimate;
+use crate::{Error, Result};
+
+/// Identifier written into every `.lwh` file (`format` field).
+pub const PROJECT_FORMAT: &str = "lwh-project";
 
 /// Current project schema version.
 pub const PROJECT_SCHEMA_VERSION: u32 = 1;
@@ -318,6 +328,50 @@ pub struct OrphanedLyric {
     pub removed_at: String,
 }
 
+/// Persisted loop range in the project's optional UI state (plan S09).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectLoop {
+    /// Loop start in seconds.
+    pub start_sec: f64,
+    /// Loop end in seconds.
+    pub end_sec: f64,
+    /// Whether the loop is currently active.
+    pub enabled: bool,
+}
+
+/// Optional per-project UI state saved alongside the document (plan S09, B20).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase", default)]
+pub struct ProjectUiState {
+    /// Whether the vocal-space strip is visible on the timeline.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "specta", specta(optional))]
+    pub show_vocal_space: Option<bool>,
+    /// Whether lyrics auto-follow playback ("Lyrics mitlaufen lassen", B20).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "specta", specta(optional))]
+    pub follow_lyrics: Option<bool>,
+    /// Last loop boundaries and active flag.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "specta", specta(optional))]
+    pub loop_range: Option<ProjectLoop>,
+    /// Estimated musical key (S06/S09).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "specta", specta(optional))]
+    pub key: Option<KeyEstimate>,
+    /// Find & replace: case-sensitive toggle (B20).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "specta", specta(optional))]
+    pub find_case_sensitive: Option<bool>,
+    /// Find & replace: whole-word toggle (B20).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "specta", specta(optional))]
+    pub find_whole_word: Option<bool>,
+}
+
 /// Complete LWH project (plan §2.3).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -339,15 +393,328 @@ pub struct Project {
     pub notes: String,
     /// Lyrics salvaged from removed sections.
     pub orphaned_lyrics: Vec<OrphanedLyric>,
+    /// Optional persisted UI state (S09).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "specta", specta(optional))]
+    pub ui: Option<ProjectUiState>,
+}
+
+/// Single sequential migration step from `from_version` to `from_version + 1`.
+#[derive(Debug, Clone, Copy)]
+pub struct MigrationStep {
+    /// Source schema version handled by this step.
+    pub from_version: u32,
+    /// Mutates the raw JSON object in place to reach `from_version + 1`.
+    pub migrate: fn(&mut Map<String, Value>) -> Result<()>,
+}
+
+/// Registered migrations (empty while schema v1 is current; exercised in tests).
+const MIGRATIONS: &[MigrationStep] = &[];
+
+/// Validates structural and numeric invariants of `project` (plan §2.3, D10).
+pub fn validate_project(project: &Project) -> Result<()> {
+    if project.schema_version != PROJECT_SCHEMA_VERSION {
+        return Err(Error::InvalidProject(format!(
+            "expected schemaVersion {PROJECT_SCHEMA_VERSION}, got {}",
+            project.schema_version
+        )));
+    }
+    if project.id.trim().is_empty() {
+        return Err(Error::InvalidProject("project id must not be empty".into()));
+    }
+    if project.audio.file_name.trim().is_empty() {
+        return Err(Error::InvalidProject(
+            "audio.fileName must not be empty".into(),
+        ));
+    }
+    if !project.audio.duration_sec.is_finite() || project.audio.duration_sec <= 0.0 {
+        return Err(Error::InvalidProject(
+            "audio.durationSec must be finite and positive".into(),
+        ));
+    }
+    if project.audio.sample_rate == 0 || project.audio.channels == 0 {
+        return Err(Error::InvalidProject(
+            "audio.sampleRate and audio.channels must be positive".into(),
+        ));
+    }
+    if let Some(grid) = &project.grid {
+        validate_grid(grid)?;
+    }
+    validate_sections(&project.sections)?;
+    Ok(())
+}
+
+fn validate_grid(grid: &Grid) -> Result<()> {
+    if !grid.bpm.is_finite() || grid.bpm <= 0.0 {
+        return Err(Error::InvalidProject(
+            "grid.bpm must be finite and positive".into(),
+        ));
+    }
+    if grid.beats_per_bar == 0 {
+        return Err(Error::InvalidProject(
+            "grid.beatsPerBar must be at least 1".into(),
+        ));
+    }
+    if !matches!(grid.beat_unit, 2 | 4 | 8) {
+        return Err(Error::InvalidProject(format!(
+            "grid.beatUnit must be 2, 4 or 8 (got {})",
+            grid.beat_unit
+        )));
+    }
+    if !grid.first_downbeat_sec.is_finite() {
+        return Err(Error::InvalidProject(
+            "grid.firstDownbeatSec must be finite".into(),
+        ));
+    }
+    if !grid.tempo_segments.is_empty() {
+        if grid.tempo_segments[0].start_bar != 0 {
+            return Err(Error::InvalidProject(
+                "first tempo segment must start at bar 0".into(),
+            ));
+        }
+        let mut prev_bar: Option<u32> = None;
+        for seg in &grid.tempo_segments {
+            if !seg.bpm.is_finite() || seg.bpm <= 0.0 {
+                return Err(Error::InvalidProject(
+                    "tempo segment bpm must be finite and positive".into(),
+                ));
+            }
+            if !seg.start_sec.is_finite() {
+                return Err(Error::InvalidProject(
+                    "tempo segment startSec must be finite".into(),
+                ));
+            }
+            if let Some(prev) = prev_bar
+                && seg.start_bar <= prev
+            {
+                return Err(Error::InvalidProject(
+                    "tempo segments must have strictly increasing startBar".into(),
+                ));
+            }
+            prev_bar = Some(seg.start_bar);
+        }
+    }
+    Ok(())
+}
+
+fn validate_sections(sections: &[Section]) -> Result<()> {
+    if sections.is_empty() {
+        return Ok(());
+    }
+    if sections[0].start_bar != 0 {
+        return Err(Error::InvalidProject(format!(
+            "first section must start at bar 0 (got {})",
+            sections[0].start_bar
+        )));
+    }
+    let mut expected_bar = 0u32;
+    for section in sections {
+        if section.id.trim().is_empty() {
+            return Err(Error::InvalidProject("section id must not be empty".into()));
+        }
+        if section.bar_count == 0 {
+            return Err(Error::InvalidProject(format!(
+                "section '{}' must have at least 1 bar",
+                section.name
+            )));
+        }
+        if section.start_bar != expected_bar {
+            return Err(Error::InvalidProject(format!(
+                "section '{}' starts at bar {}, expected contiguous bar {expected_bar}",
+                section.name, section.start_bar
+            )));
+        }
+        if ![0.5_f64, 1.0, 2.0].contains(&section.bars_per_line) {
+            return Err(Error::InvalidProject(format!(
+                "section '{}' has unsupported barsPerLine {}",
+                section.name, section.bars_per_line
+            )));
+        }
+        for timing in &section.timing {
+            if !timing.start_sec.is_finite() || timing.start_sec < 0.0 {
+                return Err(Error::InvalidProject(format!(
+                    "section '{}' has invalid timing override at line {}",
+                    section.name, timing.line
+                )));
+            }
+        }
+        expected_bar = section
+            .start_bar
+            .checked_add(section.bar_count)
+            .ok_or_else(|| Error::InvalidProject("section bar range overflow".into()))?;
+    }
+    Ok(())
+}
+
+/// Serializes `project` into `.lwh` JSON bytes (`format: "lwh-project"`).
+pub fn serialize_project_json(project: &Project) -> Result<Vec<u8>> {
+    validate_project(project)?;
+    let value = serde_json::to_value(project)
+        .map_err(|e| Error::InvalidProject(format!("failed to serialize project: {e}")))?;
+    let mut obj = match value {
+        Value::Object(map) => map,
+        _ => {
+            return Err(Error::InvalidProject(
+                "serialized project was not a JSON object".into(),
+            ));
+        }
+    };
+    let mut ordered = Map::with_capacity(obj.len() + 1);
+    ordered.insert("format".into(), Value::String(PROJECT_FORMAT.into()));
+    for (k, v) in std::mem::take(&mut obj) {
+        ordered.insert(k, v);
+    }
+    serde_json::to_vec_pretty(&Value::Object(ordered))
+        .map_err(|e| Error::InvalidProject(format!("failed to encode JSON: {e}")))
+}
+
+/// Parses, migrates (when needed) and validates a `.lwh` JSON file.
+pub fn deserialize_project_json(bytes: &[u8]) -> Result<Project> {
+    let migrated = deserialize_and_migrate_value(bytes, PROJECT_SCHEMA_VERSION, MIGRATIONS)?;
+    let project: Project = serde_json::from_value(migrated)
+        .map_err(|e| Error::InvalidProject(format!("invalid project data: {e}")))?;
+    validate_project(&project)?;
+    Ok(project)
+}
+
+/// Parses raw `.lwh` bytes, checks the `format` marker and `schemaVersion`, and
+/// runs `steps` sequentially until `target_version` is reached.
+pub fn deserialize_and_migrate_value(
+    bytes: &[u8],
+    target_version: u32,
+    steps: &[MigrationStep],
+) -> Result<Value> {
+    let raw: Value = serde_json::from_slice(bytes)
+        .map_err(|e| Error::InvalidProject(format!("not valid JSON: {e}")))?;
+    let mut map = match raw {
+        Value::Object(map) => map,
+        _ => {
+            return Err(Error::InvalidProject(
+                "project file root must be a JSON object".into(),
+            ));
+        }
+    };
+
+    let format = map.get("format").and_then(Value::as_str);
+    if format != Some(PROJECT_FORMAT) {
+        return Err(Error::InvalidProject(format!(
+            "missing or invalid format marker (expected \"{PROJECT_FORMAT}\")"
+        )));
+    }
+
+    let version_u64 = map
+        .get("schemaVersion")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| {
+            Error::InvalidProject("missing or invalid integer field `schemaVersion`".into())
+        })?;
+    let mut version = u32::try_from(version_u64)
+        .map_err(|_| Error::InvalidProject("`schemaVersion` out of range".into()))?;
+    if version == 0 {
+        return Err(Error::InvalidProject(
+            "`schemaVersion` must be at least 1".into(),
+        ));
+    }
+    if version > target_version {
+        return Err(Error::UnsupportedProjectVersion {
+            found: version,
+            max_supported: target_version,
+        });
+    }
+
+    while version < target_version {
+        let step = steps
+            .iter()
+            .find(|s| s.from_version == version)
+            .ok_or_else(|| {
+                Error::InvalidProject(format!(
+                    "no migration path from schemaVersion {version} to {}",
+                    version + 1
+                ))
+            })?;
+        (step.migrate)(&mut map)?;
+        version += 1;
+        map.insert("schemaVersion".into(), Value::from(version));
+    }
+
+    Ok(Value::Object(map))
+}
+
+/// Computes a portable `/`-separated relative path from `project_dir` to
+/// `audio_path` (returns `None` if the two paths live on different Windows
+/// drives or cannot be made relative).
+pub fn compute_relative_path(project_dir: &Path, audio_path: &Path) -> Option<String> {
+    let from: Vec<Component<'_>> = project_dir.components().collect();
+    let to: Vec<Component<'_>> = audio_path.components().collect();
+    let common = from
+        .iter()
+        .zip(to.iter())
+        .take_while(|(a, b)| a == b)
+        .count();
+    if common == 0 && (project_dir.is_absolute() || audio_path.is_absolute()) {
+        return None;
+    }
+    let mut parts: Vec<String> = Vec::new();
+    for comp in &from[common..] {
+        match comp {
+            Component::Normal(_) => parts.push("..".into()),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    for comp in &to[common..] {
+        match comp {
+            Component::Normal(seg) => parts.push(seg.to_string_lossy().into_owned()),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join("/"))
+    }
+}
+
+/// Ordered candidate paths when resolving a project's backing audio (plan S09):
+/// 1. relative path resolved from `project_dir` (if present),
+/// 2. same folder as the project file + `audio.file_name`,
+/// 3. stored absolute `audio.path`.
+pub fn audio_search_candidates(project_dir: Option<&Path>, audio: &ProjectAudio) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    if let Some(dir) = project_dir {
+        if let Some(rel) = audio.relative_path.as_deref().filter(|s| !s.is_empty()) {
+            let mut candidate = dir.to_path_buf();
+            for segment in rel
+                .split(['/', '\\'])
+                .filter(|s| !s.is_empty() && *s != ".")
+            {
+                candidate.push(segment);
+            }
+            push_unique(&mut out, candidate);
+        }
+        if !audio.file_name.is_empty() {
+            push_unique(&mut out, dir.join(&audio.file_name));
+        }
+    }
+    if !audio.path.is_empty() {
+        push_unique(&mut out, PathBuf::from(&audio.path));
+    }
+    out
+}
+
+fn push_unique(list: &mut Vec<PathBuf>, candidate: PathBuf) {
+    if !list.iter().any(|existing| existing == &candidate) {
+        list.push(candidate);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    #[test]
-    fn project_json_round_trip() {
-        let project = Project {
+    fn sample_project() -> Project {
+        Project {
             schema_version: PROJECT_SCHEMA_VERSION,
             id: "00000000-0000-0000-0000-000000000001".into(),
             meta: ProjectMeta {
@@ -393,12 +760,118 @@ mod tests {
             }],
             notes: String::new(),
             orphaned_lyrics: Vec::new(),
-        };
+            ui: None,
+        }
+    }
+
+    #[test]
+    fn project_json_round_trip() {
+        let project = sample_project();
         let json = serde_json::to_value(&project).unwrap();
         assert_eq!(json["meta"]["songLanguage"], "en");
         assert!(json["meta"].get("mood").is_none());
         let parsed: Project = serde_json::from_value(json).unwrap();
         assert_eq!(parsed, project);
+    }
+
+    #[test]
+    fn lwh_file_round_trip_includes_format_and_ui() {
+        let mut project = sample_project();
+        project.ui = Some(ProjectUiState {
+            show_vocal_space: Some(true),
+            follow_lyrics: Some(false),
+            loop_range: Some(ProjectLoop {
+                start_sec: 1.0,
+                end_sec: 9.0,
+                enabled: true,
+            }),
+            key: None,
+            find_case_sensitive: Some(true),
+            find_whole_word: Some(false),
+        });
+        let bytes = serialize_project_json(&project).unwrap();
+        let raw: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(raw["format"], PROJECT_FORMAT);
+        assert_eq!(raw["schemaVersion"], 1);
+        let loaded = deserialize_project_json(&bytes).unwrap();
+        assert_eq!(loaded, project);
+    }
+
+    #[test]
+    fn deserialize_rejects_wrong_format_and_future_version() {
+        let mut raw: Value =
+            serde_json::from_slice(&serialize_project_json(&sample_project()).unwrap()).unwrap();
+        raw["format"] = Value::String("something-else".into());
+        let err = deserialize_project_json(&serde_json::to_vec(&raw).unwrap()).unwrap_err();
+        assert_eq!(err.code(), crate::ErrorCode::InvalidProject);
+
+        raw["format"] = Value::String(PROJECT_FORMAT.into());
+        raw["schemaVersion"] = Value::from(99);
+        let err = deserialize_project_json(&serde_json::to_vec(&raw).unwrap()).unwrap_err();
+        assert_eq!(err.code(), crate::ErrorCode::UnsupportedProjectVersion);
+    }
+
+    #[test]
+    fn validate_rejects_non_contiguous_sections() {
+        let mut project = sample_project();
+        project.sections.push(Section {
+            id: "sec-2".into(),
+            kind: SectionKind::Hook,
+            name: "Hook".into(),
+            start_bar: 20, // gap after bar 16!
+            bar_count: 8,
+            bars_per_line: 1.0,
+            lyrics: String::new(),
+            timing: Vec::new(),
+        });
+        let err = serialize_project_json(&project).unwrap_err();
+        assert_eq!(err.code(), crate::ErrorCode::InvalidProject);
+    }
+
+    #[test]
+    fn migration_framework_upgrades_v1_to_v2() {
+        fn migrate_v1_to_v2(map: &mut Map<String, Value>) -> Result<()> {
+            map.entry("migratedFromV1")
+                .or_insert_with(|| Value::Bool(true));
+            Ok(())
+        }
+
+        let steps = [MigrationStep {
+            from_version: 1,
+            migrate: migrate_v1_to_v2,
+        }];
+        let bytes = serialize_project_json(&sample_project()).unwrap();
+        let upgraded = deserialize_and_migrate_value(&bytes, 2, &steps).unwrap();
+        assert_eq!(upgraded["schemaVersion"], 2);
+        assert_eq!(upgraded["migratedFromV1"], true);
+    }
+
+    #[test]
+    fn relative_path_and_search_candidates_prefer_portable_locations() {
+        let proj_dir = Path::new("/studio/songs/midnight");
+        let audio_path = Path::new("/studio/beats/midnight.mp3");
+        assert_eq!(
+            compute_relative_path(proj_dir, audio_path).as_deref(),
+            Some("../../beats/midnight.mp3")
+        );
+        let audio = ProjectAudio {
+            path: "/old/location/midnight.mp3".into(),
+            relative_path: Some("../../beats/midnight.mp3".into()),
+            file_name: "midnight.mp3".into(),
+            hash: "blake3:abc".into(),
+            duration_sec: 100.0,
+            sample_rate: 44_100,
+            channels: 2,
+        };
+        let candidates = audio_search_candidates(Some(proj_dir), &audio);
+        assert_eq!(
+            candidates,
+            vec![
+                proj_dir.join("../../beats/midnight.mp3"),
+                proj_dir.join("midnight.mp3"),
+                PathBuf::from("/old/location/midnight.mp3"),
+            ]
+        );
     }
 
     fn grid_with_segments() -> Grid {

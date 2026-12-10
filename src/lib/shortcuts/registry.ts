@@ -63,6 +63,7 @@ export const COMMANDS = {
     keys: { mac: ['Cmd+Shift+E'], other: ['Ctrl+Shift+E'] },
   },
   'file.exportPackage': { category: 'file', since: 'S09' },
+  'file.clearRecent': { category: 'file', since: 'S09' },
   'file.closeWindow': { category: 'file', since: 'S02', keys: { mac: ['Cmd+W'], other: [] } },
 
   // Edit

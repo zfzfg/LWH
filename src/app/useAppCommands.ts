@@ -5,16 +5,32 @@ import type { Backend } from '@/lib/backend';
 import { focusedTextEntry, pasteIntoFocused, runEditAction } from '@/lib/edit-commands';
 import { usePlatform } from '@/lib/platform';
 import { useCommand } from '@/lib/shortcuts/command-bus';
+import {
+  clearRecentProjects,
+  exportProjectPackage,
+  newProjectAction,
+  openProjectDialog,
+  saveProject,
+  saveProjectAs,
+  useProjectLifecycleStore,
+} from '@/store/project-actions';
+import { useProjectStore } from '@/store/projectStore';
 import { topRedoLabelKey, topUndoLabelKey, useHistoryStore } from '@/store/historyStore';
 
 /**
  * Commands that exist independently of an open project: settings, quit, edit
  * routing, window and help actions. Project commands register in their features.
  */
-export function useAppCommands(backend: Backend, openShortcuts: () => void): void {
+export function useAppCommands(
+  backend: Backend,
+  openShortcuts: () => void,
+  openExport: () => void = () => undefined,
+): void {
   const platform = usePlatform();
   const mac = platform === 'macos';
   const windows = platform === 'windows';
+  const hasProject = useProjectStore((s) => s.project !== null);
+  const hasRecents = useProjectLifecycleStore((s) => s.recents.length > 0);
   const canUndo = useHistoryStore((s) => s.undoStack.length > 0);
   const canRedo = useHistoryStore((s) => s.redoStack.length > 0);
   const undoLabelKey = useHistoryStore((s) => s.undoStack[s.undoStack.length - 1]?.undoLabelKey);
@@ -36,6 +52,19 @@ export function useAppCommands(backend: Backend, openShortcuts: () => void): voi
 
   useCommand('app.settings', () => backend.openSettingsWindow());
   useCommand('app.quit', () => backend.quit());
+  useCommand('file.new', () => {
+    newProjectAction(backend);
+  });
+  useCommand('file.open', () => {
+    openProjectDialog(backend);
+  });
+  useCommand('file.save', () => void saveProject(backend), { enabled: hasProject });
+  useCommand('file.saveAs', () => void saveProjectAs(backend), { enabled: hasProject });
+  useCommand('file.export', openExport, { enabled: hasProject });
+  useCommand('file.exportPackage', () => void exportProjectPackage(backend), {
+    enabled: hasProject,
+  });
+  useCommand('file.clearRecent', () => void clearRecentProjects(backend), { enabled: hasRecents });
   useCommand('file.closeWindow', () => backend.closeWindow(), { enabled: mac });
 
   // Undo/redo router (D21): a focused section editor uses its CodeMirror

@@ -18,8 +18,14 @@ import {
 import { MOCK_GRID_ANALYSIS } from '@/lib/backend/mock-backend';
 import { createDemoProject } from '@/lib/demo/demo-project';
 import { describeError, errorForLog, isCommandError } from '@/lib/errors';
-import { createProjectFromAudioImport, type Section, type SongLanguage } from '@/lib/project/types';
+import {
+  createProjectFromAudioImport,
+  type Project,
+  type Section,
+  type SongLanguage,
+} from '@/lib/project/types';
 import { defaultSectionName, makeEmptySection } from '@/lib/structure/section-ops';
+import { useEditorUiStore } from './editorUiStore';
 import { useHistoryStore } from './historyStore';
 import { applyGrid, gridFromAnalysis, syncGridToEngine } from './grid-actions';
 import { restoreSectionsKeepingText, useProjectStore } from './projectStore';
@@ -396,9 +402,11 @@ export async function analyzeBeat(
     });
     if (analysisId !== activeAnalysisId) return 'cancelled';
 
+    const initialAnalysis = project.grid === null && !options.force;
     useAudioStore.setState({ analysisStatus: 'idle', analysisProgress: null, analysis: result });
     const applied = applyGrid(backend, gridFromAnalysis(result), 'analysis', {
       force: options.force ?? false,
+      markDirty: !initialAnalysis,
     });
     if (applied) {
       useAudioStore.setState({
@@ -410,7 +418,7 @@ export async function analyzeBeat(
       // Structure follows the grid automatically (S06); a manually edited
       // structure is left untouched (`needsConfirmation` is ignored here).
       if (useAudioStore.getState().structureStatus !== 'running') {
-        void analyzeStructureFlow(backend);
+        void analyzeStructureFlow(backend, { markDirty: !initialAnalysis });
       }
     }
     return applied ? 'done' : 'cancelled';
@@ -475,7 +483,7 @@ export function sectionsFromStructureAnalysis(
  */
 export function applyStructureAnalysis(
   result: StructureAnalysis,
-  options: { record?: boolean } = {},
+  options: { record?: boolean; markDirty?: boolean } = {},
 ): boolean {
   const project = useProjectStore.getState().project;
   if (!project) return false;
@@ -496,7 +504,9 @@ export function applyStructureAnalysis(
       .filter((s) => !keptIds.has(s.id) && s.lyrics.trim() !== '')
       .map((s) => ({ fromSectionName: s.name, text: s.lyrics, removedAt })),
   ];
-  useProjectStore.getState().setSections(nextSections, nextOrphans);
+  useProjectStore
+    .getState()
+    .setSections(nextSections, nextOrphans, { markDirty: options.markDirty !== false });
   useProjectStore.getState().setSectionsManuallyEdited(false);
   useAudioStore.setState({ structureResult: result });
   useProjectStore.getState().flashSection(nextSections[0]?.id ?? null);
@@ -528,7 +538,7 @@ export function applyStructureAnalysis(
  */
 export async function analyzeStructureFlow(
   backend: Backend,
-  options: { force?: boolean } = {},
+  options: { force?: boolean; markDirty?: boolean } = {},
 ): Promise<AnalyzeOutcome> {
   if (useAudioStore.getState().structureStatus === 'running') return 'busy';
   const project = useProjectStore.getState().project;
@@ -550,7 +560,9 @@ export async function analyzeStructureFlow(
     });
     if (structureId !== activeStructureId) return 'cancelled';
     useAudioStore.setState({ structureStatus: 'idle', structureProgress: null });
-    const applied = applyStructureAnalysis(result);
+    const applied = applyStructureAnalysis(result, {
+      ...(options.markDirty !== undefined ? { markDirty: options.markDirty } : {}),
+    });
     if (applied) {
       useAudioStore.setState({
         liveAnnouncement: translate('structureUi.analysisDoneLive', {
@@ -843,4 +855,162 @@ export function resetAudioState(): void {
     metronomeEnabled: false,
     metronomeVolume: 0.7,
   });
+}
+
+/** Closes the open project, stops playback and returns to the welcome screen (S09). */
+export async function closeCurrentProject(backend: Backend): Promise<void> {
+  invalidateRunningAnalyses(backend);
+  if (useAudioStore.getState().playbackState === 'playing') {
+    await backend.playbackPause().catch(() => undefined);
+  }
+  syncGridToEngine(backend, null);
+  resetAudioState();
+  useProjectStore.getState().close();
+}
+
+/**
+ * Loads the backing audio for an opened/recovered `.lwh` project without
+ * discarding its saved grid, sections, lyrics or timing overrides (S09).
+ */
+export async function loadAudioForSavedProject(
+  backend: Backend,
+  project: Project,
+  audioPath: string,
+  options: { filePath?: string | null; dirty?: boolean; reanalyze?: boolean } = {},
+): Promise<boolean> {
+  const importId = ++activeImportId;
+  const fileName = fileNameFromPath(audioPath);
+
+  useAudioStore.setState({
+    importStatus: 'loading',
+    importFileName: fileName,
+    importProgress: { stage: 'hashing', percent: 0 },
+    importError: null,
+    liveAnnouncement: translate('import.startedLive', { file: fileName }),
+  });
+
+  try {
+    const result = await backend.importAudio(audioPath, (progress) => {
+      if (importId === activeImportId) {
+        useAudioStore.setState({ importProgress: progress });
+      }
+    });
+    if (importId !== activeImportId) return false;
+
+    const coarsestLevel = result.peaks.levels.length - 1;
+    const overviewPeaks = coarsestLevel >= 0 ? await backend.getAudioPeaks(coarsestLevel) : null;
+    if (importId !== activeImportId) return false;
+
+    invalidateRunningAnalyses(backend);
+    clearPeakCache();
+    seedPeakCache(coarsestLevel, overviewPeaks);
+
+    const savedLoop = project.ui?.loopRange;
+    const initialLoop: LoopRange =
+      savedLoop && savedLoop.endSec > savedLoop.startSec
+        ? {
+            startSec: Math.max(0, Math.min(savedLoop.startSec, result.audio.durationSec)),
+            endSec: Math.max(0, Math.min(savedLoop.endSec, result.audio.durationSec)),
+            enabled: savedLoop.enabled,
+          }
+        : { startSec: 0, endSec: result.audio.durationSec, enabled: false };
+
+    audioClock.applyStatus({
+      state: 'paused',
+      positionSec: 0,
+      durationSec: result.audio.durationSec,
+      loop: initialLoop,
+    });
+
+    const nextProject: Project = {
+      ...project,
+      audio: {
+        ...result.audio,
+        ...(project.audio.relativePath ? { relativePath: project.audio.relativePath } : {}),
+      },
+      ...(options.reanalyze ? { grid: null } : {}),
+    };
+
+    useAudioStore.setState({
+      importStatus: 'idle',
+      importFileName: null,
+      importProgress: null,
+      importError: null,
+      liveAnnouncement: translate('import.completedLive', { file: fileName }),
+      peaksInfo: result.peaks,
+      overviewPeaks,
+      playbackState: 'paused',
+      durationSec: result.audio.durationSec,
+      loop: initialLoop,
+      followPausedByScroll: false,
+      showVocalSpace: nextProject.ui?.showVocalSpace ?? true,
+      analysisStatus: 'idle',
+      analysisProgress: null,
+      analysis: null,
+      structureStatus: 'idle',
+      structureProgress: null,
+      structureResult: nextProject.ui?.key
+        ? { sections: [], vocalSpace: [], totalBars: 0, key: nextProject.ui.key }
+        : null,
+    });
+
+    const editorUi = useEditorUiStore.getState();
+    editorUi.setFollowLyrics(nextProject.ui?.followLyrics ?? true);
+    editorUi.setFindOptions({
+      caseSensitive: nextProject.ui?.findCaseSensitive ?? false,
+      wholeWord: nextProject.ui?.findWholeWord ?? false,
+    });
+
+    useProjectStore.getState().open(nextProject, {
+      filePath: options.filePath ?? null,
+      dirty: options.dirty ?? false,
+    });
+
+    if (
+      initialLoop.enabled ||
+      initialLoop.startSec > 0 ||
+      initialLoop.endSec < result.audio.durationSec
+    ) {
+      void backend.playbackSetLoop(initialLoop).catch((error: unknown) => {
+        backend.log('warn', `restore loop failed: ${errorForLog(error)}`);
+      });
+    }
+
+    if (options.reanalyze || nextProject.grid === null) {
+      syncGridToEngine(backend, null);
+      void analyzeBeat(backend, { force: Boolean(options.reanalyze) });
+    } else {
+      syncGridToEngine(backend, nextProject.grid);
+      const openedId = nextProject.id;
+      const grid = nextProject.grid;
+      // Hydrate vocal-space strip & key from cache without altering saved sections.
+      void backend
+        .analyzeStructure(grid)
+        .then((structure) => {
+          if (useProjectStore.getState().project?.id === openedId) {
+            useAudioStore.setState({ structureResult: structure });
+          }
+        })
+        .catch(() => undefined);
+    }
+
+    if (result.longAudioWarning) {
+      toast.warning(translate('import.longAudioWarning'));
+    }
+    return true;
+  } catch (error) {
+    if (importId !== activeImportId) return false;
+    useAudioStore.setState({
+      importStatus: 'idle',
+      importFileName: null,
+      importProgress: null,
+      importError: null,
+    });
+    if (isCommandError(error) && error.code === 'cancelled') {
+      return false;
+    }
+    backend.log('error', `load project audio failed (${fileName}): ${errorForLog(error)}`);
+    toast.error(describeError(error, fileName));
+    return false;
+  }
 }

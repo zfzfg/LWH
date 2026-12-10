@@ -6,6 +6,7 @@ import { createDemoProject } from '@/lib/demo/demo-project';
 import { usePlatformStore } from '@/lib/platform';
 import type { MenuItemSpec } from '@/lib/shortcuts/menu-model';
 import { resetAudioState } from '@/store/audioStore';
+import { useProjectLifecycleStore } from '@/store/project-actions';
 import { useProjectStore } from '@/store/projectStore';
 import { bindSettings } from '@/store/settingsStore';
 import { App } from './App';
@@ -39,14 +40,15 @@ beforeEach(() => {
 afterEach(() => {
   resetAudioState();
   useProjectStore.getState().close();
+  useProjectLifecycleStore.setState({ recents: [], recoveries: [], prompt: null });
 });
 
 describe('main window', () => {
-  it('shows the welcome screen with enabled import and disabled actions of later steps', async () => {
+  it('shows the welcome screen with enabled import and open project actions', async () => {
     await renderWith(new MockBackend());
     expect(screen.getByRole('heading', { name: 'Start with a Beat' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Import Beat…' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Open Project…' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Open Project…' })).toBeEnabled();
     expect(screen.getByText(/No projects yet/)).toBeInTheDocument();
   });
 
@@ -80,7 +82,7 @@ describe('main window', () => {
     await user.keyboard('{Control>}/{/Control}');
     const dialog = await screen.findByRole('dialog', { name: 'Keyboard Shortcuts' });
     expect(within(dialog).getByText('Import Beat…')).toBeInTheDocument();
-    expect(within(dialog).getAllByText('coming later').length).toBeGreaterThan(5);
+    expect(within(dialog).getAllByText('coming later').length).toBeGreaterThanOrEqual(3);
   });
 
   it('shows the workspace for the demo project and toggles panels by shortcut', async () => {

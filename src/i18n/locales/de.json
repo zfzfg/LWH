@@ -53,6 +53,7 @@
       "saveAs_mac": "Sichern unter…",
       "export": "Exportieren…",
       "exportPackage": "Als Paket exportieren…",
+      "clearRecent": "Liste löschen",
       "closeWindow": "Fenster schließen"
     },
     "edit": {
@@ -240,7 +241,8 @@
     },
     "resizeSidebar": "Breite der Seitenleiste",
     "resizeInspector": "Breite des Inspektors",
-    "resizeTimeline": "Höhe der Timeline"
+    "resizeTimeline": "Höhe der Timeline",
+    "titleEditedMac": "{{title}} — Bearbeitet"
   },
   "history": {
     "undoBpm": "Rückgängig: BPM ändern",
@@ -397,6 +399,14 @@
     "openProject": "Projekt öffnen…",
     "recent": "Zuletzt geöffnet",
     "recentEmpty": "Noch keine Projekte. Gesicherte Projekte erscheinen hier.",
+    "recentClear": "Liste löschen",
+    "recentMissing": "nicht gefunden",
+    "recovery": {
+      "label": "Wiederherstellung",
+      "prompt": "Ungesicherte Änderungen von „{{name}}“ wiederherstellen?",
+      "restore": "Wiederherstellen",
+      "discard": "Verwerfen"
+    },
     "demo": "Demo-Projekt ansehen",
     "dropHint": "Loslassen zum Importieren"
   },
@@ -501,6 +511,10 @@
     "tooLongWithFile": "„{{file}}“ ist länger als 60 Minuten. Kürze oder teile den Track vor dem Import.",
     "cancelled": "Der Audio-Import wurde abgebrochen.",
     "audioDevice": "LWH konnte kein Audio-Ausgabegerät öffnen. Prüfe, ob Kopfhörer oder Lautsprecher angeschlossen sind.",
+    "invalidProject": "LWH konnte diese Projektdatei nicht lesen – sie ist beschädigt oder hat kein gültiges LWH-Format.",
+    "invalidProjectWithFile": "LWH konnte „{{file}}“ nicht lesen – die Projektdatei ist beschädigt oder hat kein gültiges LWH-Format.",
+    "unsupportedProjectVersion": "Dieses Projekt wurde mit einer neueren Version von LWH erstellt. Aktualisiere LWH, um es zu öffnen.",
+    "unsupportedProjectVersionWithFile": "„{{file}}“ wurde mit einer neueren Version von LWH erstellt. Aktualisiere LWH, um das Projekt zu öffnen.",
     "boundaryTitle": "Dieser Bereich wurde unerwartet beendet",
     "boundaryText": "Lade die Oberfläche neu. Tritt der Fehler wieder auf, hilft das Protokoll bei der Suche.",
     "reload": "Oberfläche neu laden",
@@ -554,5 +568,71 @@
     "textLarger": "Schrift größer",
     "fullscreen": "Vollbild ein/aus",
     "close": "Bühnenfenster schließen"
+  },
+  "project": {
+    "openFilterName": "LWH-Projekte",
+    "lwhFilterName": "LWH-Projekt",
+    "lwhzFilterName": "LWH-Projektpaket",
+    "unpackTitle": "Zielordner zum Entpacken wählen",
+    "saved": "Projekt gesichert",
+    "packageExported": "Projektpaket exportiert",
+    "unsaved": {
+      "title": "Änderungen an „{{name}}“ sichern?",
+      "description": "Wenn du nicht sicherst, gehen deine ungesicherten Änderungen an Text, Raster und Struktur verloren.",
+      "save": "Sichern",
+      "dontSave": "Nicht sichern",
+      "cancel": "Abbrechen"
+    },
+    "missingAudio": {
+      "title": "Beat „{{file}}“ nicht gefunden",
+      "description": "LWH hat im Projektordner und unter dem gespeicherten Pfad nach „{{file}}“ gesucht. Wähl die Audiodatei manuell aus.",
+      "locate": "Suchen…",
+      "cancel": "Abbrechen"
+    },
+    "hashMismatch": {
+      "title": "Audiodatei wurde geändert",
+      "description": "„{{file}}“ unterscheidet sich von der Datei, die beim Sichern verwendet wurde. Möchtest du das bestehende Raster behalten oder neu analysieren?",
+      "keepGrid": "Raster behalten",
+      "reanalyze": "Neu analysieren",
+      "cancel": "Abbrechen"
+    }
+  },
+  "export": {
+    "title": "Lyrics exportieren",
+    "subtitle": "Vorschau prüfen und als Datei sichern oder in die Zwischenablage kopieren.",
+    "formatLabel": "Exportformat",
+    "formats": {
+      "txt": "TXT",
+      "markdown": "Markdown",
+      "lrc": "LRC",
+      "pdf": "PDF"
+    },
+    "filters": {
+      "txt": "Textdatei",
+      "markdown": "Markdown-Datei",
+      "lrc": "LRC-Datei",
+      "pdf": "PDF-Dokument"
+    },
+    "options": {
+      "includeMetadata": "Titeldaten & BPM einbinden",
+      "includeBarCounts": "Taktanzahl je Sektion",
+      "includeEmptySections": "Leere Sektionen einschließen",
+      "includeRests": "Pausen als leere Zeitzeilen",
+      "enhancedLrc": "Enhanced LRC (Wort-Zeitstempel)",
+      "pageSize": "Papierformat",
+      "a4": "A4",
+      "letter": "US Letter",
+      "includeBarNumbers": "Taktnummern anzeigen"
+    },
+    "lrcNeedsGrid": "Für einen LRC-Export wird ein Taktraster benötigt. Lass den Beat analysieren oder stell das Tempo ein.",
+    "pdfPreviewHint": "Druckfertiges Lyric-Sheet mit eingebetteter Schrift (Atkinson Hyperlegible), Strukturübersicht und Seitenzahlen.",
+    "previewLabel": "Export-Vorschau",
+    "copy": "In Zwischenablage kopieren",
+    "copied": "In Zwischenablage kopiert",
+    "copiedShort": "Kopiert",
+    "copyFailed": "Kopieren in die Zwischenablage fehlgeschlagen.",
+    "exportAction": "Exportieren…",
+    "exported": "Export gespeichert",
+    "cancel": "Schließen"
   }
 }

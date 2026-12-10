@@ -85,6 +85,11 @@ impl AppPaths {
         self.config.join("settings.json")
     }
 
+    /// Path of the recent-projects list (S09).
+    pub fn recent_projects_file(&self) -> PathBuf {
+        self.config.join("recent-projects.json")
+    }
+
     /// Creates all directories. Errors are returned per directory so a
     /// read-only location degrades gracefully instead of aborting the start.
     pub fn ensure_dirs(&self) -> Vec<(PathBuf, std::io::Error)> {

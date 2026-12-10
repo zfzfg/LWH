@@ -28,6 +28,8 @@ function shapeOf(items: MenuItemSpec[]): string {
       switch (item.type) {
         case 'item':
           return `${item.checked !== undefined ? 'c' : 'i'}:${item.id}`;
+        case 'recent':
+          return `r:${String(item.index)}:${item.path}`;
         case 'separator':
           return '-';
         case 'predefined':
@@ -48,12 +50,18 @@ function shapeOf(items: MenuItemSpec[]): string {
 export class TauriMenu {
   private rendered: Rendered | null = null;
   private onAction: (id: CommandId) => void = () => undefined;
+  private onRecent: (path: string) => void = () => undefined;
   private queue: Promise<void> = Promise.resolve();
 
   constructor(private readonly platform: UiPlatform) {}
 
-  set(items: MenuItemSpec[], onAction: (id: CommandId) => void): Promise<void> {
+  set(
+    items: MenuItemSpec[],
+    onAction: (id: CommandId) => void,
+    onRecent?: (path: string) => void,
+  ): Promise<void> {
     this.onAction = onAction;
+    this.onRecent = onRecent ?? (() => undefined);
     // Serialize: a rebuild must finish before the next patch reads `rendered`.
     this.queue = this.queue.then(() => this.apply(items));
     return this.queue;
@@ -120,6 +128,20 @@ export class TauriMenu {
           }
           break;
         }
+        case 'recent': {
+          const recentPath = item.path;
+          const handle = await MenuItem.new({
+            id: `recent:${String(item.index)}`,
+            text: item.text,
+            enabled: item.enabled,
+            action: () => {
+              this.onRecent(recentPath);
+            },
+          });
+          nodes.set(path, { handle, text: item.text, enabled: item.enabled });
+          out.push(handle);
+          break;
+        }
         case 'submenu': {
           const children = await this.build(item.items, `${path}/`, nodes);
           const handle = await Submenu.new({
@@ -146,7 +168,7 @@ export class TauriMenu {
     const updates: Promise<void>[] = [];
     for (const [index, item] of items.entries()) {
       const path = `${prefix}${index}`;
-      if (item.type !== 'item' && item.type !== 'submenu') continue;
+      if (item.type !== 'item' && item.type !== 'submenu' && item.type !== 'recent') continue;
       const node = rendered.nodes.get(path);
       if (node) {
         if (node.text !== item.text) {

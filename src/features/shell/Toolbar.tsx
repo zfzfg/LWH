@@ -100,7 +100,7 @@ export function Toolbar({ project, sidebarShown, inspectorShown }: ToolbarProps)
           </span>
         </Button>
         <Button
-          variant="ghost"
+          variant="primary"
           disabled={!isCommandAvailable('file.export')}
           onClick={() => executeCommand('file.export', 'ui')}
         >

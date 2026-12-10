@@ -114,4 +114,54 @@ describe('menu model', () => {
     expect(findItem(items, 'view.followPlayhead').checked).toBe(false);
     expect(findItem(items, 'file.save').checked).toBeUndefined();
   });
+
+  it('populates dynamic recent-project items and disables empty submenu', () => {
+    const empty = resolve('windows');
+    const fileMenuEmpty = empty.find((i) => i.type === 'submenu' && i.text === 'File');
+    if (fileMenuEmpty?.type !== 'submenu') throw new Error('File menu missing');
+    const recentSubEmpty = fileMenuEmpty.items.find(
+      (i) => i.type === 'submenu' && i.text === 'Open Recent',
+    );
+    expect(recentSubEmpty?.type === 'submenu' && recentSubEmpty.enabled).toBe(false);
+
+    const populated = resolveMenu(
+      buildMenuModel('windows', [
+        {
+          path: '/songs/alpha.lwh',
+          title: 'Alpha',
+          modifiedAt: '2026-12-10T00:00:00Z',
+          exists: true,
+        },
+        {
+          path: '/songs/gone.lwh',
+          title: 'Gone',
+          modifiedAt: '2026-12-10T00:00:00Z',
+          exists: false,
+        },
+      ]),
+      {
+        platform: 'windows',
+        label: (key) => translate(key),
+        keyLabels: keyLabels(),
+        isEnabled: (id) => id === 'file.clearRecent',
+        labelKeyFor: () => undefined,
+        missingLabel: 'missing',
+      },
+    );
+    const fileMenu = populated.find((i) => i.type === 'submenu' && i.text === 'File');
+    if (fileMenu?.type !== 'submenu') throw new Error('File menu missing');
+    const recentSub = fileMenu.items.find((i) => i.type === 'submenu' && i.text === 'Open Recent');
+    if (recentSub?.type !== 'submenu') throw new Error('Open Recent missing');
+    expect(recentSub.enabled).toBe(true);
+    expect(recentSub.items[0]).toMatchObject({
+      type: 'recent',
+      text: 'Alpha',
+      path: '/songs/alpha.lwh',
+    });
+    expect(recentSub.items[1]).toMatchObject({
+      type: 'recent',
+      text: 'Gone (missing)',
+      path: '/songs/gone.lwh',
+    });
+  });
 });
