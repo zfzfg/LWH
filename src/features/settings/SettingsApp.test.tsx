@@ -36,7 +36,8 @@ describe('settings window', () => {
     const user = userEvent.setup();
     const backend = await renderSettings();
     await user.click(screen.getByRole('tab', { name: 'AI' }));
-    expect(screen.getByText(/connect an AI provider/)).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Turn On AI Assistant' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add Provider/ })).toBeInTheDocument();
     expect((await backend.getSettings()).settingsPane).toBe('ai');
   });
 
@@ -105,5 +106,40 @@ describe('settings window', () => {
     await waitFor(async () => {
       expect((await backend.getSettings()).audioVolume).toBe(79);
     });
+  });
+
+  it('saves an AI api key without ever showing it back (S12)', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({
+        window: 'settings',
+        settings: {
+          settingsPane: 'ai',
+          aiEnabled: true,
+          aiProviders: [
+            {
+              id: 'p1',
+              kind: 'openai',
+              name: 'OpenAI',
+              baseUrl: 'https://api.openai.com/v1',
+              model: 'gpt-test',
+              temperature: 0.7,
+            },
+          ],
+          aiDefaultProviderId: 'p1',
+        },
+      }),
+    );
+
+    const keyInput = await screen.findByLabelText('API Key');
+    await user.type(keyInput, 'sk-test-secret');
+    await user.click(screen.getByRole('button', { name: 'Save Key' }));
+    await waitFor(async () => {
+      expect(await backend.aiProviderStatuses()).toEqual([{ id: 'p1', hasKey: true }]);
+    });
+    expect(screen.getAllByText('Key saved').length).toBeGreaterThan(0);
+    // The password field is cleared and the key is never rendered as text.
+    expect(keyInput).toHaveValue('');
+    expect(document.body.textContent).not.toContain('sk-test-secret');
   });
 });

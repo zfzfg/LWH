@@ -40,6 +40,7 @@ describe('menu model', () => {
       'View',
       'Playback',
       'Structure',
+      'AI',
       'Window',
       'Help',
     ]);

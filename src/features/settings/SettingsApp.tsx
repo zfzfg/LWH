@@ -1,8 +1,20 @@
-import { AudioLines, PenLine, RefreshCw, Settings2, Sparkles } from 'lucide-react';
+import {
+  AudioLines,
+  Check,
+  PenLine,
+  Plus,
+  RefreshCw,
+  Settings2,
+  Sparkles,
+  Star,
+  Trash2,
+} from 'lucide-react';
 import { Tabs as TabsPrimitive } from 'radix-ui';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
+import { Combobox } from '@/components/ui/Combobox';
+import { Input } from '@/components/ui/Input';
 import { NumberField } from '@/components/ui/NumberField';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Select } from '@/components/ui/Select';
@@ -12,11 +24,14 @@ import { detectUiLanguage } from '@/i18n';
 import {
   SETTINGS_LIMITS,
   useBackend,
+  type AiProviderConfig,
+  type AiProviderKind,
   type AppInfo,
   type AudioDeviceInfo,
   type SettingsPane,
   type UiLanguageSetting,
 } from '@/lib/backend';
+import { AI_PROVIDER_KINDS, AI_PROVIDER_PRESETS, newAiProvider } from '@/lib/ai/provider-presets';
 import { describeError } from '@/lib/errors';
 import { usePlatform } from '@/lib/platform';
 import { cn } from '@/lib/utils/cn';
@@ -387,6 +402,437 @@ function AudioPane() {
   );
 }
 
+/** Text input that commits on blur/Enter instead of persisting per keystroke. */
+function DraftInput({
+  value,
+  onCommit,
+  ...props
+}: {
+  value: string;
+  onCommit: (value: string) => void;
+} & Omit<ComponentProps<'input'>, 'value' | 'onBlur' | 'onChange' | 'onFocus' | 'onKeyDown'>) {
+  const [draft, setDraft] = useState(value);
+  const [focused, setFocused] = useState(false);
+  const [prevValue, setPrevValue] = useState(value);
+  if (value !== prevValue) {
+    setPrevValue(value);
+    if (!focused) setDraft(value);
+  }
+  return (
+    <Input
+      {...props}
+      value={draft}
+      onChange={(event) => {
+        setDraft(event.target.value);
+      }}
+      onFocus={() => {
+        setFocused(true);
+      }}
+      onBlur={() => {
+        setFocused(false);
+        if (draft !== value) onCommit(draft);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          if (draft !== value) onCommit(draft);
+          (event.target as HTMLInputElement).blur();
+        }
+      }}
+    />
+  );
+}
+
+interface ProviderFeedback {
+  kind: 'ok' | 'error';
+  text: string;
+}
+
+function ProviderRow({
+  provider,
+  isDefault,
+  hasKey,
+  models,
+  feedback,
+  onUpdate,
+  onRemove,
+  onMakeDefault,
+  onSaveKey,
+  onRemoveKey,
+  onLoadModels,
+  onTest,
+}: {
+  provider: AiProviderConfig;
+  isDefault: boolean;
+  hasKey: boolean | undefined;
+  models: readonly string[];
+  feedback: ProviderFeedback | undefined;
+  onUpdate: (patch: Partial<AiProviderConfig>) => void;
+  onRemove: () => void;
+  onMakeDefault: () => void;
+  onSaveKey: (key: string) => void;
+  onRemoveKey: () => void;
+  onLoadModels: () => void;
+  onTest: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const [keyDraft, setKeyDraft] = useState('');
+  const [dragTemperature, setDragTemperature] = useState<number | null>(null);
+  const temperature = dragTemperature ?? provider.temperature;
+  const needsKey = AI_PROVIDER_PRESETS[provider.kind].needsKey;
+
+  return (
+    <section
+      aria-label={provider.name || t('settings.ai.providers')}
+      className="flex w-full max-w-xl flex-col gap-3 rounded-panel border border-line bg-surface p-3"
+    >
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <DraftInput
+            value={provider.name}
+            onCommit={(name) => {
+              onUpdate({ name });
+            }}
+            aria-label={t('settings.ai.name')}
+            placeholder={t('settings.ai.name')}
+            className="font-semibold"
+          />
+        </div>
+        {isDefault && (
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-ink-wash px-2 text-caption text-ink">
+            <Star className="size-3" strokeWidth={1.75} aria-hidden />
+            {t('settings.ai.isDefault')}
+          </span>
+        )}
+      </div>
+
+      <div className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
+        <span className="text-right text-fg-1">{t('settings.ai.kind')}</span>
+        <Select<AiProviderKind>
+          label={t('settings.ai.kind')}
+          value={provider.kind}
+          onValueChange={(kind) => {
+            const oldPreset = AI_PROVIDER_PRESETS[provider.kind].baseUrl;
+            onUpdate({
+              kind,
+              ...(provider.baseUrl === oldPreset || provider.baseUrl === ''
+                ? { baseUrl: AI_PROVIDER_PRESETS[kind].baseUrl }
+                : {}),
+            });
+          }}
+          options={AI_PROVIDER_KINDS.map((kind) => ({
+            value: kind,
+            label: t(`settings.ai.kinds.${kind}`),
+          }))}
+          className="w-full"
+        />
+
+        <label htmlFor={`ai-base-${provider.id}`} className="text-right text-fg-1">
+          {t('settings.ai.baseUrl')}
+        </label>
+        <DraftInput
+          id={`ai-base-${provider.id}`}
+          value={provider.baseUrl}
+          onCommit={(baseUrl) => {
+            onUpdate({ baseUrl });
+          }}
+          spellCheck={false}
+          className="font-mono text-caption"
+        />
+
+        <span className="text-right text-fg-1">{t('settings.ai.model')}</span>
+        <Combobox
+          label={t('settings.ai.model')}
+          value={provider.model}
+          onValueChange={(model) => {
+            onUpdate({ model });
+          }}
+          options={models}
+          placeholder={t('settings.ai.modelPlaceholder')}
+          className="w-full"
+        />
+
+        <span className="text-right text-fg-1">{t('settings.ai.temperature')}</span>
+        <span className="flex items-center gap-2">
+          <Slider
+            label={t('settings.ai.temperature')}
+            valueText={new Intl.NumberFormat(i18n.language, {
+              minimumFractionDigits: 1,
+              maximumFractionDigits: 1,
+            }).format(temperature)}
+            min={0}
+            max={2}
+            step={0.1}
+            value={[temperature]}
+            onValueChange={([value]) => {
+              if (value !== undefined) setDragTemperature(value);
+            }}
+            onValueCommit={([value]) => {
+              setDragTemperature(null);
+              if (value !== undefined) onUpdate({ temperature: value });
+            }}
+          />
+          <span className="tabular w-8 shrink-0 font-mono text-footnote text-fg-2">
+            {new Intl.NumberFormat(i18n.language, {
+              minimumFractionDigits: 1,
+              maximumFractionDigits: 1,
+            }).format(temperature)}
+          </span>
+        </span>
+
+        <label htmlFor={`ai-key-${provider.id}`} className="text-right text-fg-1">
+          {t('settings.ai.apiKey')}
+        </label>
+        <span className="flex flex-col gap-1">
+          <span className="flex items-center gap-1">
+            <Input
+              id={`ai-key-${provider.id}`}
+              type="password"
+              autoComplete="off"
+              value={keyDraft}
+              placeholder={hasKey ? '••••••••' : t('settings.ai.apiKeyPlaceholder')}
+              aria-describedby={`ai-key-hint-${provider.id}`}
+              onChange={(event) => {
+                setKeyDraft(event.target.value);
+              }}
+            />
+            {keyDraft.trim() !== '' && (
+              <Button
+                size="sm"
+                className="shrink-0"
+                onClick={() => {
+                  onSaveKey(keyDraft);
+                  setKeyDraft('');
+                }}
+              >
+                {t('settings.ai.saveKey')}
+              </Button>
+            )}
+          </span>
+          <span id={`ai-key-hint-${provider.id}`} className="text-caption text-fg-3">
+            {hasKey
+              ? t('settings.ai.keySaved')
+              : needsKey
+                ? t('settings.ai.keyMissing')
+                : t('settings.ai.keyOptional')}
+          </span>
+          {hasKey && (
+            <span>
+              <Button size="sm" variant="ghost" onClick={onRemoveKey}>
+                {t('settings.ai.removeKey')}
+              </Button>
+            </span>
+          )}
+        </span>
+      </div>
+      <p className="text-caption text-fg-3">{t('settings.ai.baseUrlHint')}</p>
+
+      {feedback && (
+        <p
+          role={feedback.kind === 'error' ? 'alert' : 'status'}
+          className={cn(
+            'flex items-center gap-1.5 text-footnote',
+            feedback.kind === 'error' ? 'text-danger' : 'text-success',
+          )}
+        >
+          {feedback.kind === 'ok' && <Check className="size-3.5" strokeWidth={1.75} aria-hidden />}
+          {feedback.text}
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-1">
+        <Button size="sm" onClick={onLoadModels}>
+          {t('settings.ai.loadModels')}
+        </Button>
+        <Button size="sm" onClick={onTest}>
+          {t('settings.ai.test')}
+        </Button>
+        {!isDefault && (
+          <Button size="sm" variant="ghost" onClick={onMakeDefault}>
+            {t('settings.ai.makeDefault')}
+          </Button>
+        )}
+        <span className="flex-1" />
+        <Button size="sm" variant="ghost" onClick={onRemove}>
+          <Trash2 className="size-3.5" strokeWidth={1.75} aria-hidden />{' '}
+          {t('settings.ai.removeProvider')}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+function AiPane() {
+  const { t } = useTranslation();
+  const backend = useBackend();
+  const enabled = useSetting('aiEnabled');
+  const providers = useSetting('aiProviders');
+  const defaultProviderId = useSetting('aiDefaultProviderId');
+  const portableKeys = useSetting('aiPortableKeys');
+  const { save, error } = useSave();
+  const [hasKeyById, setHasKeyById] = useState<Record<string, boolean>>({});
+  const [modelsById, setModelsById] = useState<Record<string, string[]>>({});
+  const [feedbackById, setFeedbackById] = useState<Record<string, ProviderFeedback>>({});
+
+  const refreshStatuses = () => {
+    void backend
+      .aiProviderStatuses()
+      .then((statuses) => {
+        setHasKeyById(Object.fromEntries(statuses.map((status) => [status.id, status.hasKey])));
+      })
+      .catch(() => undefined);
+  };
+  useEffect(refreshStatuses, [backend, providers]);
+
+  const saveProviders = (next: AiProviderConfig[]) => {
+    save({ aiProviders: next });
+  };
+  const updateProvider = (id: string, patch: Partial<AiProviderConfig>) => {
+    saveProviders(
+      providers.map((provider) => (provider.id === id ? { ...provider, ...patch } : provider)),
+    );
+  };
+  const setFeedback = (id: string, feedback: ProviderFeedback) => {
+    setFeedbackById((current) => ({ ...current, [id]: feedback }));
+  };
+
+  return (
+    <div className="flex flex-col gap-5">
+      <Row label={t('settings.ai.enabled')} htmlFor="settings-ai-enabled">
+        <div className="flex flex-col gap-1 pt-1">
+          <Switch
+            id="settings-ai-enabled"
+            checked={enabled}
+            aria-describedby="settings-ai-enabled-hint"
+            onCheckedChange={(checked) => {
+              save({ aiEnabled: checked });
+            }}
+          />
+          <p id="settings-ai-enabled-hint" className="max-w-80 text-footnote text-fg-2">
+            {t('settings.ai.enabledHint')}
+          </p>
+        </div>
+      </Row>
+
+      <p className="max-w-xl text-footnote text-fg-2">{t('settings.ai.privacy')}</p>
+
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-2">
+          <h3 className="text-headline text-fg-1">{t('settings.ai.providers')}</h3>
+          <Button
+            size="sm"
+            onClick={() => {
+              saveProviders([...providers, newAiProvider('openaiCompatible')]);
+            }}
+          >
+            <Plus className="size-3.5" strokeWidth={1.75} aria-hidden />{' '}
+            {t('settings.ai.addProvider')}
+          </Button>
+        </div>
+        {providers.length === 0 && (
+          <p className="max-w-80 text-footnote text-fg-2">{t('settings.ai.noProviders')}</p>
+        )}
+        {providers.map((provider) => (
+          <ProviderRow
+            key={provider.id}
+            provider={provider}
+            isDefault={provider.id === defaultProviderId}
+            hasKey={hasKeyById[provider.id]}
+            models={modelsById[provider.id] ?? []}
+            feedback={feedbackById[provider.id]}
+            onUpdate={(patch) => {
+              updateProvider(provider.id, patch);
+            }}
+            onRemove={() => {
+              saveProviders(providers.filter((p) => p.id !== provider.id));
+            }}
+            onMakeDefault={() => {
+              save({ aiDefaultProviderId: provider.id });
+            }}
+            onSaveKey={(key) => {
+              void backend
+                .aiSetKey(provider.id, key)
+                .then(() => {
+                  refreshStatuses();
+                  setFeedback(provider.id, { kind: 'ok', text: t('settings.ai.keySaved') });
+                })
+                .catch((err: unknown) => {
+                  setFeedback(provider.id, {
+                    kind: 'error',
+                    text: `${t('settings.ai.failed')} ${describeError(err)}`,
+                  });
+                });
+            }}
+            onRemoveKey={() => {
+              void backend
+                .aiSetKey(provider.id, null)
+                .then(() => {
+                  refreshStatuses();
+                })
+                .catch((err: unknown) => {
+                  setFeedback(provider.id, {
+                    kind: 'error',
+                    text: `${t('settings.ai.failed')} ${describeError(err)}`,
+                  });
+                });
+            }}
+            onLoadModels={() => {
+              void backend
+                .aiListModels(provider.id)
+                .then((models) => {
+                  setModelsById((current) => ({ ...current, [provider.id]: models }));
+                  setFeedback(provider.id, {
+                    kind: 'ok',
+                    text: t('settings.ai.modelsLoaded', { count: models.length }),
+                  });
+                })
+                .catch((err: unknown) => {
+                  setFeedback(provider.id, {
+                    kind: 'error',
+                    text: `${t('settings.ai.failed')} ${describeError(err)}`,
+                  });
+                });
+            }}
+            onTest={() => {
+              void backend
+                .aiTestConnection(provider.id)
+                .then((result) => {
+                  setFeedback(provider.id, {
+                    kind: 'ok',
+                    text: t('settings.ai.testOk', { count: result.modelCount }),
+                  });
+                })
+                .catch((err: unknown) => {
+                  setFeedback(provider.id, {
+                    kind: 'error',
+                    text: `${t('settings.ai.failed')} ${describeError(err)}`,
+                  });
+                });
+            }}
+          />
+        ))}
+      </div>
+
+      <Row label={t('settings.ai.portableKeys')} htmlFor="settings-ai-portable-keys">
+        <div className="flex flex-col gap-1 pt-1">
+          <Switch
+            id="settings-ai-portable-keys"
+            checked={portableKeys}
+            aria-describedby="settings-ai-portable-keys-hint"
+            onCheckedChange={(checked) => {
+              save({ aiPortableKeys: checked });
+            }}
+          />
+          <p id="settings-ai-portable-keys-hint" className="max-w-80 text-footnote text-warning">
+            {t('settings.ai.portableKeysHint')}
+          </p>
+        </div>
+      </Row>
+      <SaveError message={error} />
+    </div>
+  );
+}
+
 /**
  * Settings window (plan §3.2, D19): fixed tab bar with visible active pane,
  * window title = pane name, last pane restored, Esc / ⌘W closes.
@@ -456,7 +902,7 @@ export function SettingsApp() {
           <AudioPane />
         </TabsPrimitive.Content>
         <TabsPrimitive.Content value="ai" className="outline-none">
-          <ComingSoon icon={<Sparkles />} text={t('settings.ai.comingSoon')} />
+          <AiPane />
         </TabsPrimitive.Content>
         <TabsPrimitive.Content value="updates" className="outline-none">
           <ComingSoon icon={<RefreshCw />} text={t('settings.updates.comingSoon')} />

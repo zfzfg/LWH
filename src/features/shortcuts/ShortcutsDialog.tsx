@@ -22,6 +22,7 @@ const CATEGORIES: CommandCategory[] = [
   'view',
   'playback',
   'structure',
+  'ai',
   'window',
   'help',
 ];

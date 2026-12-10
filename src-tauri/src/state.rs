@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use lwh_core::audio::ImportedAudio;
 
+use crate::ai::service::AiService;
 use crate::audio::AudioEngine;
 use crate::storage::{paths::AppPaths, recent::RecentStore, settings::SettingsStore};
 
@@ -158,6 +159,8 @@ pub struct AppState {
     pub analysis: AnalysisStore,
     /// Dedicated cpal playback engine.
     pub engine: AudioEngine,
+    /// AI provider HTTP service and cancellation tokens (S12).
+    pub ai: AiService,
     /// Whether the main window currently holds unsaved changes (S09).
     pub dirty: AtomicBool,
     /// Set once the user confirmed quitting or there are no unsaved changes.

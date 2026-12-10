@@ -11,6 +11,7 @@ import { TransportBar } from '@/features/transport/TransportBar';
 import { SETTINGS_LIMITS, type PanelLayout } from '@/lib/backend';
 import type { Project } from '@/lib/project/types';
 import { useCommand } from '@/lib/shortcuts/command-bus';
+import { useAiStore } from '@/store/aiStore';
 import { updateSettings, useSetting } from '@/store/settingsStore';
 import { workspaceGeometry } from './layout';
 import { useStructuralProject } from './structural-project';
@@ -72,6 +73,8 @@ export function Workspace({ project }: { project: Project }) {
   const { t } = useTranslation();
   const width = useViewportWidth();
   const stored = useSetting('panelLayout');
+  const aiEnabled = useSetting('aiEnabled');
+  const aiProviderCount = useSetting('aiProviders').length;
   // Sizes while a splitter moves; persisted (and cleared) on release.
   const [drag, setDrag] = useState<Partial<PanelLayout> | null>(null);
   const live: PanelLayout = { ...stored, ...drag };
@@ -110,6 +113,21 @@ export function Workspace({ project }: { project: Project }) {
       else setOverlay((o) => ({ inspector: !o.inspector, sidebar: false }));
     },
     { labelKey: inspectorShown ? 'commands.view.hideInspector' : 'commands.view.showInspector' },
+  );
+  // ⌘J / Ctrl+J: open the AI tab and generate the next line (S12). The tab
+  // itself runs the request (only while mounted and configured).
+  useCommand(
+    'ai.nextLine',
+    () => {
+      if (inspectorDocked) {
+        persist({ inspectorVisible: true, inspectorTab: 'ai' });
+      } else {
+        setOverlay({ sidebar: false, inspector: true });
+        void updateSettings({ panelLayout: { ...stored, inspectorTab: 'ai' } });
+      }
+      useAiStore.getState().requestNextLine();
+    },
+    { enabled: aiEnabled && aiProviderCount > 0 },
   );
 
   const sidebar = <MemoStructureSidebar project={structural} />;

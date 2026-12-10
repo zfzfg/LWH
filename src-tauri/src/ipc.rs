@@ -70,6 +70,12 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::export::export_render_text,
             commands::export::export_write_text,
             commands::export::export_write_binary,
+            commands::ai::ai_set_key,
+            commands::ai::ai_provider_statuses,
+            commands::ai::ai_list_models,
+            commands::ai::ai_test_connection,
+            commands::ai::ai_run,
+            commands::ai::ai_cancel,
         ])
         .typ::<CommandError>()
         // Payload of the `settings://changed` event.

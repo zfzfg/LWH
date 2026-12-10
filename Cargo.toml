@@ -46,6 +46,11 @@ realfft = "3.5"
 num-complex = "0.4"
 # Phonetics (S10)
 lru = "0.19"
+# AI assistant BYOK (S12): HTTP streaming (rustls), OS keyring, SSE chunk stream
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+keyring = "3"
+futures-util = "0.3"
+tokio = { version = "1", features = ["time"] }
 
 # Dev
 tempfile = "3"

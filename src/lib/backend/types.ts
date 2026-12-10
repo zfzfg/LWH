@@ -9,6 +9,12 @@ import type {
 import type { MenuItemSpec } from '@/lib/shortcuts/menu-model';
 import type { CommandId } from '@/lib/shortcuts/registry';
 import type {
+  AiProviderConfig_Serialize,
+  AiProviderKind,
+  AiProviderStatus,
+  AiRunRequest_Deserialize,
+  AiSuggestion_Serialize,
+  AiTestResult,
   AnalysisProgress,
   AppFolder,
   AppInfo,
@@ -33,6 +39,9 @@ import type {
 } from './bindings';
 
 export type {
+  AiProviderKind,
+  AiTask,
+  AiTestResult,
   AnalysisProgress,
   AnalysisStage,
   AppFolder,
@@ -74,6 +83,59 @@ export type {
 
 /** Section rhyme analysis as the backend delivers it (Serialize variant, S11). */
 export type SectionRhymeAnalysis = SectionRhymeAnalysis_Serialize;
+
+export type { AiProviderStatus };
+
+/** One configured AI provider (settings; the key itself never travels, S12). */
+export interface AiProviderConfig {
+  id: string;
+  kind: AiProviderKind;
+  name: string;
+  baseUrl: string;
+  model: string;
+  temperature: number;
+}
+
+/** Normalizes a bindings provider config (specta `f64` becomes `number | null`). */
+export function normalizeAiProvider(raw: AiProviderConfig_Serialize): AiProviderConfig {
+  return {
+    id: raw.id,
+    kind: raw.kind,
+    name: raw.name,
+    baseUrl: raw.baseUrl,
+    model: raw.model,
+    temperature: raw.temperature ?? 0.7,
+  };
+}
+
+/** One `aiRun` request as the frontend builds it (S12). */
+export type AiRunRequest = AiRunRequest_Deserialize;
+
+/** One generated suggestion after the local phonetic check (S12). */
+export interface AiSuggestion {
+  text: string;
+  syllables: number;
+  /** Target syllables of the request, if any. */
+  targetSyllables: number | null;
+  matchesSyllables: boolean;
+  /** Rhyme kind against the rhyme target, if checked. */
+  rhymeKind: RhymeKind | null;
+  /** Rhyme strength 0…1 against the rhyme target, if checked. */
+  rhymeScore: number | null;
+}
+
+function normalizeAiSuggestion(raw: AiSuggestion_Serialize): AiSuggestion {
+  return {
+    text: raw.text,
+    syllables: raw.syllables,
+    targetSyllables: raw.targetSyllables ?? null,
+    matchesSyllables: raw.matchesSyllables,
+    rhymeKind: raw.rhymeKind ?? null,
+    rhymeScore: raw.rhymeScore ?? null,
+  };
+}
+
+export { normalizeAiSuggestion };
 
 /** One rhyme suggestion of `rhymesFind` (non-null numbers, S10). */
 export interface RhymeSuggestion {
@@ -149,8 +211,10 @@ export interface MetronomeSettings {
   volume: number;
 }
 
-/** Settings as the backend delivers them. */
-export type Settings = Settings_Serialize;
+/** Settings as the backend delivers them (AI providers normalized, S12). */
+export type Settings = Omit<Settings_Serialize, 'aiProviders'> & {
+  aiProviders: AiProviderConfig[];
+};
 /** Partial settings update; omitted fields stay unchanged. */
 export type SettingsPatch = SettingsPatch_Deserialize;
 export type PanelLayout = PanelLayout_Serialize;
@@ -392,6 +456,22 @@ export interface Backend {
   renderExportText(project: Project, options: ExportTextOptions): Promise<string>;
   writeExportText(path: string, content: string): Promise<void>;
   writeExportBinary(path: string, bytes: Uint8Array): Promise<void>;
+
+  /** Stores (or with `null`/empty removes) a provider API key; returns whether one is set (S12). */
+  aiSetKey(providerId: string, key: string | null): Promise<boolean>;
+  /** Key presence per configured provider – never the key material (S12). */
+  aiProviderStatuses(): Promise<AiProviderStatus[]>;
+  /** Fetches the provider's current model ids (S12). */
+  aiListModels(providerId: string): Promise<string[]>;
+  /** Checks a provider by listing its models (S12). */
+  aiTestConnection(providerId: string): Promise<AiTestResult>;
+  /**
+   * Runs one AI task, streaming reply text deltas; resolves with the locally
+   * checked suggestions (S12). Only ever triggered by an explicit user action.
+   */
+  aiRun(request: AiRunRequest, onDelta?: (delta: string) => void): Promise<AiSuggestion[]>;
+  /** Cancels the run under `requestId`, if any (S12). */
+  aiCancel(requestId: string): Promise<void>;
 
   /** Writes to the app log (native log file in the desktop app, console in the browser). */
   log(level: LogLevel, message: string): void;

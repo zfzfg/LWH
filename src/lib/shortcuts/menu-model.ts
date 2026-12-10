@@ -171,6 +171,8 @@ export function buildMenuModel(
     cmd('structure.nextSection'),
   ]);
 
+  const ai = sub('menu.ai', [cmd('ai.nextLine')]);
+
   const window = sub(
     'menu.window',
     mac
@@ -192,7 +194,7 @@ export function buildMenuModel(
     'help',
   );
 
-  return [...(mac ? [app] : []), file, edit, view, playback, structure, window, help];
+  return [...(mac ? [app] : []), file, edit, view, playback, structure, ai, window, help];
 }
 
 /** A rendered menu entry. */

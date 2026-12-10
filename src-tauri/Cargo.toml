@@ -32,6 +32,11 @@ time = { workspace = true }
 zip = { workspace = true }
 cpal = { workspace = true }
 rtrb = { workspace = true }
+reqwest = { workspace = true }
+keyring = { workspace = true }
+futures-util = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

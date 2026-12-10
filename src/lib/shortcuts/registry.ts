@@ -17,7 +17,7 @@ export interface KeySpec {
 }
 
 export type CommandCategory =
-  'app' | 'file' | 'edit' | 'view' | 'playback' | 'structure' | 'window' | 'help';
+  'app' | 'file' | 'edit' | 'view' | 'playback' | 'structure' | 'ai' | 'window' | 'help';
 
 export interface CommandDef {
   /** i18n key of the label (`commands.<id>`); `_mac` context variants are picked on macOS. */
@@ -254,6 +254,13 @@ export const COMMANDS = {
     category: 'structure',
     since: 'S07',
     keys: { mac: ['Alt+Cmd+Down'], other: ['Ctrl+Alt+Down'] },
+  },
+
+  // AI assistant (S12; ⌘J also works while typing in the editor)
+  'ai.nextLine': {
+    category: 'ai',
+    since: 'S12',
+    keys: { mac: ['Cmd+J'], other: ['Ctrl+J'] },
   },
 
   // Window (Windows/Linux; macOS uses the predefined items)

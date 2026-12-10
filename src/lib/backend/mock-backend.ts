@@ -17,6 +17,11 @@ import {
 } from '@/lib/phonetics/demo-phonetics';
 import type { LinePhonetics, RhymeQuery, UserLexiconEntry, WordPhonetics } from './bindings';
 import type {
+  AiProviderConfig,
+  AiProviderStatus,
+  AiRunRequest,
+  AiSuggestion,
+  AiTestResult,
   AnalysisProgress,
   AppFolder,
   AppInfo,
@@ -100,7 +105,25 @@ export interface MockBackendOptions {
     onProgress?: (progress: AnalysisProgress) => void,
     signal?: { cancelled: boolean },
   ) => Promise<StructureAnalysis>;
+  /** Preset demo API keys by provider id (never shown back to the UI, S12). */
+  aiKeys?: Record<string, string>;
+  /** Custom AI-run simulator (tests: streaming, errors, cancellation). */
+  onAiRun?: (
+    request: AiRunRequest,
+    onDelta?: (delta: string) => void,
+    signal?: { cancelled: boolean },
+  ) => Promise<AiSuggestion[]>;
 }
+
+/** Demo provider of the browser demo (S12): local-compatible, key preset. */
+export const DEMO_AI_PROVIDER: AiProviderConfig = {
+  id: 'demo-local',
+  kind: 'openaiCompatible',
+  name: 'Demo (lokal)',
+  baseUrl: 'http://localhost:11434/v1',
+  model: 'demo-model',
+  temperature: 0.7,
+};
 
 /** Demo analysis returned by the mock when no custom result is configured. */
 export const MOCK_GRID_ANALYSIS: GridAnalysis = {
@@ -184,6 +207,25 @@ export function createMockStructureAnalysis(grid: Grid, durationSec: number): St
 /** Applies a patch with the same clamping as Rust (`Settings::apply`). */
 export function applySettingsPatch(settings: Settings, patch: SettingsPatch): Settings {
   const layout = { ...settings.panelLayout, ...(patch.panelLayout ?? {}) };
+  const aiProviders = (patch.aiProviders ?? settings.aiProviders).map((provider) => {
+    const full = provider as AiProviderConfig;
+    const temperature: unknown = full.temperature;
+    return {
+      ...full,
+      temperature:
+        typeof temperature === 'number' && Number.isFinite(temperature)
+          ? Math.min(2, Math.max(0, temperature))
+          : 0.7,
+    };
+  });
+  const wantedDefault =
+    patch.aiDefaultProviderId !== undefined
+      ? patch.aiDefaultProviderId
+      : settings.aiDefaultProviderId;
+  const aiDefaultProviderId =
+    wantedDefault && aiProviders.some((provider) => provider.id === wantedDefault)
+      ? wantedDefault
+      : (aiProviders[0]?.id ?? null);
   return {
     ...settings,
     uiLanguage: patch.uiLanguage ?? settings.uiLanguage,
@@ -205,6 +247,10 @@ export function applySettingsPatch(settings: Settings, patch: SettingsPatch): Se
     ),
     countAdlibs: patch.countAdlibs ?? settings.countAdlibs,
     rhymeMode: patch.rhymeMode ?? settings.rhymeMode,
+    aiEnabled: patch.aiEnabled ?? settings.aiEnabled,
+    aiProviders,
+    aiDefaultProviderId,
+    aiPortableKeys: patch.aiPortableKeys ?? settings.aiPortableKeys,
     flowWarnPerSecond: clamp(
       patch.flowWarnPerSecond ?? settings.flowWarnPerSecond,
       SETTINGS_LIMITS.flowWarnPerSecond,
@@ -304,6 +350,43 @@ function buildMockPeakPyramid(
   return { levelsMeta, levelData, totalFrames };
 }
 
+/** Own demo lines for the mock AI (no copyrighted text, plan S12). */
+const DEMO_AI_LINES: Record<SongLanguage, string[]> = {
+  de: [
+    'und die Stadt schläft unter Neonlicht',
+    'ich trag den Takt noch in der Brust',
+    'zwischen Worten wächst ein neuer Anfang',
+    'kein Kompass zeigt mir diese Richtung',
+    'doch jeder Schritt klingt wie ein Chor',
+  ],
+  en: [
+    'and the city sleeps beneath the neon sign',
+    'I carry the beat inside my chest',
+    'between the words a new start grows',
+    'no compass points me down this road',
+    'still every step sounds like a choir',
+  ],
+};
+
+/** Deterministic mock suggestions per task (S12 demo/tests). */
+function demoAiSuggestions(request: AiRunRequest): string[] {
+  const count = Math.min(10, Math.max(1, request.count ?? 5));
+  const language = request.language ?? 'de';
+  if (request.task === 'rhymesInContext') {
+    return (request.rhymeCandidates ?? []).slice(0, count);
+  }
+  const pool = DEMO_AI_LINES[language];
+  const offset = (request.contextLines?.length ?? 0) % pool.length;
+  const rotated = [...pool.slice(offset), ...pool.slice(0, offset)];
+  if (request.task === 'completeLine') {
+    return rotated.slice(0, count).map((line) => ` ${line.split(' ').slice(2).join(' ')}`);
+  }
+  if (request.task === 'rewriteLine') {
+    return rotated.filter((line) => line !== (request.currentLine ?? '')).slice(0, count);
+  }
+  return rotated.slice(0, count);
+}
+
 /**
  * In-browser stand-in for the native side: deterministic demo data, no I/O.
  * Used by `pnpm dev` in a normal browser and by component tests. The settings
@@ -358,6 +441,9 @@ export class MockBackend implements Backend {
     { project: Project; filePath: string | null; savedAt: string; audioStatus?: ProjectAudioStatus }
   >();
   private readonly exportedFiles = new Map<string, string | Uint8Array>();
+  private readonly aiKeys = new Map<string, string>();
+  private readonly aiRunSignals = new Map<string, { cancelled: boolean }>();
+  private readonly customAiRun?: MockBackendOptions['onAiRun'];
   private pickedProjectFile: string | null = '/demo/Nachtlicht.lwh';
   private pickedSaveProjectFile: string | null = '/demo/Nachtlicht.lwh';
   private pickedSavePackageFile: string | null = '/demo/Nachtlicht.lwhz';
@@ -404,11 +490,33 @@ export class MockBackend implements Backend {
       { id: 'mock-default', name: 'Studio Output (Demo)', isDefault: true },
       { id: 'mock-headphones', name: 'Headphones (Demo)', isDefault: false },
     ];
+    const storedSettings = this.persist ? loadStored() : {};
     this.settings = {
       ...DEFAULT_SETTINGS,
-      ...(this.persist ? loadStored() : {}),
+      ...storedSettings,
       ...options.settings,
     };
+    for (const [providerId, key] of Object.entries(options.aiKeys ?? {})) {
+      this.aiKeys.set(providerId, key);
+    }
+    this.customAiRun = options.onAiRun;
+    // Browser demo (persisted mock): offer one local demo provider so the AI
+    // tab is usable without a real key – until the user edits providers.
+    if (
+      this.persist &&
+      !('aiProviders' in storedSettings) &&
+      options.settings?.aiProviders === undefined
+    ) {
+      this.settings = {
+        ...this.settings,
+        aiEnabled: true,
+        aiProviders: [DEMO_AI_PROVIDER],
+        aiDefaultProviderId: DEMO_AI_PROVIDER.id,
+      };
+      if (!this.aiKeys.has(DEMO_AI_PROVIDER.id)) {
+        this.aiKeys.set(DEMO_AI_PROVIDER.id, 'demo-key');
+      }
+    }
     this.volume = this.settings.audioVolume / 100;
     this.channel =
       this.persist && typeof BroadcastChannel !== 'undefined'
@@ -1467,6 +1575,110 @@ export class MockBackend implements Backend {
       link.click();
       URL.revokeObjectURL(url);
     }
+    return Promise.resolve();
+  }
+
+  private aiProviderOrThrow(providerId: string, requireEnabled: boolean): AiProviderConfig {
+    if (requireEnabled && !this.settings.aiEnabled) {
+      throw commandError('aiNotConfigured', 'the AI assistant is switched off');
+    }
+    const provider = this.settings.aiProviders.find((p) => p.id === providerId);
+    if (!provider) {
+      throw commandError('aiNotConfigured', `unknown provider “${providerId}”`);
+    }
+    return provider;
+  }
+
+  aiSetKey(providerId: string, key: string | null): Promise<boolean> {
+    try {
+      this.aiProviderOrThrow(providerId, false);
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+    }
+    const trimmed = key?.trim() ?? '';
+    if (trimmed === '') {
+      this.aiKeys.delete(providerId);
+      return Promise.resolve(false);
+    }
+    this.aiKeys.set(providerId, trimmed);
+    return Promise.resolve(true);
+  }
+
+  aiProviderStatuses(): Promise<AiProviderStatus[]> {
+    return Promise.resolve(
+      this.settings.aiProviders.map((provider) => ({
+        id: provider.id,
+        hasKey: this.aiKeys.has(provider.id),
+      })),
+    );
+  }
+
+  aiListModels(providerId: string): Promise<string[]> {
+    let provider: AiProviderConfig;
+    try {
+      provider = this.aiProviderOrThrow(providerId, true);
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+    }
+    const models = [provider.model, 'demo-model-a', 'demo-model-b'].filter(
+      (model, index, list) => model !== '' && list.indexOf(model) === index,
+    );
+    return Promise.resolve(models);
+  }
+
+  aiTestConnection(providerId: string): Promise<AiTestResult> {
+    return this.aiListModels(providerId).then((models) => ({
+      providerId,
+      modelCount: models.length,
+    }));
+  }
+
+  async aiRun(request: AiRunRequest, onDelta?: (delta: string) => void): Promise<AiSuggestion[]> {
+    const provider = this.aiProviderOrThrow(request.providerId ?? '', true);
+    if (provider.kind !== 'openaiCompatible' && !this.aiKeys.has(provider.id)) {
+      throw commandError('aiNoKey', 'no API key stored for this provider');
+    }
+    const signal = { cancelled: false };
+    const requestId = request.requestId ?? '';
+    if (requestId) this.aiRunSignals.set(requestId, signal);
+    try {
+      if (this.customAiRun) {
+        return await this.customAiRun(request, onDelta, signal);
+      }
+      const texts = demoAiSuggestions(request);
+      const payload = JSON.stringify({ suggestions: texts });
+      const third = Math.max(1, Math.ceil(payload.length / 3));
+      for (let at = 0; at < payload.length; at += third) {
+        if (signal.cancelled) {
+          throw commandError('cancelled', 'AI request cancelled');
+        }
+        onDelta?.(payload.slice(at, at + third));
+        await new Promise((resolve) => setTimeout(resolve, 15));
+      }
+      if (signal.cancelled) {
+        throw commandError('cancelled', 'AI request cancelled');
+      }
+      const language = request.language ?? 'de';
+      const target = request.targetSyllables ?? null;
+      return texts.map((text) => {
+        const syllables = analyzeLineHeuristic(language, text).syllables;
+        return {
+          text,
+          syllables,
+          targetSyllables: target,
+          matchesSyllables: target === syllables,
+          rhymeKind: null,
+          rhymeScore: null,
+        };
+      });
+    } finally {
+      if (requestId) this.aiRunSignals.delete(requestId);
+    }
+  }
+
+  aiCancel(requestId: string): Promise<void> {
+    const signal = this.aiRunSignals.get(requestId);
+    if (signal) signal.cancelled = true;
     return Promise.resolve();
   }
 

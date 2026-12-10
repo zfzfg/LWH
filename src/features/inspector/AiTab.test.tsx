@@ -1,0 +1,129 @@
+import { act, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { TooltipProvider } from '@/components/ui/Tooltip';
+import {
+  BackendContext,
+  DEFAULT_SETTINGS,
+  MockBackend,
+  type AiProviderConfig,
+} from '@/lib/backend';
+import { createDemoProject } from '@/lib/demo/demo-project';
+import { LyricsEditor } from '@/features/editor/LyricsEditor';
+import { useAiStore } from '@/store/aiStore';
+import { useProjectStore } from '@/store/projectStore';
+import { useRhymeStore } from '@/store/rhymeStore';
+import { bindSettings, useSettingsStore } from '@/store/settingsStore';
+import { AiTab } from './AiTab';
+
+const PROVIDER: AiProviderConfig = {
+  id: 'p1',
+  kind: 'openaiCompatible',
+  name: 'Lokal',
+  baseUrl: 'http://localhost:11434/v1',
+  model: 'demo-model',
+  temperature: 0.7,
+};
+
+function Harness(): ReactNode {
+  const project = useProjectStore((s) => s.project);
+  return (
+    <>
+      {project ? <LyricsEditor project={project} /> : null}
+      <AiTab />
+    </>
+  );
+}
+
+async function renderTab(backend: MockBackend) {
+  await bindSettings(backend, await backend.getSettings());
+  render(
+    <BackendContext value={backend}>
+      <TooltipProvider>
+        <Harness />
+      </TooltipProvider>
+    </BackendContext>,
+  );
+}
+
+beforeEach(() => {
+  useAiStore.getState().reset();
+  useProjectStore.getState().open(createDemoProject());
+  useRhymeStore.setState({ cursorWord: null, pinnedWord: null, lexiconNonce: 0 });
+});
+
+afterEach(() => {
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
+  useAiStore.getState().reset();
+  useProjectStore.getState().close();
+  useRhymeStore.setState({ cursorWord: null, pinnedWord: null });
+});
+
+describe('AiTab (S12)', () => {
+  it('shows the setup state while AI is off', async () => {
+    await renderTab(new MockBackend());
+    expect(screen.getByRole('button', { name: /Set Up AI|KI einrichten/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Next Line' })).not.toBeInTheDocument();
+  });
+
+  it('generates next-line suggestions with badges via the explicit button', async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({
+      settings: {
+        aiEnabled: true,
+        aiProviders: [PROVIDER],
+        aiDefaultProviderId: 'p1',
+      },
+      aiKeys: { p1: 'demo-key' },
+    });
+    await renderTab(backend);
+    await user.click(screen.getByRole('button', { name: 'Next Line' }));
+    const insertButtons = await screen.findAllByRole('button', { name: /Insert:/ });
+    expect(insertButtons.length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/AI Suggestion|KI-Vorschlag/).length).toBeGreaterThan(0);
+    // Transparency: provider and host are named, the key never appears.
+    expect(document.body.textContent).toContain('localhost:11434');
+    expect(document.body.textContent).not.toContain('demo-key');
+  });
+
+  it('runs nextLine when the ⌘J nonce fires', async () => {
+    const backend = new MockBackend({
+      settings: {
+        aiEnabled: true,
+        aiProviders: [PROVIDER],
+        aiDefaultProviderId: 'p1',
+      },
+      aiKeys: { p1: 'demo-key' },
+    });
+    await renderTab(backend);
+    act(() => {
+      useAiStore.getState().requestNextLine();
+    });
+    await screen.findAllByRole('button', { name: /Insert:/ });
+    await waitFor(() => {
+      expect(useAiStore.getState().status).toBe('done');
+    });
+  });
+
+  it('inserts a chosen next-line suggestion into the editor', async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({
+      settings: {
+        aiEnabled: true,
+        aiProviders: [PROVIDER],
+        aiDefaultProviderId: 'p1',
+      },
+      aiKeys: { p1: 'demo-key' },
+    });
+    await renderTab(backend);
+    await user.click(screen.getByRole('button', { name: 'Next Line' }));
+    const first = (await screen.findAllByRole('button', { name: /Insert:/ }))[0];
+    if (!first) throw new Error('no insert button rendered');
+    const label = first.getAttribute('aria-label') ?? '';
+    await user.click(first);
+    expect(screen.getByText(/Suggestion inserted|Vorschlag eingefügt/)).toBeInTheDocument();
+    const insertedText = label.replace(/^Insert:\s*/, '');
+    expect(document.body.textContent).toContain(insertedText);
+  });
+});

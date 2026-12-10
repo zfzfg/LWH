@@ -90,6 +90,11 @@ impl AppPaths {
         self.data.join("user-lexicon.json")
     }
 
+    /// Path of the portable-mode AI key file (S12 opt-in, unencrypted).
+    pub fn ai_keys_file(&self) -> PathBuf {
+        self.data.join("ai-keys.json")
+    }
+
     /// Path of the recent-projects list (S09).
     pub fn recent_projects_file(&self) -> PathBuf {
         self.config.join("recent-projects.json")

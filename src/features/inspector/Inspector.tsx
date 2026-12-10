@@ -1,7 +1,6 @@
-import { CircleDot, MonitorPlay, Sparkles } from 'lucide-react';
-import { useDeferredValue, type ReactNode } from 'react';
+import { CircleDot, MonitorPlay } from 'lucide-react';
+import { useDeferredValue } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { KaraokeView } from '@/features/karaoke/KaraokeView';
 import { executeCommand, isCommandAvailable, useCommandBus } from '@/lib/shortcuts/command-bus';
@@ -9,29 +8,10 @@ import { useShortcutText } from '@/lib/shortcuts/format';
 import { useProjectStore } from '@/store/projectStore';
 import { useTimingSyncStore } from '@/store/timing-actions';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs';
-import { useBackend, type InspectorTab } from '@/lib/backend';
+import { type InspectorTab } from '@/lib/backend';
 import { updateSettings, useSetting } from '@/store/settingsStore';
 import { RhymesTab } from './RhymesTab';
-
-function EmptyState({
-  icon,
-  text,
-  children,
-}: {
-  icon: ReactNode;
-  text: string;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="flex flex-col items-center gap-3 px-6 pt-12 text-center">
-      <span aria-hidden className="text-fg-3 [&_svg]:size-6">
-        {icon}
-      </span>
-      <p className="max-w-60 text-footnote text-fg-2">{text}</p>
-      {children}
-    </div>
-  );
-}
+import { AiTab } from './AiTab';
 
 /**
  * Karaoke preview (S08). The project is deferred: typing updates the preview
@@ -69,10 +49,9 @@ function PreviewTab() {
   );
 }
 
-/** Inspector with the tabs Preview · Rhymes · AI (plan §3.3); content follows in S08, S11, S12. */
+/** Inspector with the tabs Preview · Rhymes · AI (plan §3.3; S08/S11/S12). */
 export function Inspector() {
   const { t } = useTranslation();
-  const backend = useBackend();
   const layout = useSetting('panelLayout');
 
   const select = (tab: string) => {
@@ -99,19 +78,8 @@ export function Inspector() {
         <TabsContent value="rhymes" className="min-h-0 flex-1">
           <RhymesTab />
         </TabsContent>
-        <TabsContent value="ai">
-          <EmptyState icon={<Sparkles />} text={t('shell.inspector.aiOff')}>
-            <Button
-              size="sm"
-              onClick={() => {
-                void updateSettings({ settingsPane: 'ai' }).then(() =>
-                  backend.openSettingsWindow(),
-                );
-              }}
-            >
-              {t('shell.inspector.aiSetup')}
-            </Button>
-          </EmptyState>
+        <TabsContent value="ai" className="min-h-0 flex-1">
+          <AiTab />
         </TabsContent>
       </Tabs>
     </aside>

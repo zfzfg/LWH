@@ -36,3 +36,14 @@ Erzeugt mit `python tools/lexicon/build.py` aus festen Commits (reproduzierbar, 
 | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------------- | ---------- | --------------------------------------------------------------------------------- |
 | WordNet (Synsets → `word<TAB>Synonyme`, nur Häufigkeitswörter als Schlüssel)                             | `en_synonyms.tsv` (in `lwh-core` eingebettet)                                                | BSD-artig (Princeton WordNet License) | <https://github.com/nltk/nltk_data> (Mirror, `550b6625`)   | 2026-12-10 | [WordNet-LICENSE.txt](licenses/WordNet-LICENSE.txt)                               |
 | Deutscher Thesaurus (OpenThesaurus-Ableitung über LibreOffice `th_de_DE_v2.dat`, Oberbegriffe gefiltert) | `src-tauri/resources/de_synonyms.tsv` (**separate, austauschbare Datei**, nicht eingebettet) | LGPL-2.1                              | <https://github.com/LibreOffice/dictionaries> (`79195b01`) | 2026-12-10 | LGPL-2.1 – die Datendatei liegt als Bundle-Ressource bei und ist ersetzbar (§4.5) |
+
+## Rust-Abhängigkeiten (S12, Auswahl)
+
+Vollständige Software-Abhängigkeiten folgen in S15 (`cargo about`). Die am 2026-12-10 neu hinzugekommenen Crates des KI-Assistenten:
+
+| Paket          | Version | Lizenz            | Zweck                                       |
+| -------------- | ------- | ----------------- | ------------------------------------------- |
+| `reqwest`      | 0.12.28 | MIT OR Apache-2.0 | HTTPS-Streaming (rustls) zu KI-Anbietern    |
+| `keyring`      | 3.6.3   | MIT OR Apache-2.0 | OS-Schlüsselbund für API-Schlüssel (BYOK)   |
+| `futures-util` | 0.3.34  | MIT OR Apache-2.0 | SSE-Chunk-Stream (`StreamExt`)              |
+| `tokio`        | 1.54.1  | MIT               | Zeitsteuerung (Retry-Backoff) im AI-Service |

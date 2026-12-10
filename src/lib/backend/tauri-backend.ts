@@ -18,6 +18,7 @@ import {
   type LinePhonetics,
   type PlaybackStatus as BindingsPlaybackStatus,
   type RhymeQuery,
+  type Settings_Serialize,
   type UserLexiconEntry,
   type WordPhonetics,
   type Project_Serialize as BindingsProject,
@@ -26,6 +27,10 @@ import {
 } from './bindings';
 import { TauriMenu } from './tauri-menu';
 import type {
+  AiProviderStatus,
+  AiRunRequest,
+  AiSuggestion,
+  AiTestResult,
   AppFolder,
   AppInfo,
   AudioDeviceInfo,
@@ -53,6 +58,7 @@ import type {
   Unlisten,
   WindowKind,
 } from './types';
+import { normalizeAiProvider, normalizeAiSuggestion } from './types';
 
 /** Event emitted by Rust after every settings change (`SETTINGS_CHANGED_EVENT`). */
 const SETTINGS_CHANGED = 'settings://changed';
@@ -220,6 +226,14 @@ function normalizeProject(raw: BindingsProject): Project {
   };
 }
 
+/** Normalizes AI provider temperature fields (`number | null` → `number`, S12). */
+function normalizeSettings(raw: Settings_Serialize): Settings {
+  return {
+    ...raw,
+    aiProviders: raw.aiProviders.map(normalizeAiProvider),
+  };
+}
+
 function normalizeProjectOpenResult(raw: BindingsProjectOpenResult): ProjectOpenResult {
   return {
     project: normalizeProject(raw.project),
@@ -280,17 +294,17 @@ export class TauriBackend implements Backend {
     });
   }
 
-  getSettings(): Promise<Settings> {
-    return commands.settingsGet();
+  async getSettings(): Promise<Settings> {
+    return normalizeSettings(await commands.settingsGet());
   }
 
-  updateSettings(patch: SettingsPatch): Promise<Settings> {
-    return commands.settingsUpdate(patch);
+  async updateSettings(patch: SettingsPatch): Promise<Settings> {
+    return normalizeSettings(await commands.settingsUpdate(patch));
   }
 
   onSettingsChanged(listener: (settings: Settings) => void): Promise<Unlisten> {
-    return listen<Settings>(SETTINGS_CHANGED, (event) => {
-      listener(event.payload);
+    return listen<Settings_Serialize>(SETTINGS_CHANGED, (event) => {
+      listener(normalizeSettings(event.payload));
     });
   }
 
@@ -643,6 +657,35 @@ export class TauriBackend implements Backend {
 
   async writeExportBinary(path: string, bytes: Uint8Array): Promise<void> {
     await commands.exportWriteBinary(path, Array.from(bytes));
+  }
+
+  aiSetKey(providerId: string, key: string | null): Promise<boolean> {
+    return commands.aiSetKey(providerId, key);
+  }
+
+  aiProviderStatuses(): Promise<AiProviderStatus[]> {
+    return commands.aiProviderStatuses();
+  }
+
+  aiListModels(providerId: string): Promise<string[]> {
+    return commands.aiListModels(providerId);
+  }
+
+  aiTestConnection(providerId: string): Promise<AiTestResult> {
+    return commands.aiTestConnection(providerId);
+  }
+
+  async aiRun(request: AiRunRequest, onDelta?: (delta: string) => void): Promise<AiSuggestion[]> {
+    const channel = new Channel<string>();
+    if (onDelta) {
+      channel.onmessage = onDelta;
+    }
+    const results = await commands.aiRun(request, channel);
+    return results.map(normalizeAiSuggestion);
+  }
+
+  async aiCancel(requestId: string): Promise<void> {
+    await commands.aiCancel(requestId);
   }
 
   log(level: LogLevel, message: string): void {

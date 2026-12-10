@@ -1,0 +1,460 @@
+import { Check, CornerDownLeft, RefreshCw, Shuffle, Sparkles, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button } from '@/components/ui/Button';
+import { Input } from '@/components/ui/Input';
+import { ScrollArea } from '@/components/ui/ScrollArea';
+import { Select } from '@/components/ui/Select';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { useBackend } from '@/lib/backend';
+import type { AiSuggestion, AiTask } from '@/lib/backend/types';
+import { describeError } from '@/lib/errors';
+import { editorFor, focusedEditor } from '@/features/editor/cm/editor-registry';
+import { displayCandidate } from './RhymesTab';
+import { buildAiRequest, type AiCursor } from '@/lib/ai/context';
+import { insertAiSuggestion, insertModeForTask } from '@/lib/ai/insert';
+import { providerHost } from '@/lib/ai/provider-presets';
+import { rhymeServiceFor } from '@/lib/rhyme/rhyme-service';
+import { syllableServiceFor } from '@/lib/phonetics/syllable-service';
+import { useAiStore } from '@/store/aiStore';
+import { useEditorUiStore } from '@/store/editorUiStore';
+import { useProjectStore } from '@/store/projectStore';
+import { useRhymeStore } from '@/store/rhymeStore';
+import { updateSettings, useSetting } from '@/store/settingsStore';
+
+/** Resolves the cursor anchor (focused editor → rhyme cursor → selection). */
+function resolveCursor(): AiCursor | null {
+  const project = useProjectStore.getState().project;
+  if (!project) return null;
+  const rhyme = useRhymeStore.getState().cursorWord;
+  const focused = focusedEditor();
+  const sectionId = focused?.sectionId ?? rhyme?.sectionId ?? null;
+  const section =
+    project.sections.find((s) => s.id === sectionId) ??
+    project.sections.find((s) => s.id === useProjectStore.getState().selectedSectionId) ??
+    project.sections[0];
+  if (!section) return null;
+  const lines = section.lyrics.split('\n');
+  let lineIndex = 0;
+  if (focused?.sectionId === section.id) {
+    lineIndex = focused.view.state.doc.lineAt(focused.view.state.selection.main.head).number - 1;
+  } else if (rhyme?.sectionId === section.id) {
+    lineIndex = Math.min(rhyme.line, Math.max(0, lines.length - 1));
+  }
+  return {
+    section,
+    lineIndex,
+    lineText: lines[lineIndex] ?? '',
+    word: rhyme?.sectionId === section.id ? rhyme.word : null,
+  };
+}
+
+function SuggestionRow({
+  suggestion,
+  rhymeTarget,
+  onInsert,
+}: {
+  suggestion: AiSuggestion;
+  rhymeTarget: string | null;
+  onInsert: (suggestion: AiSuggestion) => void;
+}) {
+  const { t } = useTranslation();
+  const syllableBadge =
+    suggestion.targetSyllables !== null ? (
+      <span
+        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong px-1.5 text-caption text-fg-2"
+        title={t(suggestion.matchesSyllables ? 'aiTab.syllableMatch' : 'aiTab.syllableMiss')}
+      >
+        {suggestion.matchesSyllables ? (
+          <Check className="size-3 text-success" strokeWidth={1.75} aria-hidden />
+        ) : (
+          <X className="size-3 text-warning" strokeWidth={1.75} aria-hidden />
+        )}
+        {t('shell.editor.syllables', { count: suggestion.syllables })} ·{' '}
+        {suggestion.targetSyllables}
+      </span>
+    ) : (
+      <span className="inline-flex shrink-0 items-center rounded-full border border-line-strong px-1.5 text-caption text-fg-2">
+        {t('shell.editor.syllables', { count: suggestion.syllables })}
+      </span>
+    );
+  const rhymeBadge =
+    rhymeTarget && suggestion.rhymeKind ? (
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong px-1.5 text-caption text-fg-2">
+        <Check className="size-3 text-success" strokeWidth={1.75} aria-hidden />
+        {t('aiTab.rhymeFit', { word: rhymeTarget })} · {t(`rhymeKind.${suggestion.rhymeKind}`)}
+      </span>
+    ) : null;
+  return (
+    <li>
+      <button
+        type="button"
+        aria-label={`${t('aiTab.insert')}: ${suggestion.text}`}
+        onClick={() => {
+          onInsert(suggestion);
+        }}
+        className="lwh-press flex w-full items-start gap-2 rounded-control px-2 py-1.5 text-left hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-ink"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-lyrics text-body text-fg-1">{suggestion.text}</span>
+          <span className="mt-0.5 flex flex-wrap items-center gap-1">
+            <span className="inline-flex items-center gap-1 text-caption text-fg-3">
+              <Sparkles className="size-3" strokeWidth={1.75} aria-hidden />
+              {t('aiTab.generatedLabel')}
+            </span>
+            {syllableBadge}
+            {rhymeBadge}
+          </span>
+        </span>
+        <CornerDownLeft
+          className="mt-0.5 size-4 shrink-0 text-fg-3"
+          strokeWidth={1.75}
+          aria-hidden
+        />
+      </button>
+    </li>
+  );
+}
+
+/**
+ * Inspector tab „KI“ (plan S12): BYOK writing suggestions with streaming,
+ * local syllable/rhyme badges and undoable insertion into the editor.
+ * Nothing is sent without an explicit click (or ⌘J); Esc cancels a run.
+ */
+export function AiTab() {
+  const { t } = useTranslation();
+  const backend = useBackend();
+  const project = useProjectStore((s) => s.project);
+  const cursorWord = useRhymeStore((s) => s.cursorWord);
+  const aiEnabled = useSetting('aiEnabled');
+  const providers = useSetting('aiProviders');
+  const defaultProviderId = useSetting('aiDefaultProviderId');
+  const flowTarget = useEditorUiStore((s) => s.flowTarget);
+  const status = useAiStore((s) => s.status);
+  const suggestions = useAiStore((s) => s.suggestions);
+  const error = useAiStore((s) => s.error);
+  const cancelled = useAiStore((s) => s.cancelled);
+  const lastRequest = useAiStore((s) => s.lastRequest);
+  const nextLineNonce = useAiStore((s) => s.nextLineNonce);
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [customPrompt, setCustomPrompt] = useState('');
+  const [notice, setNotice] = useState<string | null>(null);
+  const [inserted, setInserted] = useState(false);
+
+  const provider =
+    providers.find((p) => p.id === selectedId) ??
+    providers.find((p) => p.id === defaultProviderId) ??
+    providers[0] ??
+    null;
+
+  const running = status === 'running';
+  // resolveCursor reads the editor/stores directly; `cursorWord`/`project`
+  // subscriptions above drive the re-renders that refresh it.
+  const cursor = resolveCursor();
+  const lineNumber = (cursor?.lineIndex ?? 0) + 1;
+
+  const openSettings = () => {
+    void updateSettings({ settingsPane: 'ai' }).then(() => backend.openSettingsWindow());
+  };
+
+  const startRun = async (task: AiTask, options?: { vary?: boolean }) => {
+    setNotice(null);
+    setInserted(false);
+    if (!project || !provider) return;
+    const cursorNow = resolveCursor();
+    if (!cursorNow) {
+      setNotice(t('aiTab.needCursor'));
+      return;
+    }
+    const language = project.meta.songLanguage;
+    let rhymeCandidates: string[] = [];
+    if (task === 'rhymesInContext') {
+      const word = cursorNow.word;
+      if (!word) {
+        setNotice(t('aiTab.needWord'));
+        return;
+      }
+      try {
+        const found = await backend.rhymesFind(language, word, {
+          kinds: ['perfect', 'slant', 'assonance'],
+          limit: 24,
+        });
+        rhymeCandidates = found.map(displayCandidate);
+      } catch {
+        rhymeCandidates = [];
+      }
+    }
+    let rhymeScheme: string | null = null;
+    try {
+      const analysis = await rhymeServiceFor(backend).analyzeSection(
+        cursorNow.section.id,
+        language,
+        cursorNow.section.lyrics,
+      );
+      rhymeScheme = analysis.lines.map((line) => line.schema ?? '·').join(' ');
+    } catch {
+      rhymeScheme = null;
+    }
+    let previousLineSyllables: number | null = null;
+    if (!project.grid) {
+      const lines = cursorNow.section.lyrics.split('\n');
+      const previous = [...lines.slice(0, cursorNow.lineIndex)]
+        .reverse()
+        .find((line) => line.trim() !== '');
+      if (previous) {
+        previousLineSyllables =
+          syllableServiceFor(backend).peek(language, previous)?.syllables ?? null;
+      }
+    }
+    const request = buildAiRequest({
+      project,
+      cursor: cursorNow,
+      task,
+      providerId: provider.id,
+      flowTarget,
+      previousLineSyllables,
+      rhymeScheme,
+      rhymeCandidates,
+      customPrompt: task === 'custom' ? customPrompt.trim() : undefined,
+      temperature: options?.vary ? Math.min(2, provider.temperature + 0.3) : undefined,
+    });
+    void useAiStore.getState().run(backend, request);
+  };
+
+  const rerun = (vary: boolean) => {
+    const last = useAiStore.getState().lastRequest;
+    if (!last || !provider) return;
+    setInserted(false);
+    const temperature = vary
+      ? Math.min(2, (last.temperature ?? provider.temperature) + 0.3)
+      : last.temperature;
+    void useAiStore
+      .getState()
+      .run(backend, { ...last, ...(temperature !== undefined ? { temperature } : {}) });
+  };
+
+  // ⌘J (registered in Workspace): run “next line” for the current cursor.
+  const handledNonce = useRef(nextLineNonce);
+  useEffect(() => {
+    if (nextLineNonce === handledNonce.current) return;
+    handledNonce.current = nextLineNonce;
+    if (!aiEnabled || !provider) return;
+    // Defer out of the effect: the run begins by updating tab state.
+    queueMicrotask(() => {
+      void startRun('nextLine');
+    });
+    // startRun reads fresh state; provider/aiEnabled guard the config.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nextLineNonce, aiEnabled, provider?.id]);
+
+  // Esc cancels a running request (plan S12).
+  useEffect(() => {
+    if (!running) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        void useAiStore.getState().cancel(backend);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [running, backend]);
+
+  const insertSuggestion = (suggestion: AiSuggestion) => {
+    const task = useAiStore.getState().lastRequest?.task ?? 'nextLine';
+    const cursorNow = resolveCursor();
+    if (!cursorNow) return;
+    const view = focusedEditor()?.view ?? editorFor(cursorNow.section.id);
+    if (!view) return;
+    const mode = insertModeForTask(task);
+    const rhyme = useRhymeStore.getState().cursorWord;
+    let range: { from: number; to: number } | undefined;
+    if (mode === 'replaceWord' && rhyme?.sectionId === cursorNow.section.id) {
+      range = { from: rhyme.from, to: rhyme.to };
+    }
+    if (insertAiSuggestion(view, mode, suggestion.text, range)) {
+      setInserted(true);
+    }
+  };
+
+  if (!project) {
+    return <p className="px-4 pt-6 text-footnote text-fg-2">{t('aiTab.needProject')}</p>;
+  }
+  if (!aiEnabled || providers.length === 0 || !provider) {
+    return (
+      <div className="flex flex-col items-center gap-3 px-6 pt-12 text-center">
+        <span aria-hidden className="text-fg-3 [&_svg]:size-6">
+          <Sparkles />
+        </span>
+        <p className="max-w-60 text-footnote text-fg-2">
+          {t(aiEnabled ? 'aiTab.setupHint' : 'aiTab.offHint')}
+        </p>
+        <Button size="sm" onClick={openSettings}>
+          {t('aiTab.setup')}
+        </Button>
+      </div>
+    );
+  }
+
+  const actions: { task: AiTask; label: string; disabled?: boolean }[] = [
+    { task: 'nextLine', label: t('aiTab.nextLine') },
+    { task: 'completeLine', label: t('aiTab.completeLine'), disabled: !cursor?.lineText.trim() },
+    { task: 'rewriteLine', label: t('aiTab.rewriteLine'), disabled: !cursor?.lineText.trim() },
+    { task: 'rhymesInContext', label: t('aiTab.rhymesInContext'), disabled: !cursorWord },
+  ];
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex flex-col gap-2 p-2">
+        <Select
+          label={t('aiTab.provider')}
+          value={provider.id}
+          onValueChange={setSelectedId}
+          options={providers.map((p) => ({ value: p.id, label: p.name || p.id }))}
+          className="w-full"
+        />
+        <p className="text-footnote text-fg-2">
+          {t('aiTab.model')}:{' '}
+          <span className="font-mono text-caption">{provider.model || t('aiTab.noModel')}</span>
+        </p>
+        <p className="text-caption text-fg-3">
+          {t('aiTab.privacy', {
+            provider: provider.name || provider.id,
+            host: providerHost(provider),
+          })}
+        </p>
+        <div
+          className="grid grid-cols-2 gap-1"
+          role="group"
+          aria-label={t('shell.inspector.tabs.ai')}
+        >
+          {actions.map((action) => (
+            <Button
+              key={action.task}
+              size="sm"
+              disabled={running || action.disabled}
+              onClick={() => void startRun(action.task)}
+            >
+              {action.label}
+            </Button>
+          ))}
+        </div>
+        <form
+          className="flex items-center gap-1"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (customPrompt.trim() !== '') void startRun('custom');
+          }}
+        >
+          <Input
+            value={customPrompt}
+            placeholder={t('aiTab.customPlaceholder')}
+            aria-label={t('aiTab.customLabel')}
+            onChange={(event) => {
+              setCustomPrompt(event.target.value);
+            }}
+          />
+          <Button type="submit" size="sm" disabled={running || customPrompt.trim() === ''}>
+            {t('aiTab.run')}
+          </Button>
+        </form>
+      </div>
+
+      <ScrollArea className="min-h-0 flex-1">
+        <div className="flex flex-col gap-2 px-2 pb-3" aria-live="polite">
+          {running && (
+            <div className="flex flex-col gap-2 pt-1">
+              <p className="text-footnote text-fg-2">
+                {t('aiTab.running', { count: lastRequest?.count ?? 5, line: lineNumber })}
+              </p>
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-8 w-4/5" />
+              <Skeleton className="h-8 w-3/5" />
+              <div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void useAiStore.getState().cancel(backend)}
+                >
+                  {t('aiTab.cancel')}
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {status === 'error' && (
+            <div className="flex flex-col items-start gap-2 pt-1" role="alert">
+              <p className="text-footnote text-danger">
+                {t('aiTab.failed')} {describeError(error)}
+              </p>
+              <Button
+                size="sm"
+                onClick={() => {
+                  rerun(false);
+                }}
+              >
+                {t('aiTab.retry')}
+              </Button>
+            </div>
+          )}
+
+          {cancelled && status === 'idle' && (
+            <p className="pt-1 text-footnote text-fg-2">{t('aiTab.cancelled')}</p>
+          )}
+          {notice && <p className="pt-1 text-footnote text-warning">{notice}</p>}
+          {inserted && <p className="text-footnote text-success">{t('aiTab.inserted')}</p>}
+
+          {status === 'done' && suggestions.length === 0 && (
+            <p className="pt-1 text-footnote text-fg-2">{t('aiTab.noSuggestions')}</p>
+          )}
+
+          {suggestions.length > 0 && (
+            <ul className="flex flex-col">
+              {suggestions.map((suggestion) => (
+                <SuggestionRow
+                  key={suggestion.text}
+                  suggestion={suggestion}
+                  rhymeTarget={lastRequest?.rhymeTarget ?? null}
+                  onInsert={insertSuggestion}
+                />
+              ))}
+            </ul>
+          )}
+
+          {(status === 'done' || status === 'error') && lastRequest && (
+            <div className="flex gap-1 pt-1">
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={running}
+                onClick={() => {
+                  rerun(false);
+                }}
+              >
+                <RefreshCw className="size-3.5" strokeWidth={1.75} aria-hidden />{' '}
+                {t('aiTab.regenerate')}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={running}
+                onClick={() => {
+                  rerun(true);
+                }}
+              >
+                <Shuffle className="size-3.5" strokeWidth={1.75} aria-hidden /> {t('aiTab.vary')}
+              </Button>
+            </div>
+          )}
+
+          {status === 'idle' && suggestions.length === 0 && !cancelled && !notice && (
+            <p className="pt-2 text-footnote text-fg-2">{t('aiTab.emptyHint')}</p>
+          )}
+        </div>
+      </ScrollArea>
+    </div>
+  );
+}

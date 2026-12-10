@@ -1,5 +1,6 @@
 //! Tauri commands, grouped by feature. Register new commands in [`crate::ipc`].
 
+pub mod ai;
 pub mod analysis;
 pub mod app;
 pub mod audio;

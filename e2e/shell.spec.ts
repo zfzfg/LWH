@@ -429,3 +429,18 @@ test('export preview, dirty state, unsaved prompt and welcome recovery (S09)', a
   await expect(page.getByRole('heading', { name: 'Wiederhergestellt', level: 1 })).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test('AI tab generates and inserts a demo suggestion (S12)', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('/?demo=1&platform=windows');
+  await expect(page.getByRole('heading', { name: 'Nachtlicht', level: 1 })).toBeVisible();
+  // The browser demo carries a local demo provider, so the AI tab is usable.
+  await page.getByRole('tab', { name: /AI|KI/ }).click();
+  await page.getByRole('button', { name: /Next Line|Nächste Zeile/ }).click();
+  const insertButtons = page.getByRole('button', { name: /Insert:|Einfügen:/ });
+  await expect(insertButtons.first()).toBeVisible();
+  await page.screenshot(shot('ai-tab'));
+  await insertButtons.first().click();
+  await expect(page.getByText(/Suggestion inserted|Vorschlag eingefügt/)).toBeVisible();
+  expect(errors).toEqual([]);
+});

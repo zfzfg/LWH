@@ -3,6 +3,7 @@
 //! Domain logic lives in `lwh-core` (plan D03); this crate wires it to IPC
 //! commands, windows and plugins.
 
+pub mod ai;
 pub mod audio;
 pub mod commands;
 pub mod error;
@@ -128,6 +129,7 @@ fn setup<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error
         audio: AudioStore::default(),
         analysis: AnalysisStore::default(),
         engine,
+        ai: ai::service::AiService::new(),
         dirty: AtomicBool::new(false),
         allow_exit: AtomicBool::new(false),
         pending_open_file: Mutex::new(pending),

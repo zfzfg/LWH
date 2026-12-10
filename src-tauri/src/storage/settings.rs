@@ -11,6 +11,8 @@ use std::sync::Mutex;
 use serde::{Deserialize, Deserializer, Serialize};
 use specta::Type;
 
+use crate::ai::{AiProviderConfig, DEFAULT_TEMPERATURE, TEMPERATURE_RANGE};
+
 /// Current schema version of `settings.json`.
 pub const SETTINGS_SCHEMA_VERSION: u32 = 1;
 
@@ -186,6 +188,14 @@ pub struct Settings {
     pub rhyme_mode: RhymeMode,
     /// Flow warning above this many syllables per second (S11, 3–15).
     pub flow_warn_per_second: u32,
+    /// AI assistant master switch (S12; off by default).
+    pub ai_enabled: bool,
+    /// Configured AI providers (S12; keys never stored here, see `ai::keys`).
+    pub ai_providers: Vec<AiProviderConfig>,
+    /// Default provider for the AI tab (`None` = first provider, S12).
+    pub ai_default_provider_id: Option<String>,
+    /// Store API keys in a plain file instead of the OS keyring (S12 opt-in).
+    pub ai_portable_keys: bool,
     /// Main window bounds; managed by Rust only (not part of the IPC type).
     #[specta(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -210,6 +220,10 @@ impl Default for Settings {
             count_adlibs: true,
             rhyme_mode: RhymeMode::default(),
             flow_warn_per_second: 7,
+            ai_enabled: false,
+            ai_providers: Vec::new(),
+            ai_default_provider_id: None,
+            ai_portable_keys: false,
             window_state: None,
         }
     }
@@ -262,6 +276,19 @@ pub struct SettingsPatch {
     /// Flow warning threshold in syllables per second (clamped to 3–15).
     #[specta(optional)]
     pub flow_warn_per_second: Option<u32>,
+    /// AI assistant on/off (S12).
+    #[specta(optional)]
+    pub ai_enabled: Option<bool>,
+    /// Replaces the whole provider list (S12; sanitized in `normalized`).
+    #[specta(optional)]
+    pub ai_providers: Option<Vec<AiProviderConfig>>,
+    /// New default provider (`null` = first provider).
+    #[specta(optional, type = Option<String>)]
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub ai_default_provider_id: Option<Option<String>>,
+    /// Plain-file key storage on/off (S12 opt-in).
+    #[specta(optional)]
+    pub ai_portable_keys: Option<bool>,
 }
 
 fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
@@ -276,9 +303,55 @@ fn clamp_u32(value: u32, (min, max): (u32, u32)) -> u32 {
     value.clamp(min, max)
 }
 
+/// Provider sanitizing (S12): trimmed, length-capped, deduplicated by id,
+/// at most 20 entries; temperatures clamped into range.
+fn sanitize_providers(providers: &[AiProviderConfig]) -> Vec<AiProviderConfig> {
+    fn capped(text: &str, max_chars: usize) -> String {
+        text.trim().chars().take(max_chars).collect()
+    }
+    let mut out: Vec<AiProviderConfig> = Vec::new();
+    for provider in providers {
+        let id = capped(&provider.id, 80);
+        if id.is_empty() || out.iter().any(|p| p.id == id) {
+            continue;
+        }
+        let temperature = if provider.temperature.is_finite() {
+            provider
+                .temperature
+                .clamp(TEMPERATURE_RANGE.0, TEMPERATURE_RANGE.1)
+        } else {
+            DEFAULT_TEMPERATURE
+        };
+        out.push(AiProviderConfig {
+            id,
+            kind: provider.kind,
+            name: capped(&provider.name, 80),
+            base_url: capped(&provider.base_url, 300),
+            model: capped(&provider.model, 120),
+            temperature,
+        });
+        if out.len() >= 20 {
+            break;
+        }
+    }
+    out
+}
+
 impl Settings {
     /// Brings every value into its valid range.
     pub fn normalized(self) -> Self {
+        let Self {
+            ai_providers,
+            ai_default_provider_id,
+            ..
+        } = &self;
+        let providers = sanitize_providers(ai_providers);
+        let default_provider_id = ai_default_provider_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|id| providers.iter().any(|p| p.id == *id))
+            .map(ToOwned::to_owned)
+            .or_else(|| providers.first().map(|p| p.id.clone()));
         Self {
             schema_version: SETTINGS_SCHEMA_VERSION,
             ui_scale: clamp_u32(self.ui_scale, UI_SCALE_RANGE),
@@ -287,6 +360,8 @@ impl Settings {
             count_in_bars: clamp_u32(self.count_in_bars, COUNT_IN_BARS_RANGE),
             stage_text_scale: clamp_u32(self.stage_text_scale, STAGE_TEXT_SCALE_RANGE),
             flow_warn_per_second: clamp_u32(self.flow_warn_per_second, FLOW_WARN_PER_SECOND_RANGE),
+            ai_providers: providers,
+            ai_default_provider_id: default_provider_id,
             panel_layout: self.panel_layout.clamped(),
             window_state: self.window_state.filter(|w| {
                 [w.x, w.y, w.width, w.height].iter().all(|v| v.is_finite())
@@ -341,6 +416,18 @@ impl Settings {
         }
         if let Some(v) = patch.flow_warn_per_second {
             next.flow_warn_per_second = v;
+        }
+        if let Some(v) = patch.ai_enabled {
+            next.ai_enabled = v;
+        }
+        if let Some(v) = patch.ai_providers {
+            next.ai_providers = v;
+        }
+        if let Some(v) = patch.ai_default_provider_id {
+            next.ai_default_provider_id = v;
+        }
+        if let Some(v) = patch.ai_portable_keys {
+            next.ai_portable_keys = v;
         }
         next.normalized()
     }

@@ -3,6 +3,13 @@ export { DEFAULT_SETTINGS, SETTINGS_LIMITS } from './defaults';
 export { MockBackend, applySettingsPatch, type MockBackendOptions } from './mock-backend';
 export { createBackend } from './select';
 export type {
+  AiProviderConfig,
+  AiProviderKind,
+  AiProviderStatus,
+  AiRunRequest,
+  AiSuggestion,
+  AiTask,
+  AiTestResult,
   AnalysisProgress,
   AnalysisStage,
   AppFolder,

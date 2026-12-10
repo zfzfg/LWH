@@ -20,5 +20,9 @@
   "stageTextScale": 100,
   "countAdlibs": true,
   "rhymeMode": "end",
-  "flowWarnPerSecond": 7
+  "flowWarnPerSecond": 7,
+  "aiEnabled": false,
+  "aiProviders": [],
+  "aiDefaultProviderId": null,
+  "aiPortableKeys": false
 }
