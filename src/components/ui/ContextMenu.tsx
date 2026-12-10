@@ -24,7 +24,11 @@ export function ContextMenuContent({
     <Primitive.Portal>
       <Primitive.Content
         collisionPadding={8}
-        className={cn(menuContentClass, 'lwh-context-menu', className)}
+        className={cn(
+          menuContentClass,
+          'lwh-context-menu max-h-(--radix-context-menu-content-available-height)',
+          className,
+        )}
         {...props}
       />
     </Primitive.Portal>

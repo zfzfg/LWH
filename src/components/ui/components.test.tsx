@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { IconButton } from './IconButton';
 import { NumberField } from './NumberField';
 import { ResizeHandle } from './ResizeHandle';
+import { Select } from './Select';
 import { TooltipProvider } from './Tooltip';
 
 describe('IconButton', () => {
@@ -117,5 +118,26 @@ describe('NumberField', () => {
     await user.clear(field);
     await user.type(field, '999{Escape}');
     expect(field).toHaveValue('140');
+  });
+});
+
+describe('Select', () => {
+  it('keeps long values on one truncated line with the full text as tooltip (S14e)', () => {
+    const long = 'Mikrofonarray (Intel® Smart Sound Technologie für digitale Mikrofone, Kanal 1/2)';
+    render(
+      <Select
+        value="a"
+        onValueChange={() => undefined}
+        label="Device"
+        options={[
+          { value: 'a', label: long },
+          { value: 'b', label: 'Short' },
+        ]}
+      />,
+    );
+    const trigger = screen.getByRole('combobox', { name: 'Device' });
+    expect(trigger).toHaveAttribute('title', long);
+    expect(trigger).toHaveClass('whitespace-nowrap');
+    expect(trigger.querySelector('.truncate')).toHaveTextContent(long);
   });
 });

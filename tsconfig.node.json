@@ -21,8 +21,10 @@
     "vite.config.ts",
     "eslint.config.js",
     "playwright.config.ts",
+    "playwright.review.config.ts",
     "e2e",
     "scripts/check.mjs",
-    "scripts/test-ai-live.mjs"
+    "scripts/test-ai-live.mjs",
+    "scripts/i18n-lengths.mjs"
   ]
 }

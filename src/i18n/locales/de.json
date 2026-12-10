@@ -213,7 +213,8 @@
     "rewriteLine": "Zeile umformulieren",
     "rhymesInContext": "Reime im Kontext",
     "customLabel": "Eigene KI-Anfrage",
-    "customPlaceholder": "Eigene Anfrage, z. B. „ein Bild für die Nacht“",
+    "customPlaceholder": "Eigene Anfrage…",
+    "customExample": "Zum Beispiel: „ein Bild für die Nacht“",
     "run": "Generieren",
     "running": "Schreibe {{count}} Vorschläge für Zeile {{line}}…",
     "runningGeneric": "KI schreibt Vorschläge…",
@@ -599,8 +600,7 @@
       "countAdlibs": "Ad-libs mitzählen",
       "countAdlibsHint": "Wörter in Klammern wie „(yeah)“ zählen bei den Silben mit. Ausgeschaltet zählt nur der Haupttext.",
       "flowWarnPerSecond": "Flow-Warnung ab (Silben/s)",
-      "flowWarnPerSecondHint": "Zeilen mit mehr Silben pro Sekunde gelten als kaum rappbar und werden markiert.",
-      "comingSoon": "Weitere Editor-Einstellungen folgen."
+      "flowWarnPerSecondHint": "Zeilen mit mehr Silben pro Sekunde gelten als kaum rappbar und werden markiert."
     },
     "audio": {
       "outputDevice": "Ausgabegerät",
@@ -619,7 +619,7 @@
       "recordingOffset": "Manueller Aufnahme-Versatz",
       "recordingOffsetHint": "Kalibrierung: Sitzt ein Take hörbar zu spät, erhöhe den Versatz; sitzt er zu früh, verringere ihn. Einzelne Takes lassen sich zusätzlich mit ±10 ms nudgen.",
       "ml": {
-        "heading": "Präzise Analyse (ML)",
+        "heading": "Präzise Analyse",
         "intro": "Ein trainiertes Modell (Beat This!) erkennt Schläge, Taktanfänge und Tempowechsel – vor allem bei Beats, bei denen die Standardanalyse das doppelte oder halbe Tempo wählt. Es läuft offline auf deinem Rechner; geladen wird es nur, wenn du auf „Laden“ klickst.",
         "unsupported": "Diese Ausgabe von LWH enthält keine ML-Analyse. Tempo und Takt erkennt die Standardanalyse wie gewohnt.",
         "enabled": "Präzise Analyse verwenden",
@@ -685,7 +685,7 @@
       "portableKeys": "Schlüssel in der Portable-Datei speichern",
       "portableKeysHint": "Warnung: Der Schlüssel liegt dann unverschlüsselt in „data/ai-keys.json“. Nur einschalten, wenn du den Ordner geschützt aufbewahrst.",
       "failed": "Das hat nicht geklappt.",
-      "template": "Vorlage",
+      "newFromTemplate": "Neu aus Vorlage",
       "templates": {
         "openai": "OpenAI",
         "zai": "Z.ai",

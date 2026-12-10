@@ -16,5 +16,26 @@ export async function createBackend(inTauri: boolean = isTauri()): Promise<Backe
   const { MockBackend } = await import('./mock-backend');
   const hash = globalThis.location.hash;
   const window = hash === '#/settings' ? 'settings' : hash === '#/stage' ? 'stage' : 'main';
+  // `?demo=worst` / `?worst=1` (S14e): worst-case names for text-fit checks.
+  const search = new URLSearchParams(globalThis.location.search);
+  if (search.get('demo') === 'worst' || search.has('worst')) {
+    const worst = await import('@/lib/demo/worst-case');
+    return new MockBackend({
+      window,
+      persist: true,
+      recents: worst.WORST_CASE_RECENTS,
+      audioDevices: worst.WORST_CASE_OUTPUT_DEVICES,
+      recordingDevices: worst.WORST_CASE_INPUT_DEVICES,
+      settings: {
+        aiEnabled: true,
+        aiProviders: [worst.WORST_CASE_AI_PROVIDER],
+        aiDefaultProviderId: worst.WORST_CASE_AI_PROVIDER.id,
+      },
+      aiKeys: { [worst.WORST_CASE_AI_PROVIDER.id]: 'demo-key' },
+      pickedAudioFile: worst.WORST_CASE_AUDIO_PATH,
+      // Import stalls at each stage so the progress view can be inspected.
+      importStepMs: 60_000,
+    });
+  }
   return new MockBackend({ window, persist: true });
 }

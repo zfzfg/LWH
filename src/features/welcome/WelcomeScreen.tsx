@@ -48,22 +48,26 @@ export function WelcomeScreen() {
   return (
     <div className="flex h-full flex-col bg-window">
       {platform === 'macos' && <div data-tauri-drag-region className="h-11 shrink-0" />}
-      <main className="flex min-h-0 flex-1 items-center justify-center overflow-auto p-8">
+      {/* Auto margins centre the content but, unlike `justify-center`, never push
+          it above the scroll origin when it is taller than the window (200 %, S14e). */}
+      <main className="flex min-h-0 flex-1 overflow-auto p-8" data-testid="welcome-scroll">
         {importStatus === 'error' && importError ? (
-          <ImportErrorView
-            error={importError}
-            onRetry={() => {
-              clearImportError();
-              void pickAndImportBeat(backend);
-            }}
-            onDismiss={clearImportError}
-          />
+          <div className="m-auto flex w-full justify-center">
+            <ImportErrorView
+              error={importError}
+              onRetry={() => {
+                clearImportError();
+                void pickAndImportBeat(backend);
+              }}
+              onDismiss={clearImportError}
+            />
+          </div>
         ) : (
-          <div className="flex w-full max-w-md flex-col items-center gap-6 text-center">
+          <div className="m-auto flex w-full max-w-md flex-col items-center gap-6 text-center">
             {latestRecovery && (
               <section
                 aria-label={t('welcome.recovery.label')}
-                className="shadow-sm flex w-full flex-col gap-2.5 rounded-panel border border-line-strong bg-surface p-3.5 text-left"
+                className="flex w-full flex-col gap-2.5 rounded-panel border border-line-strong bg-surface p-3.5 text-left"
               >
                 <div className="flex items-start gap-2.5">
                   <RotateCcw
@@ -177,16 +181,22 @@ export function WelcomeScreen() {
                         )}
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center gap-2">
-                            <span className="truncate text-body font-medium text-fg-1">
+                            <span
+                              title={entry.title}
+                              className="truncate text-body font-medium text-fg-1"
+                            >
                               {entry.title}
                             </span>
                             {!entry.exists && (
-                              <span className="rounded shrink-0 bg-fill-subtle px-1.5 py-0.5 text-caption text-warning">
+                              <span className="shrink-0 rounded-control bg-fill-subtle px-1.5 py-0.5 text-caption text-warning">
                                 {t('welcome.recentMissing')}
                               </span>
                             )}
                           </span>
-                          <span className="block truncate font-mono text-caption text-fg-3">
+                          <span
+                            title={entry.path}
+                            className="block truncate font-mono text-caption text-fg-3"
+                          >
                             {entry.path}
                           </span>
                         </span>

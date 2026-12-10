@@ -79,7 +79,7 @@ export function ShortcutsDialog({
             setFilter(event.target.value);
           }}
         />
-        <ScrollArea className="-mx-2 h-[min(60vh,480px)]">
+        <ScrollArea className="-mx-2 h-[min(60vh,480px)] min-h-24 shrink!">
           <div className="flex flex-col gap-4 px-2 pb-1">
             {groups.length === 0 && <p className="text-fg-3">{t('shortcuts.noMatch')}</p>}
             {groups.map((group) => (

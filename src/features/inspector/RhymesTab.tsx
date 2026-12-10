@@ -17,7 +17,7 @@ import { useProjectStore } from '@/store/projectStore';
 import { useRhymeStore } from '@/store/rhymeStore';
 
 const KIND_FILTERS: readonly RhymeKind[] = ['perfect', 'slant', 'assonance'];
-type SyllableFilter = '' | '1' | '2' | '3' | '4+';
+type SyllableFilter = 'any' | '1' | '2' | '3' | '4+';
 
 /** Display form of a rhyme candidate (German nouns capitalized, B22/S11). */
 export function displayCandidate(candidate: RhymeSuggestion): string {
@@ -52,7 +52,7 @@ export function RhymesTab() {
   const [typed, setTyped] = useState('');
   const [kinds, setKinds] = useState<readonly RhymeKind[]>(KIND_FILTERS);
   const [multiOnly, setMultiOnly] = useState(false);
-  const [syllables, setSyllables] = useState<SyllableFilter>('');
+  const [syllables, setSyllables] = useState<SyllableFilter>('any');
   const [fetched, setFetched] = useState<{
     key: string;
     results: RhymeSuggestion[];
@@ -81,7 +81,8 @@ export function RhymesTab() {
     if (!word) return;
     let alive = true;
     const timer = setTimeout(() => {
-      const exactSyllables = syllables === '' || syllables === '4+' ? undefined : Number(syllables);
+      const exactSyllables =
+        syllables === 'any' || syllables === '4+' ? undefined : Number(syllables);
       void Promise.all([
         backend.rhymesFind(songLanguage, word, {
           kinds: [...kinds],
@@ -140,7 +141,8 @@ export function RhymesTab() {
     new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }).format(value);
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    // Never shorter than the filters + a few results; the tab panel scrolls below that.
+    <div className="flex h-full min-h-[360px] flex-col">
       <div className="flex flex-col gap-2 p-2">
         <div className="flex items-center gap-1">
           <Input
@@ -214,7 +216,9 @@ export function RhymesTab() {
           }}
           label={t('rhymesTab.syllablesLabel')}
           options={[
-            { value: '', label: t('rhymesTab.syllablesAny') },
+            // Radix Select treats '' as "no value" and would show an empty
+            // trigger – the "any" option needs a real value (S14e).
+            { value: 'any', label: t('rhymesTab.syllablesAny') },
             ...[1, 2, 3].map((n) => ({
               value: String(n),
               label: t('shell.editor.syllables', { count: n }),

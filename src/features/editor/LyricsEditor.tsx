@@ -26,8 +26,10 @@ function EditorBar() {
   const rhymeMode = useSetting('rhymeMode');
   const flowTarget = useEditorUiStore((s) => s.flowTarget);
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-1.5">
-      <span className="text-caption font-semibold text-fg-3">
+    // Narrow editors (compact window, 200 %): the visible captions give way so
+    // the bar stays one row; the controls keep their accessible names (S14e).
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-1.5 @max-[560px]:px-3">
+      <span className="text-caption font-semibold text-fg-3 @max-[560px]:sr-only">
         {t('shell.editor.rhymeHighlighting')}
       </span>
       <SegmentedControl<RhymeMode>
@@ -42,7 +44,7 @@ function EditorBar() {
         }))}
       />
       <span className="ml-auto flex items-center gap-2">
-        <label htmlFor="flow-target-select" className="text-caption text-fg-3">
+        <label htmlFor="flow-target-select" className="text-caption text-fg-3 @max-[560px]:sr-only">
           {t('shell.editor.flowTarget')}
         </label>
         <Select<FlowTarget>
@@ -71,7 +73,7 @@ export function LyricsEditor({ project }: { project: Project }) {
   return (
     <section
       aria-label={t('shell.editor.label')}
-      className="flex h-full flex-col bg-surface"
+      className="@container flex h-full flex-col bg-surface"
       style={{ '--lwh-editor-font-size': `${String(fontSize)}px` } as CSSProperties}
     >
       {findOpen && <FindBar project={project} />}

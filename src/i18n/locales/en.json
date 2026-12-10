@@ -213,7 +213,8 @@
     "rewriteLine": "Rewrite Line",
     "rhymesInContext": "Rhymes in Context",
     "customLabel": "Custom AI Request",
-    "customPlaceholder": "Your own request, e.g. “an image for the night”",
+    "customPlaceholder": "Your own request…",
+    "customExample": "For example: “an image for the night”",
     "run": "Generate",
     "running": "Writing {{count}} suggestions for line {{line}}…",
     "runningGeneric": "AI is writing suggestions…",
@@ -599,8 +600,7 @@
       "countAdlibs": "Count Ad-Libs",
       "countAdlibsHint": "Words in parentheses like “(yeah)” count toward syllables. Turn off to count only the main lyrics.",
       "flowWarnPerSecond": "Flow Warning From (Syllables/s)",
-      "flowWarnPerSecondHint": "Lines above this many syllables per second count as barely rappable and are marked.",
-      "comingSoon": "More editor settings are on the way."
+      "flowWarnPerSecondHint": "Lines above this many syllables per second count as barely rappable and are marked."
     },
     "audio": {
       "outputDevice": "Output Device",
@@ -619,7 +619,7 @@
       "recordingOffset": "Manual recording offset",
       "recordingOffsetHint": "Calibration: if a take sits audibly late, increase the offset; if early, decrease it. Individual takes can also be nudged by ±10 ms.",
       "ml": {
-        "heading": "Precise Analysis (ML)",
+        "heading": "Precise Analysis",
         "intro": "A trained model (Beat This!) detects beats, downbeats and tempo changes – especially on beats where the standard analysis picks double or half time. It runs offline on your computer and is only downloaded when you click Download.",
         "unsupported": "This edition of LWH does not include the ML analysis. The standard analysis detects tempo and meter as usual.",
         "enabled": "Use Precise Analysis",
@@ -685,7 +685,7 @@
       "portableKeys": "Store Key in the Portable File",
       "portableKeysHint": "Warning: the key then lies unencrypted in “data/ai-keys.json”. Only enable this if you keep the folder protected.",
       "failed": "That didn't work.",
-      "template": "Template",
+      "newFromTemplate": "New from Template",
       "templates": {
         "openai": "OpenAI",
         "zai": "Z.ai",

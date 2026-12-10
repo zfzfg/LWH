@@ -38,3 +38,23 @@ export function workspaceGeometry(width: number, layout: PanelLayout): Workspace
     inspector: { mode: inspectorMode, width: inspectorWidth },
   };
 }
+
+/** Toolbar (44) + splitter (4) + transport (44): fixed rows above the editor. */
+export const WORKSPACE_CHROME_HEIGHT = 92;
+/** The timeline never takes more than this share of the rows below the chrome. */
+export const TIMELINE_MAX_SHARE = 0.45;
+/** Smallest timeline in tiny windows (ruler, sections and some waveform). */
+export const TIMELINE_FLOOR = 72;
+
+/**
+ * Largest timeline height for a window `height` (CSS px). In short windows –
+ * the minimum window at 200 % is 320 CSS px high – the stored timeline height
+ * would leave no room for the lyrics; the cap keeps the editor usable
+ * (plan §3.9, S14e). Regular windows are not affected (≥ 470 px → ≥ 168 px).
+ */
+export function timelineHeightCap(height: number): number {
+  return Math.max(
+    TIMELINE_FLOOR,
+    Math.floor((height - WORKSPACE_CHROME_HEIGHT) * TIMELINE_MAX_SHARE),
+  );
+}

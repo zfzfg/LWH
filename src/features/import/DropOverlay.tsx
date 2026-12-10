@@ -16,6 +16,7 @@ export function DropOverlay() {
   return (
     <div
       aria-hidden
+      data-overlay-layer=""
       className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-scrim p-6"
     >
       <div className="flex flex-col items-center gap-3 rounded-dialog border-2 border-dashed border-ink bg-overlay px-10 py-8 text-center shadow-overlay">

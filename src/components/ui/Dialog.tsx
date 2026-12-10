@@ -8,8 +8,10 @@ export const DialogTrigger = Primitive.Trigger;
 export const DialogClose = Primitive.Close;
 
 export const dialogOverlayClass = 'lwh-scrim fixed inset-0 z-50 bg-scrim';
+// Never taller than the window (200 % interface size, S14e): the dialog scrolls
+// as a whole instead of cutting off its buttons.
 export const dialogContentClass =
-  'lwh-dialog fixed top-1/2 left-1/2 z-50 flex max-h-[min(85vh,720px)] w-[min(92vw,var(--dialog-width,480px))] -translate-1/2 flex-col gap-4 rounded-dialog border border-line bg-overlay p-5 text-fg-1 shadow-overlay outline-none';
+  'lwh-dialog fixed top-1/2 left-1/2 z-50 flex max-h-[min(calc(100vh-24px),720px)] w-[min(calc(100vw-24px),var(--dialog-width,480px))] -translate-1/2 flex-col gap-4 overflow-y-auto overscroll-contain *:shrink-0 rounded-dialog border border-line bg-overlay p-5 text-fg-1 shadow-overlay outline-none';
 
 export interface DialogContentProps extends ComponentProps<typeof Primitive.Content> {
   /** Accessible label of the close button; omit to hide the button. */

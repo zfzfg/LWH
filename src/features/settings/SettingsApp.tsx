@@ -224,7 +224,8 @@ function EditorPane() {
           </span>
         </div>
         <p
-          className="max-w-80 truncate font-lyrics text-fg-1"
+          // Wraps instead of cutting the sample off at large sizes / in English (S14e).
+          className="max-w-80 font-lyrics text-fg-1"
           style={{ fontSize: live, lineHeight: 'var(--lwh-leading-lyrics)' }}
         >
           {t('settings.editor.preview')}
@@ -262,7 +263,6 @@ function EditorPane() {
           </p>
         </div>
       </Row>
-      <ComingSoon text={t('settings.editor.comingSoon')} />
       <SaveError message={error} />
     </div>
   );
@@ -1099,10 +1099,15 @@ function AiPane() {
       <p className="max-w-xl text-footnote text-fg-2">{t('settings.ai.privacy')}</p>
 
       <div className="flex flex-col gap-3">
-        <div className="flex items-center gap-2">
-          <h3 className="text-headline text-fg-1">{t('settings.ai.providers')}</h3>
+        <h3 className="text-headline text-fg-1">{t('settings.ai.providers')}</h3>
+        {/* The template picker has its own caption – next to the heading it read
+            as the provider currently in use (S14e). */}
+        <div className="flex flex-wrap items-center gap-2">
+          <label htmlFor="ai-template-select" className="text-footnote text-fg-2">
+            {t('settings.ai.newFromTemplate')}
+          </label>
           <Select<string>
-            label={t('settings.ai.template')}
+            id="ai-template-select"
             value={templateId}
             onValueChange={setTemplateId}
             options={AI_PROVIDER_TEMPLATES.map((template) => ({

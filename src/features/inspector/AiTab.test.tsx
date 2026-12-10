@@ -63,6 +63,23 @@ describe('AiTab (S12)', () => {
     expect(screen.queryByRole('button', { name: 'Next Line' })).not.toBeInTheDocument();
   });
 
+  it('explains why line actions are disabled without a cursor (S14e)', async () => {
+    await renderTab(
+      new MockBackend({
+        settings: { aiEnabled: true, aiProviders: [PROVIDER], aiDefaultProviderId: 'p1' },
+        aiKeys: { p1: 'demo-key' },
+      }),
+    );
+    const complete = screen.getByRole('button', { name: 'Complete Line' });
+    expect(complete).toBeDisabled();
+    expect(complete).toHaveAttribute('title', 'Place the cursor in a line.');
+    expect(screen.getByRole('button', { name: 'Rhymes in Context' })).toHaveAttribute(
+      'title',
+      expect.stringMatching(/cursor/i),
+    );
+    expect(screen.getByRole('button', { name: 'Next Line' })).not.toHaveAttribute('title');
+  });
+
   it('generates next-line suggestions with badges via the explicit button', async () => {
     const user = userEvent.setup();
     const backend = new MockBackend({

@@ -302,15 +302,29 @@ export function AiTab() {
     );
   }
 
-  const actions: { task: AiTask; label: string; disabled?: boolean }[] = [
+  // Disabled actions say why (tooltip + description, plan §3.8 / S14e).
+  const actions: { task: AiTask; label: string; disabledReason?: string }[] = [
     { task: 'nextLine', label: t('aiTab.nextLine') },
-    { task: 'completeLine', label: t('aiTab.completeLine'), disabled: !cursor?.lineText.trim() },
-    { task: 'rewriteLine', label: t('aiTab.rewriteLine'), disabled: !cursor?.lineText.trim() },
-    { task: 'rhymesInContext', label: t('aiTab.rhymesInContext'), disabled: !cursorWord },
+    {
+      task: 'completeLine',
+      label: t('aiTab.completeLine'),
+      disabledReason: cursor?.lineText.trim() ? undefined : t('aiTab.needCursor'),
+    },
+    {
+      task: 'rewriteLine',
+      label: t('aiTab.rewriteLine'),
+      disabledReason: cursor?.lineText.trim() ? undefined : t('aiTab.needCursor'),
+    },
+    {
+      task: 'rhymesInContext',
+      label: t('aiTab.rhymesInContext'),
+      disabledReason: cursorWord ? undefined : t('aiTab.needWord'),
+    },
   ];
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    // Never shorter than controls + a few suggestions; the tab panel scrolls below that.
+    <div className="flex h-full min-h-[440px] flex-col">
       <div className="flex flex-col gap-2 p-2">
         <Select
           label={t('aiTab.provider')}
@@ -338,7 +352,8 @@ export function AiTab() {
             <Button
               key={action.task}
               size="sm"
-              disabled={running || action.disabled}
+              disabled={running || action.disabledReason !== undefined}
+              title={running ? undefined : action.disabledReason}
               onClick={() => void startRun(action.task)}
             >
               {action.label}
@@ -354,7 +369,9 @@ export function AiTab() {
         >
           <Input
             value={customPrompt}
+            // Short placeholder that fits the inspector; the example is the tooltip (S14e).
             placeholder={t('aiTab.customPlaceholder')}
+            title={t('aiTab.customExample')}
             aria-label={t('aiTab.customLabel')}
             onChange={(event) => {
               setCustomPrompt(event.target.value);

@@ -57,7 +57,11 @@ export function Toolbar({ project, sidebarShown, inspectorShown }: ToolbarProps)
         <SongInfoPopover project={project} />
       </h1>
 
-      <div data-tauri-drag-region className="flex min-w-0 flex-1 items-center justify-center gap-2">
+      <div
+        data-tauri-drag-region
+        // Never narrower than the grid chip: a long title shrinks instead (S14e).
+        className="flex min-w-fit flex-1 items-center justify-center gap-2"
+      >
         <GridPopover project={project} />
         {keyText && (
           <span

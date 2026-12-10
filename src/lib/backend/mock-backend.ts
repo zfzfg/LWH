@@ -140,6 +140,10 @@ export interface MockBackendOptions {
   mlDownloadStepMs?: number;
   /** Simulated download failure code (e.g. `mlChecksumMismatch`, S14 tests). */
   mlDownloadError?: string;
+  /** Initial recent-project entries (worst-case demo, S14e). */
+  recents?: RecentProjectEntry[];
+  /** Delay between simulated import stages in ms (default 0; review screenshots, S14e). */
+  importStepMs?: number;
 }
 
 /** Sanitizes a project id to one path segment (mirrors Rust `AppPaths`). */
@@ -460,6 +464,7 @@ export class MockBackend implements Backend {
   private readonly exportedFiles = new Map<string, string | Uint8Array>();
   private readonly inputDevices: InputDeviceInfo[];
   private readonly failRecording: boolean;
+  private readonly importStepMs: number;
   private readonly mlSupported: boolean;
   private readonly mlDownloadStepMs: number;
   private readonly mlDownloadError: string | undefined;
@@ -527,6 +532,8 @@ export class MockBackend implements Backend {
       { id: 'mock-line', name: 'Demo Line-In', isDefault: false },
     ];
     this.failRecording = options.failRecording ?? false;
+    if (options.recents) this.recents = options.recents.map((r) => ({ ...r }));
+    this.importStepMs = options.importStepMs ?? 0;
     this.mlSupported = options.mlSupported ?? true;
     this.mlDownloadStepMs = options.mlDownloadStepMs ?? 120;
     this.mlDownloadError = options.mlDownloadError;
@@ -589,7 +596,7 @@ export class MockBackend implements Backend {
     if (this.persist) {
       try {
         const rec = globalThis.localStorage.getItem(RECENTS_STORAGE_KEY);
-        if (rec) this.recents = JSON.parse(rec) as RecentProjectEntry[];
+        if (rec && !options.recents) this.recents = JSON.parse(rec) as RecentProjectEntry[];
         const snap = globalThis.localStorage.getItem(RECOVERY_STORAGE_KEY);
         if (snap) {
           const parsed = JSON.parse(snap) as [
@@ -887,7 +894,11 @@ export class MockBackend implements Backend {
           throw commandError('cancelled', 'Audio import cancelled');
         }
         onProgress?.(step);
-        await Promise.resolve();
+        if (this.importStepMs > 0) {
+          await new Promise((resolve) => setTimeout(resolve, this.importStepMs));
+        } else {
+          await Promise.resolve();
+        }
       }
 
       const longAudioWarning = lower.includes('long');

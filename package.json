@@ -24,7 +24,9 @@
     "bindings": "cargo run -p lwh --example export_bindings",
     "check": "node --disable-warning=DEP0190 scripts/check.mjs",
     "test:ai:live": "node scripts/test-ai-live.mjs",
-    "test:ui": "playwright test"
+    "test:ui": "playwright test",
+    "test:ui:review": "playwright test --config playwright.review.config.ts",
+    "i18n:lengths": "node scripts/i18n-lengths.mjs"
   },
   "dependencies": {
     "@codemirror/commands": "^6.11.2",

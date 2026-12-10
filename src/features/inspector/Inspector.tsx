@@ -77,13 +77,15 @@ export function Inspector() {
         <TabsContent value="preview" className="min-h-0 flex-1">
           <PreviewTab />
         </TabsContent>
-        <TabsContent value="rhymes" className="min-h-0 flex-1">
+        {/* Short windows (200 %): a tab taller than the panel scrolls as a whole
+            instead of cutting off its controls (S14e). */}
+        <TabsContent value="rhymes" className="min-h-0 flex-1 overflow-y-auto">
           <RhymesTab />
         </TabsContent>
         <TabsContent value="takes" className="min-h-0 flex-1">
           <TakesTab />
         </TabsContent>
-        <TabsContent value="ai" className="min-h-0 flex-1">
+        <TabsContent value="ai" className="min-h-0 flex-1 overflow-y-auto">
           <AiTab />
         </TabsContent>
       </Tabs>

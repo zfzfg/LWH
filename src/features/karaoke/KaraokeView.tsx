@@ -171,7 +171,10 @@ export function KaraokeView({ variant, project, textScale = 100, className }: Ka
       if (key !== headerKey) {
         headerKey = key;
         if (sectionRef.current) {
-          sectionRef.current.textContent = section ? section.name : tr('karaoke.preRoll');
+          const name = section ? section.name : tr('karaoke.preRoll');
+          sectionRef.current.textContent = name;
+          // Long names are shortened with an ellipsis; the full name stays reachable (S14e).
+          sectionRef.current.title = name;
         }
         if (barRef.current) {
           barRef.current.textContent = section

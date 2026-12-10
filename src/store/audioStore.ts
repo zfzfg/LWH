@@ -777,15 +777,17 @@ function demoSeedableBackend(backend: Backend): DemoSeedableBackend | null {
  */
 export async function openDemoProject(
   backend: Backend,
-  options: { tempoMap?: boolean } = {},
+  options: { tempoMap?: boolean; worstCase?: boolean } = {},
 ): Promise<void> {
-  const [{ createDemoProject }, mock] = await Promise.all([
+  const [{ createDemoProject }, mock, worst] = await Promise.all([
     import('@/lib/demo/demo-project'),
     backend.kind === 'mock' || options.tempoMap
       ? import('@/lib/backend/mock-backend')
       : Promise.resolve(null),
+    // Worst-case data for text-fit checks (S14e): browser demo only.
+    options.worstCase ? import('@/lib/demo/worst-case') : Promise.resolve(null),
   ]);
-  const demo = createDemoProject(options);
+  const demo = worst ? worst.createWorstCaseProject() : createDemoProject(options);
   const seedable = demoSeedableBackend(backend);
   invalidateRunningAnalyses(backend);
   clearPeakCache();

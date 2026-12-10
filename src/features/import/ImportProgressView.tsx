@@ -65,7 +65,11 @@ export function ImportProgressView({
         )}
       >
         <div className="flex flex-col gap-1 text-center">
-          <h1 id="import-progress-title" className="truncate text-title-3 font-semibold text-fg-1">
+          <h1
+            id="import-progress-title"
+            title={t('import.title', { file: fileName })}
+            className="truncate text-title-3 font-semibold text-fg-1"
+          >
             {t('import.title', { file: fileName })}
           </h1>
           <div className="flex items-center justify-between text-footnote text-fg-2">

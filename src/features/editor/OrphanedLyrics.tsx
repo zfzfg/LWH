@@ -37,6 +37,10 @@ export function OrphanedLyrics({ project }: { project: Project }) {
       <ul className="flex flex-col gap-4">
         {project.orphanedLyrics.map((orphan, index) => {
           const removed = new Date(orphan.removedAt);
+          const fromLabel = t('shell.editor.orphaned.from', {
+            name: orphan.fromSectionName,
+            date: Number.isNaN(removed.getTime()) ? '' : dateFormat.format(removed),
+          });
           return (
             <li
               // Orphans have no id; index + timestamp is stable for this list.
@@ -44,11 +48,8 @@ export function OrphanedLyrics({ project }: { project: Project }) {
               className="rounded-panel bg-fill-subtle px-3 py-2"
             >
               <div className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-footnote text-fg-2">
-                  {t('shell.editor.orphaned.from', {
-                    name: orphan.fromSectionName,
-                    date: Number.isNaN(removed.getTime()) ? '' : dateFormat.format(removed),
-                  })}
+                <span title={fromLabel} className="min-w-0 flex-1 truncate text-footnote text-fg-2">
+                  {fromLabel}
                 </span>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>

@@ -59,6 +59,12 @@ afterEach(() => {
 });
 
 describe('RhymesTab (S11)', () => {
+  it('shows the "any syllable count" filter value instead of an empty trigger (S14e)', () => {
+    renderTabs();
+    const filter = screen.getByRole('combobox', { name: /Syllable Count|Silbenzahl/ });
+    expect(filter).toHaveTextContent(/Any Syllable Count|Alle Silbenzahlen/);
+  });
+
   it('capitalizes German noun candidates for display', () => {
     expect(
       displayCandidate({

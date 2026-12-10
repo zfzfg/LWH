@@ -49,7 +49,11 @@ num-complex = "0.4"
 lru = "0.19"
 # AI assistant BYOK (S12): HTTP streaming (rustls), OS keyring, SSE chunk stream
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
-keyring = "3"
+# keyring 3 has no default store: without the platform features it silently
+# falls back to an in-memory mock and keys vanish on restart (found in S14e).
+# Linux: kernel keyutils (no extra build deps); a persistent secret-service
+# store is evaluated with the Linux release builds (✎ S15).
+keyring = { version = "3", features = ["windows-native", "apple-native", "linux-native"] }
 futures-util = "0.3"
 tokio = { version = "1", features = ["time"] }
 

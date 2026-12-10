@@ -41,10 +41,14 @@ async function boot() {
   followUiLanguageSetting();
 
   // Browser demo: `?demo=1` opens the demo project directly (screenshots, tests).
-  // `?tempoMap=1` loads the multi-segment tempo-map variant for timeline editing.
+  // `?tempoMap=1` loads the multi-segment tempo-map variant for timeline editing,
+  // `?demo=worst` the worst-case project for text-fit checks (S14e).
   const searchParams = new URLSearchParams(globalThis.location.search);
   if (backend.kind === 'mock' && backend.window === 'main' && searchParams.has('demo')) {
-    await openDemoProject(backend, { tempoMap: searchParams.has('tempoMap') });
+    await openDemoProject(backend, {
+      tempoMap: searchParams.has('tempoMap'),
+      worstCase: searchParams.get('demo') === 'worst',
+    });
   }
 
   const root = document.getElementById('root');

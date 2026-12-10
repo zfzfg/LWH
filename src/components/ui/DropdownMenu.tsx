@@ -28,7 +28,7 @@ export function DropdownMenuContent({
         collisionPadding={8}
         className={cn(
           menuContentClass,
-          'lwh-popover origin-(--radix-dropdown-menu-content-transform-origin)',
+          'lwh-popover max-h-(--radix-dropdown-menu-content-available-height) origin-(--radix-dropdown-menu-content-transform-origin)',
           className,
         )}
         {...props}

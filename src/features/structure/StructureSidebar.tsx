@@ -233,7 +233,9 @@ function SectionRow({
             {dot}
             <span className="min-w-0 flex-1">
               <span className="flex items-baseline gap-2">
-                <span className="min-w-0 flex-1 truncate text-body text-fg-1">{section.name}</span>
+                <span title={section.name} className="min-w-0 flex-1 truncate text-body text-fg-1">
+                  {section.name}
+                </span>
                 <span className="tabular shrink-0 font-mono text-caption text-fg-2">
                   {barsLabel}
                 </span>

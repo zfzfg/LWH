@@ -15,10 +15,10 @@ import type { Project } from '@/lib/project/types';
 import { useCommand } from '@/lib/shortcuts/command-bus';
 import { useAiStore } from '@/store/aiStore';
 import { updateSettings, useSetting } from '@/store/settingsStore';
-import { workspaceGeometry } from './layout';
+import { timelineHeightCap, workspaceGeometry } from './layout';
 import { useStructuralProject } from './structural-project';
 import { Toolbar } from './Toolbar';
-import { useViewportWidth } from './useViewportWidth';
+import { useViewportHeight, useViewportWidth } from './useViewportWidth';
 
 // Typing changes only lyrics: these keep their render (and canvas) while the
 // structural project reference stays the same (S07).
@@ -55,6 +55,7 @@ function OverlayPanel({
   }, []);
   return (
     <div
+      data-overlay-layer=""
       className={
         'absolute inset-y-0 z-20 border-line shadow-overlay ' +
         (side === 'left' ? 'left-0 border-r' : 'right-0 border-l')
@@ -74,6 +75,7 @@ function OverlayPanel({
 export function Workspace({ project }: { project: Project }) {
   const { t } = useTranslation();
   const width = useViewportWidth();
+  const viewportHeight = useViewportHeight();
   const stored = useSetting('panelLayout');
   const aiEnabled = useSetting('aiEnabled');
   const aiProviderCount = useSetting('aiProviders').length;
@@ -92,6 +94,9 @@ export function Workspace({ project }: { project: Project }) {
   const structural = useStructuralProject(project);
 
   const geometry = workspaceGeometry(width, live);
+  // Short windows (200 % interface size): the timeline gives way to the lyrics.
+  const timelineCap = timelineHeightCap(viewportHeight);
+  const timelineHeight = Math.min(live.timelineHeight, timelineCap);
   const sidebarDocked = geometry.sidebar.mode === 'docked';
   const inspectorDocked = geometry.inspector.mode === 'docked';
   const sidebarShown = sidebarDocked ? live.sidebarVisible : overlay.sidebar;
@@ -155,13 +160,13 @@ export function Workspace({ project }: { project: Project }) {
         sidebarShown={sidebarShown}
         inspectorShown={inspectorShown}
       />
-      <MemoTimeline key={project.id} project={structural} height={live.timelineHeight} />
+      <MemoTimeline key={project.id} project={structural} height={timelineHeight} />
       <ResizeHandle
         orientation="horizontal"
         label={t('shell.resizeTimeline')}
-        value={live.timelineHeight}
-        min={SETTINGS_LIMITS.timelineHeight[0]}
-        max={SETTINGS_LIMITS.timelineHeight[1]}
+        value={timelineHeight}
+        min={Math.min(SETTINGS_LIMITS.timelineHeight[0], timelineCap)}
+        max={Math.min(SETTINGS_LIMITS.timelineHeight[1], timelineCap)}
         direction={1}
         onResize={(timelineHeight) => {
           setDrag({ timelineHeight });

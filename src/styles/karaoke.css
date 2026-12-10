@@ -123,6 +123,8 @@
 
 .lwh-k-line {
   display: grid;
+  /* The track may shrink below the longest word (S14e: 60-letter compounds). */
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .lwh-k-base,
@@ -133,7 +135,9 @@
 .lwh-k-seg {
   display: inline-block;
   max-width: 100%;
-  overflow-wrap: break-word;
+  /* `anywhere` (not `break-word`) also lowers the min-content width, so an
+     unbreakable word wraps inside the panel instead of running out (S14e). */
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 

@@ -6,6 +6,8 @@ import { defineConfig, devices } from '@playwright/test';
  */
 export default defineConfig({
   testDir: 'e2e',
+  // The full review matrix (S14e) runs separately: `pnpm test:ui:review`.
+  testIgnore: ['**/ui-review.spec.ts'],
   outputDir: 'test-results/playwright',
   fullyParallel: true,
   reporter: [['list']],

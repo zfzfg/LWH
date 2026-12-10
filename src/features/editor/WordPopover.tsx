@@ -138,8 +138,10 @@ export function WordPopover({
 
   return (
     <>
+      {/* The pronunciation dialog replaces the popover while it is open, so the
+          popover never lingers half-hidden behind the dialog's scrim (S14e). */}
       <Popover
-        open
+        open={!editing}
         onOpenChange={(open) => {
           if (!open) onClose();
         }}

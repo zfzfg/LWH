@@ -18,7 +18,10 @@ export function ScrollArea({
     <Primitive.Root type="scroll" className={cn('relative overflow-hidden', className)} {...props}>
       <Primitive.Viewport
         tabIndex={focusable ? 0 : undefined}
-        className={cn('size-full rounded-[inherit]', viewportClassName)}
+        // Radix wraps the content in `display: table` (grows with its widest
+        // child), which defeats `truncate` inside – long names ran out of
+        // the sidebar (S14e). Block keeps the content at the viewport width.
+        className={cn('size-full rounded-[inherit] *:block!', viewportClassName)}
       >
         {children}
       </Primitive.Viewport>

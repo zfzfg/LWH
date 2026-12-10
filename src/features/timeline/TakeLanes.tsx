@@ -109,7 +109,7 @@ function TakeLane({
         <span className="absolute inset-0">
           {peaks && peaks.length > 0 ? <TakeWaveform peaks={peaks} audible={audible} /> : null}
         </span>
-        <span className="rounded-sm absolute top-1/2 left-1 -translate-y-1/2 bg-surface/80 px-1 text-footnote whitespace-nowrap text-fg-1">
+        <span className="absolute top-1/2 left-1 max-w-[calc(100%-8px)] -translate-y-1/2 truncate rounded-[3px] bg-surface/80 px-1 text-footnote whitespace-nowrap text-fg-1">
           {missing ? `${take.name} · ${t('takes.missingShort')}` : take.name}
         </span>
       </button>

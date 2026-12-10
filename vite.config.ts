@@ -66,7 +66,7 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['./src/test/setup.ts'],
     restoreMocks: true,
-    // Let `tokens.css?raw` through to the contrast test (CSS is stubbed otherwise).
-    css: { include: [/tokens\.css/] },
+    // Let `tokens.css?raw` / `index.css?raw` through to the contrast and token tests (CSS is stubbed otherwise).
+    css: { include: [/tokens\.css/, /index\.css/] },
   },
 });

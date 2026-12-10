@@ -2,7 +2,7 @@
 
 > **Zweck:** Ausführbarer Bauplan für LWH auf Basis von [`lwh_konzept_architektur.md`](lwh_konzept_architektur.md).
 > **Ausführung:** Verschiedene KI-Agenten arbeiten die Schritte **nacheinander** ab – ein großer Schritt pro Sitzung, **genau ein Commit pro Schritt auf `main`**, danach wird der Schritt hier abgehakt und dokumentiert.
-> **Stand:** Plan v2.0 · kompakte Neufassung vom 2026-12-10 nach S14d (D58) · wird von jedem Schritt fortgeschrieben.
+> **Stand:** Plan v2.0 · kompakte Neufassung vom 2026-12-10 nach S14e1 (D59) · wird von jedem Schritt fortgeschrieben.
 > **Archiv:** Plan v1.0 mit allen Aufgaben, Erledigt-Blöcken, Messwerten und Begründungen von S00–S14c liegt **unverändert** unter [`docs/archive/lwh_umsetzungsplan.md`](docs/archive/lwh_umsetzungsplan.md). Die Datei ist ein historischer Stand: **nie bearbeiten, kürzen oder umformatieren** (sie ist deshalb in `.prettierignore`). Nachschlagen per Suche nach `### S0x` bzw. `| D4x |`.
 > **Das Konzept bleibt unverändert** (Referenz). Abweichungen und Präzisierungen stehen ausschließlich in diesem Plan.
 
@@ -12,7 +12,9 @@
 |---|---|---|---|---|
 | S00–S14c | 23 abgeschlossene Schritte: Fundament, Audio, Raster/Tempo-Map, Struktur, Editor, Karaoke, Projekte, Phonetik, Reime, KI (BYOK), Takes, ML-Analyse, Build-Optimierung (Kurzübersicht §5.1, Details im Archiv) | ✅ erledigt | 2026-12-09 – 2026-12-10 | mehrere Agenten (s. §5.1) |
 | S14d | KI-Provider-Test & Anpassung *(Zwischenschritt vor S15)* | ✅ erledigt | 2026-12-10 | Muse Ember 1.1 (Muse Code) |
-| S14e | Frontend-UI-Check, Polishing & Verbesserungsimplementierung *(Zwischenschritt vor S15)* | ⬜ offen | | |
+| S14e | Frontend-UI-Check, Polishing & Verbesserungsimplementierung *(Zwischenschritt vor S15)* | 🔀 aufgeteilt | | |
+| S14e1 | Review-Werkzeuge + Critical-/High-/Medium-Fixes (Text-Passform, 200 %, Keyring-Korrektur) | ✅ erledigt | 2026-12-10 | Muse Ember 1.1 (Muse Code) |
+| S14e2 | Onboarding-Hinweise, Microcopy-/Terminologie-Liste, Zustandsinventar, Low-/Motion-Polish | ⬜ offen | | |
 | S15 | Distribution: Icons, Portable, Updater, Release-Pipeline | ⬜ offen | | |
 | S16 | Abschluss: Final-Check, A11y-/Edge-Case-Audit, Performance, Doku, v1.0.0 | ⬜ offen | | |
 
@@ -45,7 +47,7 @@ Legende: ⬜ offen · ✅ erledigt · ⚠️ teilweise erledigt (Rest eingeplant
 2. **Umgebung prüfen:** Werkzeugversionen (§4.1), `pnpm install`, `pnpm check` muss vor Beginn grün sein. Ist es rot, reparierst du das zuerst und dokumentierst es als 🔧.
 3. **Umsetzen:** alle Aufgaben des Schritts, Tests parallel schreiben. Bibliotheksversionen und APIs gegen die aktuelle Doku prüfen – der Plan nennt bewusst kaum Versionsnummern.
 4. **Verifizieren:** Quality-Gates (§0.5), Akzeptanzkriterien, bei UI-Schritten die Design-Checkliste (§3.11) und Screenshot-Prüfung im Browser-Demo-Modus (`pnpm test:ui`, Screenshots unter `test-results/screens/` ansehen).
-5. **Plan fortschreiben:** Checkboxen abhaken, Statusübersicht aktualisieren, Erledigt-Block ausfüllen (§0.6), neue Entscheidungen in §1 anhängen (fortlaufend, nächste freie Nummer **D59**), spätere Schritte anpassen falls nötig (markiert mit `✎ S1x:`), Ideen ins Backlog (§6, nächste freie Nummer **B34**).
+5. **Plan fortschreiben:** Checkboxen abhaken, Statusübersicht aktualisieren, Erledigt-Block ausfüllen (§0.6), neue Entscheidungen in §1 anhängen (fortlaufend, nächste freie Nummer **D60**), spätere Schritte anpassen falls nötig (markiert mit `✎ S1x:`), Ideen ins Backlog (§6, nächste freie Nummer **B38**).
 6. **Committen** (§0.7): genau ein Commit auf `main` mit Code **und** Plan-Update.
 7. **Berichten:** kurze Zusammenfassung an den Nutzer – was gebaut wurde, was abweicht, was als Nächstes kommt und was der Nutzer ggf. selbst tun muss (z. B. API-Schlüssel, GitHub-Secrets, Signaturschlüssel sichern).
 
@@ -137,7 +139,7 @@ Typen: `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `build`, `ci`, `chore`
 
 ## 1. Leitentscheidungen
 
-Kompakte Übersicht der aktiven Entscheidungen; ausführliche Fassungen mit Begründung und Messwerten stehen im Archiv (§1 dort). Neue Entscheidungen fortlaufend anhängen (**ab D58**), ersetzte nicht löschen, sondern markieren. Bei Konflikt zwischen Kurzfassung und Archiv-Langfassung gilt die Langfassung, außer eine spätere D-Nummer ersetzt sie ausdrücklich.
+Kompakte Übersicht der aktiven Entscheidungen; ausführliche Fassungen mit Begründung und Messwerten stehen im Archiv (§1 dort). Neue Entscheidungen fortlaufend anhängen (**ab D60**), ersetzte nicht löschen, sondern markieren. Bei Konflikt zwischen Kurzfassung und Archiv-Langfassung gilt die Langfassung, außer eine spätere D-Nummer ersetzt sie ausdrücklich.
 
 | ID | Entscheidung (Kurzfassung) | Seit |
 |---|---|---|
@@ -199,6 +201,7 @@ Kompakte Übersicht der aktiven Entscheidungen; ausführliche Fassungen mit Begr
 | D56 | Build/Check: `lwh-core` + Audio-/DSP-Crates mit opt-level 2 in Dev/Test, `src-tauri` nur `rlib`, Mock/Demo lazy, `pnpm check` = `scripts/check.mjs` (parallel, Caches in `.cache/`), Vitest `vmThreads`. ✎ S14c: `check:rust:no-ml` statt ML-Sonderweg, ein CI-Job `rust`. | S14b |
 | D57 | **Plan v2:** Plan v1.0 (S00–S14c) unverändert nach `docs/archive/lwh_umsetzungsplan.md` verschoben und von Prettier ausgenommen; der Root-Plan ist kompakt (Kurzübersicht, Übergabewissen, aktive Entscheidungen, Referenzen) und plant nur noch offene Schritte ausführlich. Zwei Zwischenschritte vor S15: S14d (KI-Anbieter live verifizieren) und S14e (UI-Review mit Umsetzung). | Plan-Reorg |
 | D58 | **KI-Provider-Profile ohne Schemawechsel** (S14d, live verifiziert 2026-12-10): Eigenheiten je Anbieter+Modell stehen zentral in `ai/profiles.rs`, erkannt über `AiProviderKind` + Host der Basis-URL + Modellmuster (OpenAI-Reasoning: kein `temperature`, `max_completion_tokens`; Z.ai: Temperatur 0..1, `max_tokens`, JSON-Mode, `thinking:disabled` + `reasoning_effort:low`; Meta/Muse: OpenAI-kompatibel, JSON-Mode; Experiential/Ollama: prompt-only-JSON). Gelernte Parameter-Ablehnungen (400) merkt sich der Service je Provider+Modell für die Sitzung (max. 2 begrenzte Fallbacks). Kein neues Feld an `AiProviderConfig`; einziger IPC-Zuwachs: `AiTestResult.modelListAvailable/configuredModelListed`. Gemeinsamer Codepfad für App + Live-Harness: `ai::runner` (Commands sind dünne Wrapper). | S14d |
+| D59 | **UI-Review-Werkzeuge & Text-Passform-Regeln** (S14e1, 2026-12-10): Volle Review-Matrix als statischer Build (`pnpm test:ui:review`, `e2e/ui-review.spec.ts`, ~38 Szenen × Größen × Projekte) + Overflow-Detektor (`e2e/helpers/overflow.ts`, Allowlist mit Begründung); Kern-Reggressionen kompakter in `pnpm test:ui` (`e2e/text-fit.spec.ts`). Worst-Case-Daten als `?demo=worst` nur im Mock. Verbindliche Layout-Regeln: Dialoge/Popover/Menüs/Selects nie höher als das Fenster (verfügbare Höhe + Scrollen); Select-Auslöser einzeilig mit `title` (Volltext erreichbar); Timeline-Höhenobergrenze `timelineHeightCap`; Einstellungsfenster wächst mit `uiScale` (≤ 92 % des Arbeitsbereichs); `keyring` nur mit Plattform-Features (`windows-native`, `apple-native`, `linux-native`) – ohne sie war der Schlüssel-Speicher ein flüchtiger In-Memory-Mock. Token-Nutzung per Test abgesichert (`src/styles/token-usage.test.ts`). | S14e1 |
 
 ---
 
@@ -220,7 +223,7 @@ Die vollständige Zielarchitektur (Diagramm, Repository-Struktur, Domänenmodell
 | KI (Rust) | `src-tauri/src/ai/{mod,providers,service,parse,prompts,check,keys}.rs`, `src-tauri/src/commands/ai.rs` |
 | KI (Frontend) | `src/lib/ai/{provider-presets,context,insert}.ts`, `src/store/aiStore.ts`, `src/features/inspector/AiTab.tsx`, KI-Bereich `AiPane` in `src/features/settings/SettingsApp.tsx` |
 | UI-Oberflächen | `src/features/{welcome,shell,timeline,transport,editor,inspector,karaoke,stage,settings,export,grid,structure,takes,shortcuts,project,import}/`, `src/components/ui/` |
-| E2E | `playwright.config.ts` (Viewport 1280 × 800, Projekte `dark-de`/`light-de`/`dark-en`/`light-en`, Webserver `pnpm dev` auf Port 1420), `e2e/shell.spec.ts` (19 Szenarien × 4 = 76); Demo-URLs `/?demo=1`, `&tempoMap=1`, `&platform=windows|macos`, Einstellungen `/#/settings` |
+| E2E | `playwright.config.ts` (Viewport 1280 × 800, Projekte `dark-de`/`light-de`/`dark-en`/`light-en`, Webserver `pnpm dev` auf Port 1420): `e2e/shell.spec.ts` + `e2e/text-fit.spec.ts` (Text-Passform-Regressionen, ✎ S14e1) = 116 Tests in `pnpm test:ui`; volle Review-Matrix `e2e/ui-review.spec.ts` separat per `pnpm test:ui:review` (`playwright.review.config.ts`, statischer Build auf Port 1421, ✎ S14e1, D59). Demo-URLs `/?demo=1`, `&tempoMap=1`, `&platform=windows|macos`, `?demo=worst` (Worst-Case-Daten, ✎ S14e1), Einstellungen `/#/settings` |
 | Distribution (S15) | `src-tauri/tauri.conf.json`, `src-tauri/icons/`, `src-tauri/Info.plist`, `.github/workflows/ci.yml`, `docs/THIRD_PARTY_NOTICES.md` |
 
 ### 2.3 Domänenmodell (Kern)
@@ -397,7 +400,7 @@ Kontraste (automatisiert getestet): text-1 ≥ 11,6:1 · text-2 ≥ 6,0:1 · tex
 - [ ] Keine React-Renders pro Frame bei zeitgetriebenen Elementen
 - [ ] Texte DE + EN, Verben auf Buttons, Fehler mit Lösungsweg
 - [ ] Kompakte Fensterbreite (≈ 1000 px) und 200 % Oberflächengröße geprüft
-- [ ] ✎ Plan v2: Kein abgeschnittener, überlaufender oder gequetschter Text in DE **und** EN (Overflow-Prüfung aus S14e grün; beabsichtigtes Kürzen nur mit Ellipse + Tooltip/vollem Text erreichbar)
+- [ ] ✎ Plan v2: Kein abgeschnittener, überlaufender oder gequetschter Text in DE **und** EN (Overflow-Prüfung aus S14e grün; beabsichtigtes Kürzen nur mit Ellipse + Tooltip/vollem Text erreichbar) ✎ S14e1: Detektor `e2e/helpers/overflow.ts`; Regressionen in `pnpm test:ui` (`e2e/text-fit.spec.ts`), volle Matrix `pnpm test:ui:review`
 - [ ] Wenn verfügbar: Review mit `/apple-design` und `/emil-design-eng` (bzw. deren Regeln unter `~/.claude/skills/`)
 
 ---
@@ -439,7 +442,7 @@ Jede KI prüft die Versionen zu Beginn erneut und notiert Abweichungen im Erledi
 
 - **Frontend:** React 19, Vite 8 (Rolldown), TypeScript 6.0, Tailwind v4, radix-ui, cva/clsx/tailwind-merge, lucide-react, zustand, i18next/react-i18next, CodeMirror 6, sonner, pdf-lib + fontkit (lazy), `@tauri-apps/api` + Plugins (dialog, log; S15: updater, process, opener).
 - **Frontend-Dev:** Vitest, Testing Library, jsdom, fast-check, ESLint 9 (typescript-eslint, react-hooks, jsx-a11y, i18next), Prettier, Playwright.
-- **Rust:** tauri 2 (+ Plugins), serde, thiserror, anyhow, uuid, time, blake3, symphonia 0.6 (+ libopus-Adapter), rubato, cpal, hound, realfft/rustfft, unicode-*, reqwest 0.12 (rustls, stream), futures-util, tokio, keyring 3, zip, lru, specta/tauri-specta, rtrb, `ort` =2.0.0-rc.15 (Feature `ml`, Standard), sha2.
+- **Rust:** tauri 2 (+ Plugins), serde, thiserror, anyhow, uuid, time, blake3, symphonia 0.6 (+ libopus-Adapter), rubato, cpal, hound, realfft/rustfft, unicode-*, reqwest 0.12 (rustls, stream), futures-util, tokio, keyring 3 (Features `windows-native`, `apple-native`, `linux-native` – ohne Plattform-Feature fällt der Speicher auf einen flüchtigen In-Memory-Mock zurück, ✎ S14e1/D59; persistenter Linux-Store 🔧 S15, B34), zip, lru, specta/tauri-specta, rtrb, `ort` =2.0.0-rc.15 (Feature `ml`, Standard), sha2.
 - **Ausgeschlossen:** GPL-Crates/-Daten, aubio-rs, Online-CDNs, Telemetrie-SDKs.
 
 ### 4.5 Lizenzen & Drittanbieter-Daten
@@ -500,6 +503,13 @@ Stand nach S14c: Vitest 60 Dateien / 506 Tests · Rust 239 aktive Tests + 1 igno
 - Take-Dateien nie direkt löschen: `deleteTake` + `endTakesSession`/`noteTakesSaved` (`features/takes/takes-actions.ts`).
 - Analyse-Caches nur über `beat_this::grid_cache_file_name(hash, method)` und `structure_cache_file_name_for(hash, grid)`; neue ML-Modelle = Eintrag in `MlModelVariant::info()` mit commit-gepinnter URL + SHA-256 + Größe, `ML_ALGO_VERSION` erhöhen.
 - Lexikon-/Synonymdaten nur über `tools/lexicon/build.py` (feste Commits, `--check`) + `THIRD_PARTY_NOTICES`.
+
+**UI-Review & Text-Passform (✎ S14e1, D59)**
+- Volle Review-Matrix: `pnpm test:ui:review` (~38 Szenen, Größen 1280/1000/960×640 + Oberflächengrößen 100–200 % + Einstellungs-/Bühnenfenster, 4 Projekte; statischer Build auf Port 1421, Screenshots + Befunde unter `test-results/review/`). Kern-Regressionen kompakt in `pnpm test:ui` (`e2e/text-fit.spec.ts`). Nach UI-Änderungen beide laufen lassen; Screenshots ansehen.
+- Overflow-Detektor `e2e/helpers/overflow.ts` (Kategorien clipped/spill/ellipsis/placeholder/overlap, Allowlist `OVERFLOW_ALLOWLIST` nur mit Begründung). Neue bewusste Kürzungen brauchen Ellipse + `title`/Volltext.
+- Layout-Regeln (D59): Dialoge (`Dialog.tsx`), Popover, Menüs und Selects begrenzen Höhe/Breite aufs Fenster und scrollen (`--radix-*-available-height`, `max-h-[min(calc(100vh-24px),…)]`); Select-Auslöser immer einzeilig (`truncate` + `title` auf dem Auslöser); Timeline-Höhe über `timelineHeightCap` (`features/shell/layout.ts`, kein Editor-Platzverlust bei 200 %); Einstellungsfenster skaliert mit `uiScale` (`windows.rs::settings_window_size`, ≤ 92 % Arbeitsbereich).
+- Worst-Case-Demo: `?demo=worst` (`src/lib/demo/worst-case.ts`, nur Mock, nie Produktions-Bundle) – lange Namen/Zeilen, Emoji/CJK, lange Geräte-/Modellnamen; S16 nutzt dieselben Daten.
+- Token-Disziplin: Tailwind-Reset auf `--lwh-*` – Default-Klassen (`rounded`, `shadow-sm`, `text-xs`, `animate-spin` …) sind wirkungslos; `src/styles/token-usage.test.ts` verbietet sie und prüft, dass `animate-*`/`text-*` im Theme existieren. i18n-Längenreport: `pnpm i18n:lengths`.
 
 **KI-Stand (✎ S14d: live verifiziert, D58)**
 - Rust: `ai::{AiProviderConfig, AiProviderKind, AiRunRequest, AiTask}`; `ai::profiles::profile_for` (Eigenheiten je Provider+Modell, s. D58); `ai::providers::{ProviderAdapter, adapter_for, gemini_chat_url}` mit klassifizierten Stream-Deltas (Text/Reasoning/Error); `ai::service::AiService::{stream_chat, list_models}` mit `ChatCall` (Ausgabelimit, Leerlauf-Timeout 90 s), `send_with_retry` (max. 3 Versuche, `retry-after` ≤ 30 s) plus begrenzten 400-Parameter-Fallbacks mit Sitzungs-Gedächtnis (`LearnedCaps`), `validate_base_url`, `redact`, `classify_status`/`classify_stream_error` (auch Körper-Codes: `model_not_found`, „Unknown Model“, `invalid_api_key`, Quota-Codes); `ai::prompts::build_messages` + `PROMPT_VERSION` 2; `ai::parse::{extract_suggestions_report, strip_think_blocks}` (inkl. Trunkat-Salvage); `ai::check::enrich_suggestions`; `ai::keys::resolve_key_store` (Keyring/Datei/Memory). Client: Connect-Timeout 15 s, Gesamt-Timeout 240 s.
@@ -617,7 +627,7 @@ Die Vorlage nennt Basis-URLs und Modelle; ob die Endpunkte genau so funktioniere
 
 **Ziel:** Systematisches UI-/UX-Review der **gesamten** App mit anschließender direkter Umsetzung der Verbesserungen: Texte passen in DE und EN bei jeder unterstützten Breite und Oberflächengröße, Abläufe sind ohne Erklärung verständlich, Zustände sind eindeutig, Bewegung und Details sind poliert – überprüft per Screenshots und abgesichert durch Regressionstests.
 **Voraussetzungen:** S14d (die neuen KI-Einstellungen/Presets werden mitgeprüft).
-**Aufteilung:** Bei Bedarf in **S14e1** (Werkzeuge + Review-Befunde + Critical/High-Fixes) und **S14e2** (Medium-Fixes, Microcopy, Motion-Polish, Onboarding-Hinweise) teilen (§0.8).
+**Aufteilung (§0.8, erfolgt):** **S14e1** = Werkzeuge + Review-Befunde + Critical-/High-/Medium-Fixes (✅ 2026-12-10, s. u.); **S14e2** = Onboarding-Hinweise, Microcopy-/Terminologie-Liste, Zustandsinventar, übrige Low-/Motion-Punkte (⬜, s. u.). Der Prüfumfang oben gilt für beide Teile.
 
 **Prüfumfang (Oberflächen)**
 
@@ -632,34 +642,89 @@ Die Vorlage nennt Basis-URLs und Modelle; ob die Endpunkte genau so funktioniere
 | Bühnenfenster | Text-Skalierung, lange Zeilen, Einzähler, leerer Zustand |
 | Dialoge & Overlays | Export (alle Formate/Vorschau), Ungesichert-Abfrage, Analyse-überschreibt-Abfrage, Tastenkürzel-Übersicht, Raster-Popover, Kontextmenüs, Tooltips, Toasts (Erfolg/Fehler/Hintergrund), Comboboxen/Selects (lange Einträge) |
 
+#### S14e1 – Review-Werkzeuge + Critical-/High-/Medium-Fixes
+
 **Pflicht-Skills & Kriterien**
-- [ ] `/apple-design` (Berichtsformat des Skills) und `/emil-design-eng` (Before/After/Why-Tabelle) über alle Oberflächen; bei Bedarf `/accessibility-review` (WCAG 2.1 AA), `/break-ui` (Worst-Case-Daten) und `/design-system` (Token-Audit: hart kodierte Werte, Benennung, Varianten) – jeweils abgeglichen mit §3 und §3.11. Befunde mit Schweregrad (Critical/High/Medium/Low), Ort und Fix-Status im Erledigt-Block.
-- [ ] **Text-Passform & Overflow-Check:** alle Texte in **DE und EN** (besonders lange deutsche Beschriftungen) in Textboxen, Inputs, Comboboxen/Selects, Buttons, Chips, Badges, Popovers, Dialogen, Tabs, Tooltips, Toasts, Menüs – bei Standardbreite (1280 px), kompakter Breite (~1000 px), Mindestgröße (960 × 640), Oberflächengröße **100 %, 125 %, 150 %, 175 %, 200 %** (`uiScale`) sowie hell und dunkel. Kein Abschneiden, Überlaufen, Überlappen oder gequetschtes Layout; beabsichtigtes Kürzen nur mit Ellipse und erreichbarem Volltext (Tooltip/`title`/Detailansicht).
-- [ ] **Intuitivität & Verständlichkeit:** Microcopy nach §3.10 (Studio-Ton, kein Technik-Jargon – besonders KI-Einstellungen, ML-Bereich, Audio-/Aufnahme-Einstellungen, Fehlermeldungen); eindeutige Empty-/Loading-/Error-/Disabled-Zustände (Inventartabelle je Oberfläche); selbsterklärende Labels, Tooltips und Affordanzen (deaktivierte Elemente erklären, warum); saubere visuelle Hierarchie (eine Primäraktion je Bereich).
-- [ ] **Design- & Motion-Polish:** Abstände im 4-px-Raster, Ausrichtung, Kontraste, Fokusführung und -reihenfolge, Hover-/Pressed-States, zurückhaltende Übergänge nach §3.7; `prefers-reduced-motion` und `prefers-contrast: more` geprüft.
+- [x] `/apple-design` und `/emil-design-eng` (Before/After) über alle Oberflächen; `/break-ui` über `?demo=worst`; Token-Audit als `token-usage.test.ts` – jeweils abgeglichen mit §3 und §3.11. Befunde mit Schweregrad, Ort und Fix-Status in der Tabelle im Erledigt-Block.
+- [x] **Text-Passform & Overflow-Check:** alle Texte in **DE und EN** bei 1280 px, ~1000 px, 960 × 640, Oberflächengröße **100–200 %** (`uiScale`) sowie hell und dunkel (Matrix `pnpm test:ui:review`, 988/988 ohne Befunde außerhalb der Allowlist). Beabsichtigtes Kürzen nur mit Ellipse und erreichbarem Volltext (`title`).
+- [ ] **Intuitivität & Verständlichkeit:** Microcopy nach §3.10 und Zustandsinventar je Oberfläche → **S14e2**. In S14e1 erledigt: deaktivierte KI-Aktionen erklären den Grund (`title`), mehrdeutige Vorlagen-Beschriftung durch „Neu aus Vorlage“ ersetzt, Jargon-Überschrift „(ML)“ entfernt.
+- [x] **Design- & Motion-Polish (Audit):** `motion.css` gegen §3.7 geprüft (kein `transition: all`/`ease-in`, keine Animation auf Tastaturaktionen, Reduced-Motion-Pfade vorhanden) – keine Abweichungen; visuelle Polish-Fixes in der Befundtabelle. Neue Animationen weiterhin nur mit Zweck (§3.7).
 
 **Aufgaben – Werkzeuge**
-- [ ] Review-Szenario `e2e/ui-review.spec.ts` (eigener Befehl, z. B. `pnpm test:ui:review`; nicht Teil des schnellen `pnpm test:ui`, falls zu langsam): fährt alle Oberflächen aus der Tabelle an und speichert Screenshots je Projekt (hell/dunkel × DE/EN) für 1280 px, ~1000 px, 960 × 640 und die Oberflächengrößen. Oberflächengröße im Browser-Demo als entsprechend verkleinerter CSS-Viewport emulieren (z. B. 1280 / 1,5 bei 150 %, wie im bestehenden 200-%-Szenario) und zusätzlich nativ in `pnpm tauri dev` mit echtem `uiScale` stichprobenartig prüfen.
-- [ ] Automatischer Overflow-Detektor als Playwright-Helfer (z. B. `e2e/helpers/overflow.ts`): findet sichtbare Elemente mit Text, deren `scrollWidth`/`scrollHeight` die Box überschreitet, die von Geschwistern/Rändern abgeschnitten werden oder deren Text ohne Ellipse/Tooltip gekürzt ist; Allowlist für beabsichtigte Fälle (mit Begründung). Wird in den Review-Szenarien ausgewertet und als Regressionstest für die Kernoberflächen (DE, kompakt, 200 %) in `pnpm test:ui` übernommen.
-- [ ] Worst-Case-Demo-Daten für die Text-Passform (z. B. `?demo=worst`): sehr lange Projekt-, Sektions- und Anbieternamen, lange Zeilen, viele Sektionen, Emoji/CJK, lange Gerätenamen und Modell-IDs – im MockBackend, nie im Produktions-Bundle. S16 nutzt dieselben Daten für die Edge-Case-Prüfung weiter.
-- [ ] i18n-Längenreport (Skript oder Test): Schlüssel, deren DE-Text deutlich länger als EN ist bzw. absolute Grenzen in engen Controls überschreitet – als Prüfliste für die Screenshots.
+- [x] Review-Szenario `e2e/ui-review.spec.ts` per `pnpm test:ui:review` (eigener statischer Build, Port 1421; nicht Teil von `pnpm test:ui`): ~38 Szenen über alle Oberflächen, Screenshots je Projekt (hell/dunkel × DE/EN) für 1280 px, ~1000 px, 960 × 640, Oberflächengrößen 100–200 % (CSS-Viewport-Emulation), Einstellungs- und Bühnenfenster. Zusätzlich nativ in `pnpm tauri dev` mit echtem `uiScale` geprüft (100/150/200, Laufzeit-Systemwechsel).
+- [x] Automatischer Overflow-Detektor `e2e/helpers/overflow.ts` (clipped/spill/ellipsis/placeholder/overlap; Allowlist mit Begründung): wird in der Review-Matrix ausgewertet und als kompakte Regression in `e2e/text-fit.spec.ts` (Teil von `pnpm test:ui`) übernommen.
+- [x] Worst-Case-Demo-Daten `?demo=worst` (`src/lib/demo/worst-case.ts`, nur MockBackend, nie im Produktions-Bundle): sehr lange Projekt-, Sektions- und Anbieternamen, lange Zeilen, 24 Sektionen, Emoji/CJK, lange Geräte- und Modellnamen. S16 nutzt dieselben Daten weiter.
+- [x] i18n-Längenreport `pnpm i18n:lengths` (`scripts/i18n-lengths.mjs`): DE-≥1,4×-EN-Vergleich + Budgets für enge Controls. Ergebnis: 2 Überschreitungen (`rhymeKind.identical`, `settings.ai.modelPlaceholder`) → Prüfliste in S14e2.
 
 **Aufgaben – Umsetzung**
-- [ ] Alle Critical-, High- und Medium-Befunde beheben; Low-Befunde beheben oder begründet ins Backlog (§6, ab B33).
-- [ ] Layout-Fixes bevorzugt strukturell (flexibles Umbrechen, `min-width: 0`, Zeilenumbruch statt fester Breiten, kürzere aber klare Formulierungen in **beiden** Sprachen) statt Schriftverkleinerung.
-- [ ] Microcopy-Überarbeitung in `de.json`/`en.json` (Schlüsselparität bleibt; Terminologie-Liste „gleiche Aktion = gleiches Wort“ im Erledigt-Block).
-- [ ] Zustände vervollständigen, wo das Inventar Lücken zeigt (z. B. Empty-States mit nächster Aktion, Fehler mit Lösung, Ladezustände ohne Layoutsprung).
-- [ ] ✎ Plan v2 (aus S16 vorgezogen): Onboarding ohne modale Tour – drei kurze Hinweise auf dem Willkommensbildschirm, kontextuelle Tipps beim ersten Auftreten (z. B. „BPM falsch? × 2 / ÷ 2 oder Tap-Tempo“), abschaltbar (Einstellung + „Tipps zurücksetzen“).
-- [ ] Bewegung: Abweichungen von §3.7 korrigieren (z. B. Animation auf Tastaturaktionen, `transition: all`, fehlende Reduced-Motion-Pfade); keine neuen Animationen ohne Zweck.
-- [ ] Regressionstests für jedes behobene UI-Problem (Testing Library für Logik/Zustände/ARIA, Playwright-Overflow-Assertions für Layout); Token-Kontrast-Test grün; bei neuen Tokens Kontraste messen und in §3.4 nachtragen.
+- [x] Alle Critical-, High- und Medium-Befunde behoben (Tabelle im Erledigt-Block); Low-Befunde behoben oder → S14e2/Backlog.
+- [x] Layout-Fixes strukturell (Umbruch, `min-width: 0`, Fenster-Begrenzung + Scrollen, Höhenobergrenzen, kürzere Formulierungen in **beiden** Sprachen) statt Schriftverkleinerung.
+- [x] Regressionstests für jeden Fix (Unit: Select, Reim-Filter, KI-Deaktiviert-Grund, Timeline-Kappe, Token-Nutzung, Fenstergröße, Keyring-Persistenz; E2E: `text-fit.spec.ts`); Token-Kontrast-Test grün; keine neuen Tokens nötig.
 
 **Akzeptanzkriterien**
-- [ ] Overflow-Detektor meldet auf der gesamten Review-Matrix keine Befunde außerhalb der begründeten Allowlist.
-- [ ] Keine offenen Critical-/High-/Medium-Befunde aus `/apple-design`, `/emil-design-eng` und ggf. `/accessibility-review`; Befundliste mit Before/After im Erledigt-Block.
-- [ ] Screenshots hell/dunkel × DE/EN × Breiten × Oberflächengrößen angesehen; nativer Check in `pnpm tauri dev` (Windows, `uiScale` 100/150/200, kompaktes Fenster, Systemwechsel hell/dunkel zur Laufzeit) ohne Konsolenfehler.
-- [ ] `pnpm check` und `pnpm test:ui` grün; Design-Checkliste §3.11 vollständig bestätigt.
+- [x] Overflow-Detektor meldet auf der gesamten Review-Matrix keine Befunde außerhalb der begründeten Allowlist (988/988).
+- [x] Keine offenen Critical-/High-/Medium-Befunde aus `/apple-design`, `/emil-design-eng` und `/break-ui`; Befundliste mit Before/After im Erledigt-Block.
+- [x] Screenshots hell/dunkel × DE/EN × Breiten × Oberflächengrößen angesehen; nativer Check in `pnpm tauri dev` (Windows, `uiScale` 100/150/200, kompaktes Fenster, Systemwechsel hell/dunkel zur Laufzeit) ohne Konsolenfehler.
+- [x] `pnpm check` und `pnpm test:ui` grün; Design-Checkliste §3.11 vollständig bestätigt.
 
-**Commit:** `feat(S14e): ui review fixes for text fit, clarity and polish` (bei Aufteilung je Teilschritt ein Commit)
+**Commit:** `feat(S14e1): ui review tooling and text-fit fixes`
+
+> **Status:** ✅ erledigt (Teil 1 von 2 – S14e2 offen) · **Datum:** 2026-12-10 · **Ausgeführt von:** Muse Ember 1.1 (Muse Code) · **Commit:** `feat(S14e1): ui review tooling and text-fit fixes`
+>
+> **Zusammenfassung:** Vollständiges UI-Review aller Oberflächen (DE/EN, 1280/~1000/960×640, Oberflächengrößen 100–200 %, hell/dunkel) mit eigenem Overflow-Detektor und Worst-Case-Daten (`?demo=worst`); alle Critical-/High-/Medium-Befunde behoben und per Regressionstest abgesichert – die Review-Matrix läuft mit 988/988 Tests ohne Befunde außerhalb der begründeten Allowlist. Dialoge/Popover/Menüs bleiben im Fenster und scrollen, Selects sind einzeilig mit erreichbarem Volltext, Transport/Timeline/Editor bleiben bei 200 % bedienbar, das Einstellungsfenster wächst mit der Oberflächengröße. Schwerster Fund (nativ): `keyring` ohne Plattform-Features speicherte KI-Schlüssel nur flüchtig – jetzt OS-Schlüsselbund mit Windows-Regressionstest.
+>
+> **Befunde & Fixes (Before → After):**
+>
+> | Schwere | Befund (Before) | Fix (After) | Regressionstest |
+> |---|---|---|---|
+> | Critical | Dialoge höher als das Fenster; Buttons bei 200 % unerreichbar (Export) | Dialog auf Fensterhöhe begrenzt + Scrollen (`Dialog.tsx`) | `text-fit.spec.ts` (Export bei 200 %) + Review-Matrix |
+> | Critical | Willkommen mit „Zuletzt geöffnet“ bei 200 % oben abgeschnitten (`justify-center`) | Zentrierung über `m-auto`, Scrollen von oben (`welcome-scroll`) | `text-fit.spec.ts` |
+> | Critical | Popover/Menüs/Selects liefen aus dem Fenster (Raster-Popover, Kontextmenü) | `--radix-*-available-height` + Scrollen, Breitenkappung | `text-fit.spec.ts` |
+> | Critical | Einstellungsfenster fest 640×480 → bei 200 % nur 320×240 CSS-px | Fenster wächst mit `uiScale` (≤ 92 % Arbeitsbereich, `windows.rs::settings_window_size`) | Rust (2 Fenster-Tests) |
+> | Critical | **Nativ:** `keyring` ohne Plattform-Features = In-Memory-Mock; KI-Schlüssel nach Neustart weg, nie im OS-Schlüsselbund | Features `windows-native`/`apple-native`/`linux-native` (D59) | Rust `system_store_persists_across_entries` (Windows; ohne Features rot) |
+> | High | Select-Auslöser mehrzeilig überlappend (Geräte, KI-Anbieter) | Einzeilig `truncate` + `title` = Volltext (`Select.tsx`) | Vitest (Select) + `text-fit.spec.ts` (Audio-Geräte) |
+> | High | Reim-Filter „Silbenzahl“ leer (Radix-`''`-Wert = leere Auswahl) | Sentinel `'any'` = „Beliebig“ als Standard | Vitest `RhymesTab.test` (ohne Fix rot) |
+> | High | Toolbar: langer Projekttitel drückte Raster-/Tonart-Chips aus dem Fenster | Mitte `min-w-fit` – nie schmaler als der Chip | Review-Matrix + `text-fit.spec.ts` (kompakt) |
+> | High | Transport: Zeit überlappte Loop/Metronom bei ≤ 640 CSS-px (nativ: 200 % im Standardfenster) | Positions-/Daueranzeige blendet schmal aus | `text-fit.spec.ts` (640×390) + nativer Check |
+> | High | 200 % + Mindestfenster: Timeline ließ keinen Raum für den Editor | `timelineHeightCap` (≤ 45 % über Chrome, Boden 72 px) | Vitest `layout.test` + `text-fit.spec.ts` |
+> | High | Karaoke/Bühne: 60-Zeichen-Wort lief über | `overflow-wrap: anywhere`, einspaltiges Grid; Sektionsname mit `title` | `text-fit.spec.ts` (Karaoke) |
+> | High | KI-/Reime-Tab in kurzen Fenstern unerreichbar; Editorleiste zweizeilig gequetscht | Tab-Inhalte `min-h-0` + Scrollen mit Mindesthöhen; Editor-Captions schmal ausgeblendet (Container Queries) | Review-Matrix (s200/min) |
+> | Medium | Namen hart abgeschnitten (Sidebar, Takes, verwaiste Texte, Import, Bühne) ohne Volltext | `title` mit Volltext; ScrollArea-`display:table`-Fix (`*:block!`) verhindert `truncate`-Bruch | Review-Matrix (Ellipsis-Regel) |
+> | Medium | KI-Platzhalter abgeschnitten; Wort-Popover hing hinter Aussprache-Dialog; mehrdeutiges „Anbieter“-Label; deaktivierte KI-Aktionen ohne Grund | Kürzerer Platzhalter + Beispiel-`title`; Popover bei offenem Dialog geschlossen; „Neu aus Vorlage“ mit eigenem Label; `title` nennt die fehlende Voraussetzung | Vitest `AiTab.test` + `text-fit.spec.ts` (Aussprache) |
+> | Medium | Undefinierte Theme-Klassen wirkungslos (`text-headline`, `animate-spin` ohne Drehung, `rounded`, `shadow-sm`); klassische native Scrollbalken | Theme-Einträge ergänzt (`--text-headline`, `--animate-spin` + Keyframes); Klassen ersetzt; dünne Theme-Scrollbalken | `token-usage.test.ts` |
+> | Low | Überschrift „Präzise Analyse (ML)“ (Jargon); Editor-Platzhalter „Weitere Editor-Einstellungen folgen.“ ohne Funktion | „(ML)“ entfernt; Platzhalter entfernt | Review-Matrix |
+>
+> **Abweichungen vom Plan:**
+> - 🔧 Korrektur (Critical, nativ gefunden): `keyring` 3 hat keinen Default-Store; ohne Plattform-Features fiel der System-Speicher still auf einen In-Memory-Mock zurück – alle im bisherigen Produktiv-Build gespeicherten KI-Schlüssel waren nach Neustart weg und standen nie im OS-Schlüsselbund. — Grund: Crate-Design (Plattform-Features sind opt-in); erst der native Neustart-Check machte es sichtbar. — Auswirkung: Features aktiviert (D59) + Windows-Regressionstest, der ohne Features rot ist. **Nutzer-Aktion:** bisher gespeicherte Schlüssel ggf. erneut hinterlegen (sie wurden nie persistiert). Persistenter Linux-Store (libdbus) → 🔧 S15 (B34).
+> - 🔧 Korrektur: B13 teilweise erledigt – das Einstellungsfenster wächst jetzt mit `uiScale` statt fest 640×480; die Höhenanpassung je Tab bleibt offen (B13).
+> - ✨ Verbesserung: Die Review-Matrix läuft gegen einen statischen Build (Port 1421) statt des Dev-Servers – Live-Edits können sie nicht mehr mit kaputtem Zwischenstand füllen (im Review-Lauf passiert). `pnpm test:ui:review` ist eigener Lauf (~2 min), nicht Teil von `pnpm check`.
+> - ✨ Verbesserung: Token-Nutzungstest (`token-usage.test.ts`) macht die Tailwind-Reset-Falle dauerhaft sichtbar (verbotene Default-Klassen + Existenzprüfung für `animate-*`/`text-*`).
+> - ⏩ Verschoben (Aufteilung §0.8): Onboarding-Hinweise, Microcopy-/Terminologie-Liste, Zustandsinventar und übrige Low-/Motion-Punkte → S14e2 (s. u.). — Grund: S14e1-Scope (Werkzeuge + Critical/High/Medium) füllte die Sitzung; Onboarding braucht eigene Settings-/Store-Änderungen.
+>
+> **Angepasste spätere Schritte:** S15 (🔧 persistenter Linux-Keyring-Store mit den Linux-Builds nachziehen – B34; `THIRD_PARTY_NOTICES` um keyring-Plattform-Abhängigkeiten ergänzen – B35; Fensterhöhe je Tab offen – B13); S16 nutzt `?demo=worst` + Review-Matrix fürs Delta (bereits geplant).
+> **Verifikation:** `pnpm check` ✅ (Vitest 62 Dateien / 518 Tests · Rust 267 bestanden + 2 ignorierte: Benchmark + `ai_live`-Harness) · `pnpm check:rust:no-ml` ✅ · `pnpm test:ui` ✅ (116 Tests inkl. `text-fit.spec.ts`) · `pnpm test:ui:review` ✅ (988/988, 0 Befunde außerhalb der Allowlist; Screenshots hell/dunkel × DE/EN × Größen selbst angesehen) · `pnpm i18n:lengths` ✅ (Report; 2 Budget-Überschreitungen → S14e2) · nativ in `pnpm tauri dev` ✅ (Windows/WebView2: `uiScale` 100/150/200, Systemwechsel hell/dunkel zur Laufzeit geprüft, keine Konsolenfehler) · Geheimnis-Scan über den Diff: nur synthetische Test-Schlüssel; `env/api-keys.env` nie geöffnet/gelesen.
+> **Design-Checkliste §3.11:** ✅ bestätigt (hell/dunkel inkl. Laufzeitwechsel; Kontrast-Test grün; keine Farbwerte außerhalb der Tokens; alles per Tastatur erreichbar; DE+EN; kompakt + 200 % geprüft; Overflow-Prüfung grün; Motion nach §3.7 auditiert).
+> **Bekannte Probleme / offene Punkte:** Linux-Speicher ist `linux-native` (kernel-keyutils, nicht persistent über Sitzungen hinweg) → B34/🔧 S15; der Keyring-Persistenz-Test ist `cfg(windows)` (macOS würde einen Keychain-Prompt zeigen); Worst-Case-Mock zeigt für den Demo-Take „Datei fehlt“ + `console.warn` (keine Take-Datei zur synthetischen Projekt-ID) → B37; Updates-Tab zeigt bis S15 weiterhin `comingSoon`.
+> **Hinweise für den nächsten Schritt:** S14e2 direkt im Anschluss (Onboarding, Microcopy-Liste, Zustandsinventar); danach ist die S15-Voraussetzung „UI-Stand poliert“ erfüllt. Nach jeder UI-Änderung `pnpm test:ui:review` laufen lassen und Screenshots ansehen; neue Kürzungen nur mit Ellipse + `title`.
+
+---
+
+#### S14e2 – Onboarding-Hinweise, Microcopy, Zustandsinventar & Polish-Reste
+
+**Ziel:** Verständlichkeit vervollständigen: Onboarding ohne modale Tour, einheitliche Microcopy, lückenlose Zustände je Oberfläche, verbleibende Low-/Motion-Punkte (Rest aus S14e).
+
+**Aufgaben**
+- [ ] ✎ Plan v2 (aus S16 vorgezogen): Onboarding ohne modale Tour – drei kurze Hinweise auf dem Willkommensbildschirm, kontextuelle Tipps beim ersten Auftreten (z. B. „BPM falsch? × 2 / ÷ 2 oder Tap-Tempo“), abschaltbar (Einstellung + „Tipps zurücksetzen“).
+- [ ] Microcopy-Überarbeitung in `de.json`/`en.json` nach §3.10 (Schlüsselparität bleibt), Terminologie-Liste „gleiche Aktion = gleiches Wort“ im Erledigt-Block. Bekannte Punkte aus S14e1: Jargon „Schlüssel in der Portable-Datei speichern“ (B36); i18n-Längenreport-Überschreitungen (`rhymeKind.identical` 13/12, `settings.ai.modelPlaceholder` 29 bzw. 33/28) und DE-≥1,4×-EN-Kandidaten (`grid.analyzing`, `import.stages.decoding`, `errors.aiNoKey`) in engen Controls gegenprüfen.
+- [ ] Zustandsinventar je Oberfläche (Empty/Loading/Error/Disabled) als Tabelle im Erledigt-Block; Lücken schließen (Empty-States mit nächster Aktion, Fehler mit Lösung, Ladezustände ohne Layoutsprung).
+- [ ] Verbleibende Low-Befunde aus S14e1 beheben oder begründet nach §6 verschieben; Motion: §3.7-Audit bei neuen Elementen wiederholen (keine neuen Animationen ohne Zweck).
+
+**Akzeptanzkriterien**
+- [ ] Onboarding + „Tipps zurücksetzen“ funktionieren und sind abschaltbar; keine modalen Touren.
+- [ ] Terminologie-Liste + Zustandsinventar im Erledigt-Block; keine offenen Microcopy-Lücken aus S14e1.
+- [ ] `pnpm check`, `pnpm test:ui` und `pnpm test:ui:review` grün; Design-Checkliste §3.11 bestätigt.
+
+**Commit:** `feat(S14e2): onboarding hints, microcopy and state polish`
 
 > **Status:** ⬜ offen
 
@@ -692,6 +757,7 @@ Die Vorlage nennt Basis-URLs und Modelle; ob die Endpunkte genau so funktioniere
   ✎ S12: Software-Abhängigkeiten um reqwest 0.12, keyring 3, futures-util, tokio ergänzt – Auswahlzeilen liegen vor, `cargo about` schließt ab.
   ✎ S14/S14c: Abschnitt „Präzise Analyse“ (ort, ONNX Runtime, *Beat This!*, Trainingsdaten-Hinweis) existiert; den Text „Nur in Builds mit dem Cargo-Feature `ml`“ an den Standard-Build-Umfang angleichen und die ML-Lizenzen regulär im „Über“-Fenster nennen.
   ✎ S14d: neue Abhängigkeiten aus S14d (falls hinzugekommen) aufnehmen.
+  ✎ S14e1: `keyring`-Plattform-Features sind aktiv (D59) – persistenter Linux-Store (`linux-native-sync-persistent`, braucht libdbus zur Build-Zeit) mit den Linux-Release-Builds prüfen (B34) und die Plattform-Abhängigkeiten (windows-sys, security-framework, linux-keyutils) in `THIRD_PARTY_NOTICES` eintragen (B35); Einstellungsfenster wächst mit der Oberflächengröße (≤ 92 % Arbeitsbereich) – Höhenanpassung je Tab bleibt B13.
 
 **Tests**
 - [ ] Updater-Ablauf lokal gegen ein selbst gehostetes `latest.json` (localhost) geprüft und dokumentiert; Workflow-Syntax mit `actionlint`.
@@ -756,7 +822,7 @@ Erledigte Einträge (B01, B15, B16, B18, B19, B20, B21, B22) stehen im Archiv §
 | B10 | Import eigener Wortlisten/Reimwörterbücher | Plan |
 | B11 | Stems-Trennung (Vocals aus Referenzsongs entfernen) – nur mit sauberer Lizenzlage | Plan |
 | B12 | Menü-Mnemonics unter Windows („&Datei“, Alt+D) mit eindeutigen Zugriffstasten je Sprache | aus S02 |
-| B13 | Einstellungsfenster passt seine Höhe dem aktiven Bereich an, statt bei großer Oberflächengröße zu scrollen (ggf. in S14e mitnehmen) | aus S02 |
+| B13 | Einstellungsfenster passt seine Höhe dem aktiven Bereich an, statt bei großer Oberflächengröße zu scrollen (✎ S14e1: Fenster wächst mit `uiScale`, ≤ 92 % Arbeitsbereich – Höhenanpassung je Tab offen) | aus S02 |
 | B14 | Sichtbare Warnung bei instabilem Tempo (Schwelle an echten Beats kalibrieren, Badge im Raster-Popover) | aus S05 |
 | B17 | 6/8 von 2/4 unterscheiden (ternäre Unterteilung im Onset-Muster prüfen) | aus S06c |
 | B23 | Optionales deutsches Aussprachelexikon aus Wiktionary-IPA (CC BY-SA, separate Datei) | aus S10 |
@@ -770,6 +836,10 @@ Erledigte Einträge (B01, B15, B16, B18, B19, B20, B21, B22) stehen im Archiv §
 | B31 | Strukturerkennung per ML erneut prüfen, sobald ein permissiver, ONNX-fähiger Segmentierer ohne Source-Separation existiert | aus S14 |
 | B32 | Installierte Modelle gelegentlich erneut per SHA-256 prüfen statt nur über die Dateigröße | aus S14 |
 | B33 | „Denkt nach…“ als typisiertes Stream-Event im KI-Tab anzeigen (Reasoning-Deltas aus `ai::service` statt nur Text über `Channel<String>`; braucht Event-Typ + Bindings + `aiStore`) | aus S14d |
+| B34 | Persistenter Linux-`keyring`-Store (`linux-native-sync-persistent`, braucht libdbus zur Build-Zeit) statt kernel-keyutils – mit den Linux-Release-Builds in S15 prüfen (✎ S14e1/D59) | aus S14e1 |
+| B35 | `docs/THIRD_PARTY_NOTICES.md` um die `keyring`-Plattform-Abhängigkeiten ergänzen (windows-sys, security-framework, linux-keyutils) – mit `cargo about` in S15 | aus S14e1 |
+| B36 | Microcopy: „Schlüssel in der Portable-Datei speichern“ durch Studio-Wortlaut ersetzen (Opt-in-Beschriftung) → S14e2 | aus S14e1 |
+| B37 | Worst-Case-Demo: Mock-Take ohne Datei zeigt „Datei fehlt“ + `console.warn` – Take-Fixture für `?demo=worst` im MockBackend ergänzen (nur Demo; S16) | aus S14e1 |
 
 ---
 
@@ -832,4 +902,5 @@ Frühere Einträge (S00–S14c) vollständig im Archiv §9; hier verdichtet.
 | 2026-12-10 | S11–S14 | Reime/Flow (D50), KI (D51), Takes (D52), Review S13b (D53/D54), optionale ML-Analyse (D55) |
 | 2026-12-10 | S14b, S14c | Build-/Check-/CI-Optimierung (D56) und `ml` im Standard-Build eingeschoben |
 | 2026-12-10 | S14d | KI-Anbieter live verifiziert und angepasst (D58, B33): Provider-Profile, Runner als gemeinsamer Pfad, Parameter-Fallbacks, Stream-Härtung, Live-Harness `pnpm test:ai:live`; Z.ai-/Muse-/Experiential-Eigenheiten per Mock-Tests abgesichert |
+| 2026-12-10 | S14e1 | UI-Review-Werkzeuge + Critical-/High-/Medium-Fixes (D59, B34–B37; B13 teilweise): Review-Matrix `pnpm test:ui:review` (statischer Build) + Overflow-Detektor, `?demo=worst`-Worst-Case-Daten, `text-fit.spec.ts` in `pnpm test:ui`; Dialoge/Popover/Menüs/Selects fensterbegrenzt, Selects einzeilig mit `title`, `timelineHeightCap`, Einstellungsfenster skaliert mit `uiScale`; `keyring`-Plattform-Features (Schlüssel waren flüchtig im In-Memory-Mock); Token-Nutzungstest. Rest (Onboarding, Microcopy-Liste, Zustandsinventar) → S14e2 (§0.8) |
 | 2026-12-10 | Plan-Reorg (v2.0) | Plan v1.0 unverändert nach `docs/archive/lwh_umsetzungsplan.md` verschoben (`docs/archive/` in `.prettierignore`); neuer kompakter Plan mit Kurzübersicht S00–S14c, Übergabewissen (§5.2), Entscheidungs-Kurzfassungen D01–D56 + D57, Design-Kurzreferenz, offenem Backlog, Risiken R11–R13. Neue Zwischenschritte **S14d** (KI-Provider live testen und anpassen, inkl. Secrets-Regel für `env/api-keys.env`) und **S14e** (UI-Review mit Umsetzung, Text-Passform DE/EN) vor S15; S15-Voraussetzung → S14e, Echt-Anbieter-Test (✎ S12) → S14d; Onboarding von S16 nach S14e vorgezogen; S16 auf Final-Check (S15-UI, NVDA, Worst-Case-Audio/Dateisystem, Performance, Doku, v1.0.0) fokussiert; §3.11 um den Text-Passform-Punkt ergänzt; `env/api-keys.env.example` als Vorlage versioniert, `env/*.env` gitignored |

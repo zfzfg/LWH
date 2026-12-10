@@ -21,7 +21,9 @@ export function PopoverContent({
         align={align}
         collisionPadding={8}
         className={cn(
-          'lwh-popover z-50 w-72 rounded-panel border border-line bg-overlay p-3 text-body text-fg-1 shadow-overlay outline-none',
+          'lwh-popover z-50 w-72 max-w-[calc(100vw-16px)] rounded-panel border border-line bg-overlay p-3 text-body text-fg-1 shadow-overlay outline-none',
+          // Small windows / 200 % (S14e): scroll instead of running off screen.
+          'max-h-(--radix-popover-content-available-height) overflow-y-auto overscroll-contain',
           'origin-(--radix-popover-content-transform-origin)',
           className,
         )}

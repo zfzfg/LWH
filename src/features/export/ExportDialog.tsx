@@ -64,7 +64,7 @@ function CheckboxOption({
         onChange={(event) => {
           onChange(event.target.checked);
         }}
-        className="rounded size-4 border border-line-strong accent-ink"
+        className="size-4 border border-line-strong accent-ink"
       />
       <span>{label}</span>
     </label>

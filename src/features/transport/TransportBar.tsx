@@ -184,17 +184,21 @@ export function TransportBar({ project }: { project: Project }) {
           <span ref={elapsedRef} className="text-fg-1">
             {formatTime(0, i18n.language, { fraction: true })}
           </span>
-          <span className="text-fg-3">
+          {/* Narrow windows / 125–200 % (S14e): bar position, beat dots and
+              the song length are also on the timeline and in the karaoke
+              view, so they give way (≤ 780 / 600 px) before anything overlaps
+              the controls (measured: 124 + 277 + 316 px at 100 %). */}
+          <span data-testid="transport-duration" className="text-fg-3 max-[600px]:hidden">
             {' '}
             / {formatTime(project.audio.durationSec, i18n.language)}
           </span>
         </span>
-        <span ref={positionRef} className="text-fg-2 max-[640px]:hidden">
+        <span ref={positionRef} className="text-fg-2 max-[780px]:hidden">
           {t('shell.transport.position', { bar: 1, beat: 1 })}
         </span>
         <span
           aria-hidden
-          className="flex items-center gap-1.5 max-[640px]:hidden"
+          className="flex items-center gap-1.5 max-[780px]:hidden"
           title={metronomeEnabled ? t('grid.metronome') : undefined}
         >
           {Array.from({ length: beatsPerBar }, (_, beat) => (

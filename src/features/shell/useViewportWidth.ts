@@ -11,3 +11,8 @@ function subscribe(onChange: () => void) {
 export function useViewportWidth(): number {
   return useSyncExternalStore(subscribe, () => window.innerWidth);
 }
+
+/** Current window height in CSS px (changes with window size and interface scale). */
+export function useViewportHeight(): number {
+  return useSyncExternalStore(subscribe, () => window.innerHeight);
+}

@@ -33,6 +33,15 @@
 @theme {
   /* 4-px grid in px, independent of the root font size (plan §3.6). */
   --spacing: 4px;
+
+  /* Loading spinners (buttons, re-analysis). The reset above removed Tailwind's
+     default, so `animate-spin` did nothing until S14e. Constant motion: linear. */
+  --animate-spin: spin 0.8s linear infinite;
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
 }
 
 @theme inline {
@@ -73,6 +82,9 @@
   --text-caption: var(--lwh-text-caption);
   --text-footnote: var(--lwh-text-footnote);
   --text-body: var(--lwh-text-body);
+  /* Headline = body size, semibold (plan §3.5). */
+  --text-headline: var(--lwh-text-body);
+  --text-headline--font-weight: 600;
   --text-title-3: var(--lwh-text-title-3);
   --text-title-2: var(--lwh-text-title-2);
   --text-title-1: var(--lwh-text-title-1);
@@ -139,6 +151,13 @@
 
   #root {
     height: 100vh;
+  }
+
+  /* Native scrollbars (scrolling tab panels, lists) stay thin and quiet like
+     the overlay scrollbars of the ScrollArea – no classic arrow buttons (S14e). */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--lwh-fill-pressed) transparent;
   }
 
   /* Text the user writes or may want to copy stays selectable. */

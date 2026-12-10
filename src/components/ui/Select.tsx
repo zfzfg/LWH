@@ -30,6 +30,9 @@ export function Select<T extends string>({
   disabled,
   className,
 }: SelectProps<T>) {
+  // Long values (device names, provider names) stay on one line; the full
+  // text is in the tooltip and in the open list (S14e).
+  const current = options.find((option) => option.value === value)?.label;
   return (
     <Primitive.Root
       value={value}
@@ -41,21 +44,24 @@ export function Select<T extends string>({
       <Primitive.Trigger
         id={id}
         aria-label={label}
+        title={current}
         className={cn(
-          'lwh-press inline-flex h-7 min-w-36 items-center justify-between gap-2 rounded-control border border-line-strong bg-raised pr-1.5 pl-2.5 text-body text-fg-1',
+          'lwh-press inline-flex h-7 max-w-full min-w-36 items-center justify-between gap-2 rounded-control border border-line-strong bg-raised pr-1.5 pl-2.5 text-body whitespace-nowrap text-fg-1',
           'hover:bg-fill-hover disabled:opacity-45 data-[state=open]:bg-fill-pressed',
           className,
         )}
       >
-        <Primitive.Value />
-        <Primitive.Icon>
+        <span className="min-w-0 flex-1 truncate text-left">
+          <Primitive.Value />
+        </span>
+        <Primitive.Icon className="shrink-0">
           <ChevronsUpDown className="size-3.5 text-fg-2" strokeWidth={1.75} aria-hidden />
         </Primitive.Icon>
       </Primitive.Trigger>
       <Primitive.Portal>
         <Primitive.Content
           position="item-aligned"
-          className="lwh-popover z-50 min-w-(--radix-select-trigger-width) origin-(--radix-select-content-transform-origin) overflow-hidden rounded-panel border border-line bg-overlay p-1 text-body text-fg-1 shadow-overlay"
+          className="lwh-popover z-50 max-h-(--radix-select-content-available-height) max-w-[calc(100vw-16px)] min-w-(--radix-select-trigger-width) origin-(--radix-select-content-transform-origin) overflow-hidden rounded-panel border border-line bg-overlay p-1 text-body text-fg-1 shadow-overlay"
         >
           <Primitive.Viewport>
             {options.map((option) => (
@@ -76,7 +82,9 @@ function SelectItem({ className, children, ...props }: ComponentProps<typeof Pri
       <Primitive.ItemIndicator className="absolute left-2 inline-flex">
         <Check strokeWidth={1.75} aria-hidden />
       </Primitive.ItemIndicator>
-      <Primitive.ItemText>{children}</Primitive.ItemText>
+      <span className="min-w-0 truncate">
+        <Primitive.ItemText>{children}</Primitive.ItemText>
+      </span>
     </Primitive.Item>
   );
 }

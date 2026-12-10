@@ -194,6 +194,22 @@ pub fn resolve_key_store(portable_keys: bool, file_path: &Path) -> CompositeKeyS
 mod tests {
     use super::*;
 
+    /// Regression (S14e): without the platform features `keyring` 3 uses its
+    /// in-memory mock, where a second `Entry` never sees the first one's
+    /// secret – keys were lost on every restart. Real Credential Manager only.
+    #[cfg(windows)]
+    #[test]
+    fn system_store_persists_across_entries() {
+        let provider = format!("lwh-test-{}", std::process::id());
+        let store = SystemKeyStore;
+        store.set(&provider, "not-a-real-key").unwrap();
+        // A fresh store/entry must read what the first one wrote.
+        let read = SystemKeyStore.get(&provider);
+        store.delete(&provider).unwrap();
+        assert_eq!(read.as_deref(), Some("not-a-real-key"));
+        assert_eq!(SystemKeyStore.get(&provider), None);
+    }
+
     #[test]
     fn memory_store_round_trip() {
         let store = MemoryKeyStore::default();
