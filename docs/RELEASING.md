@@ -56,7 +56,9 @@ GitHub – dort werden auch macOS/Linux erstmals gebaut, wenn du sie über
 
 ```sh
 gh secret set TAURI_SIGNING_PRIVATE_KEY < "%USERPROFILE%\.tauri\lwh-updater.key"
-gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --body ""
+# Nur bei einem Schlüssel MIT Passwort (GitHub erlaubt keine leeren Secrets;
+# ohne dieses Secret ist das Passwort leer):
+# gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 ```
 
 (PowerShell: `Get-Content $env:USERPROFILE\.tauri\lwh-updater.key -Raw | gh secret set TAURI_SIGNING_PRIVATE_KEY`.)

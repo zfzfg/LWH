@@ -75,6 +75,8 @@ jobs:
       - name: Install system libraries
         run: |
           sudo apt-get update
+          # Word splitting of the package list is intended.
+          # shellcheck disable=SC2086
           sudo apt-get install -y $LINUX_DEPS
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -107,6 +109,8 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
+          # Word splitting of the package list is intended.
+          # shellcheck disable=SC2086
           sudo apt-get install -y $LINUX_DEPS
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
