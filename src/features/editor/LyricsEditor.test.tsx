@@ -299,7 +299,7 @@ describe('LyricsEditor (S07)', () => {
 
     // Section menu clears overrides of the section.
     await user.click(screen.getByRole('button', { name: 'Options for Strophe 1' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Reset Set Line Starts' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Reset Line Starts' }));
     expect(project().sections[1]?.timing).toEqual([]);
   });
 

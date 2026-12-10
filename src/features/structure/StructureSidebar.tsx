@@ -23,6 +23,7 @@ import {
 import { IconButton } from '@/components/ui/IconButton';
 import { Progress } from '@/components/ui/Progress';
 import { ScrollArea } from '@/components/ui/ScrollArea';
+import { ContextTip } from '@/features/onboarding/ContextTip';
 import { sectionColor } from '@/features/shell/section-colors';
 import { useOptionalBackend } from '@/lib/backend';
 import { formatTime } from '@/lib/format/time';
@@ -365,6 +366,11 @@ export function StructureSidebar({ project }: { project: Project }) {
                 }}
               />
             </div>
+            {project.sections.length > 0 && (
+              <ContextTip id="structure-edit" className="mx-2 mb-2">
+                {t('tips.structure')}
+              </ContextTip>
+            )}
             {analyzing && structureProgress && (
               <div className="px-2 pb-2">
                 <p className="pb-1 text-footnote text-fg-2">

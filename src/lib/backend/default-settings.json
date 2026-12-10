@@ -28,5 +28,7 @@
   "aiDefaultProviderId": null,
   "aiPortableKeys": false,
   "mlAnalysisEnabled": false,
-  "mlModelVariant": "small0"
+  "mlModelVariant": "small0",
+  "tipsEnabled": true,
+  "dismissedTips": []
 }

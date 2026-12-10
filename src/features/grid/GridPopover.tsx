@@ -32,6 +32,7 @@ import {
   withSegmentBpm,
 } from '@/lib/grid/grid-math';
 import { useBackend } from '@/lib/backend';
+import { ContextTip } from '@/features/onboarding/ContextTip';
 import type { Project } from '@/lib/project/types';
 import { useCommand, useCommandBus } from '@/lib/shortcuts/command-bus';
 import {
@@ -328,6 +329,7 @@ export function GridPopover({ project }: { project: Project }) {
                 )}
               </div>
               <p className="-mt-2 text-footnote text-fg-3">{t('grid.tapHint')}</p>
+              <ContextTip id="bpm-half-double">{t('tips.bpm')}</ContextTip>
 
               <div className="flex flex-col gap-1.5">
                 <Button

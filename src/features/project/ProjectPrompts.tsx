@@ -20,6 +20,7 @@ import {
   DialogTitle,
 } from '@/components/ui/Dialog';
 import { useBackend } from '@/lib/backend';
+import { usePlatform } from '@/lib/platform';
 import {
   locateMissingAudio,
   resolveAudioHashMismatch,
@@ -39,11 +40,14 @@ export function ProjectPrompts() {
   const backend = useBackend();
   const prompt = useProjectLifecycleStore((s) => s.prompt);
   const setPrompt = useProjectLifecycleStore((s) => s.setPrompt);
+  const platform = usePlatform();
   const [saving, setSaving] = useState(false);
 
   if (!prompt) return null;
 
   if (prompt.kind === 'unsaved') {
+    // Platform file wording (§3.10): Windows/Linux „Speichern“, macOS „Sichern“.
+    const suffix = platform === 'macos' ? '_mac' : '';
     const close = () => {
       if (!saving) setPrompt(null);
     };
@@ -79,8 +83,12 @@ export function ProjectPrompts() {
         }}
       >
         <AlertDialogContent>
-          <AlertDialogTitle>{t('project.unsaved.title', { name: prompt.title })}</AlertDialogTitle>
-          <AlertDialogDescription>{t('project.unsaved.description')}</AlertDialogDescription>
+          <AlertDialogTitle>
+            {t(`project.unsaved.title${suffix}`, { name: prompt.title })}
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            {t(`project.unsaved.description${suffix}`)}
+          </AlertDialogDescription>
           <AlertDialogFooter className="flex-wrap">
             <AlertDialogCancel onClick={close}>{t('project.unsaved.cancel')}</AlertDialogCancel>
             <Button
@@ -90,7 +98,7 @@ export function ProjectPrompts() {
                 void handleDiscard();
               }}
             >
-              {t('project.unsaved.dontSave')}
+              {t(`project.unsaved.dontSave${suffix}`)}
             </Button>
             <AlertDialogAction
               disabled={saving}
@@ -99,7 +107,7 @@ export function ProjectPrompts() {
                 void handleSave();
               }}
             >
-              {t('project.unsaved.save')}
+              {t(`project.unsaved.save${suffix}`)}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

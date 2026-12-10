@@ -175,7 +175,8 @@ export function WordPopover({
           onMouseEnter={onPanelPointerEnter}
           onMouseLeave={onPanelPointerLeave}
         >
-          <div className="flex flex-col gap-2">
+          {/* Reserved height: the buttons must not jump when details arrive. */}
+          <div className="flex min-h-40 flex-col gap-2">
             <p className="text-headline font-semibold break-all">
               {anchor.word}
               {rhymeGroup?.letter && (

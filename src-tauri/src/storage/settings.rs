@@ -41,6 +41,10 @@ pub const STAGE_TEXT_SCALE_RANGE: (u32, u32) = (60, 160);
 pub const FLOW_WARN_PER_SECOND_RANGE: (u32, u32) = (3, 15);
 /// Allowed manual recording compensation in milliseconds (S13).
 pub const RECORDING_OFFSET_MS_RANGE: (i32, i32) = (-2_000, 2_000);
+/// Maximum length of one dismissed-tip id in characters (S14e2).
+pub const DISMISSED_TIP_MAX_CHARS: usize = 48;
+/// Maximum number of remembered dismissed tips (S14e2).
+pub const DISMISSED_TIPS_MAX: usize = 64;
 
 /// UI language preference.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
@@ -215,6 +219,10 @@ pub struct Settings {
     #[serde(deserialize_with = "deserialize_lenient_variant")]
     #[specta(type = MlModelVariant)]
     pub ml_model_variant: MlModelVariant,
+    /// Show onboarding tips (welcome hints and first-use tips, S14e2).
+    pub tips_enabled: bool,
+    /// Contextual tips the user dismissed; each shows once until reset.
+    pub dismissed_tips: Vec<String>,
     /// Main window bounds; managed by Rust only (not part of the IPC type).
     #[specta(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -251,6 +259,8 @@ impl Default for Settings {
             ai_portable_keys: false,
             ml_analysis_enabled: false,
             ml_model_variant: MlModelVariant::Small0,
+            tips_enabled: true,
+            dismissed_tips: Vec::new(),
             window_state: None,
             stage_window_state: None,
         }
@@ -330,6 +340,12 @@ pub struct SettingsPatch {
     /// Model variant for the precise analysis (S14).
     #[specta(optional)]
     pub ml_model_variant: Option<MlModelVariant>,
+    /// Show onboarding tips on/off (S14e2).
+    #[specta(optional)]
+    pub tips_enabled: Option<bool>,
+    /// Replaces the dismissed-tips list (S14e2; sanitized in `normalized`).
+    #[specta(optional)]
+    pub dismissed_tips: Option<Vec<String>>,
 }
 
 fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
@@ -386,6 +402,23 @@ fn sanitize_providers(providers: &[AiProviderConfig]) -> Vec<AiProviderConfig> {
     out
 }
 
+/// Dismissed-tip ids (S14e2): trimmed, length-capped, deduplicated in order,
+/// at most `DISMISSED_TIPS_MAX` entries; unknown ids stay inert.
+fn sanitize_dismissed_tips(tips: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for tip in tips {
+        let tip: String = tip.trim().chars().take(DISMISSED_TIP_MAX_CHARS).collect();
+        if tip.is_empty() || out.contains(&tip) {
+            continue;
+        }
+        out.push(tip);
+        if out.len() >= DISMISSED_TIPS_MAX {
+            break;
+        }
+    }
+    out
+}
+
 fn valid_window_state(w: &WindowState) -> bool {
     [w.x, w.y, w.width, w.height].iter().all(|v| v.is_finite()) && w.width > 0.0 && w.height > 0.0
 }
@@ -418,6 +451,7 @@ impl Settings {
                 .clamp(RECORDING_OFFSET_MS_RANGE.0, RECORDING_OFFSET_MS_RANGE.1),
             ai_providers: providers,
             ai_default_provider_id: default_provider_id,
+            dismissed_tips: sanitize_dismissed_tips(&self.dismissed_tips),
             panel_layout: self.panel_layout.clamped(),
             window_state: self.window_state.filter(valid_window_state),
             stage_window_state: self.stage_window_state.filter(valid_window_state),
@@ -493,6 +527,12 @@ impl Settings {
         }
         if let Some(v) = patch.ml_model_variant {
             next.ml_model_variant = v;
+        }
+        if let Some(v) = patch.tips_enabled {
+            next.tips_enabled = v;
+        }
+        if let Some(v) = patch.dismissed_tips {
+            next.dismissed_tips = v;
         }
         next.normalized()
     }
@@ -739,6 +779,64 @@ mod tests {
         assert_eq!(loaded.ui_language, UiLanguageSetting::De);
         assert!(loaded.ml_analysis_enabled);
         assert_eq!(loaded.ml_model_variant, MlModelVariant::Small0);
+    }
+
+    #[test]
+    fn tips_default_on_and_dismissed_tips_are_sanitized() {
+        let defaults = Settings::default();
+        assert!(defaults.tips_enabled);
+        assert!(defaults.dismissed_tips.is_empty());
+        let long_id = "x".repeat(DISMISSED_TIP_MAX_CHARS + 10);
+        let many: Vec<String> = (0..(DISMISSED_TIPS_MAX + 5))
+            .map(|i| format!("tip-{i}"))
+            .collect();
+        let mut patch_tips = vec![
+            " bpm-half-double ".to_string(),
+            "bpm-half-double".to_string(),
+            String::new(),
+            "   ".to_string(),
+            long_id.clone(),
+        ];
+        patch_tips.extend(many);
+        let next = defaults.apply(SettingsPatch {
+            tips_enabled: Some(false),
+            dismissed_tips: Some(patch_tips),
+            ..SettingsPatch::default()
+        });
+        assert!(!next.tips_enabled);
+        assert_eq!(next.dismissed_tips.len(), DISMISSED_TIPS_MAX);
+        assert_eq!(next.dismissed_tips[0], "bpm-half-double");
+        assert_eq!(
+            next.dismissed_tips[1].chars().count(),
+            DISMISSED_TIP_MAX_CHARS
+        );
+        // An omitted patch field leaves the list untouched.
+        let untouched = next.apply(SettingsPatch {
+            tips_enabled: Some(true),
+            ..SettingsPatch::default()
+        });
+        assert!(untouched.tips_enabled);
+        assert_eq!(untouched.dismissed_tips, next.dismissed_tips);
+    }
+
+    #[test]
+    fn tips_fields_load_from_partial_file_and_default_when_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(
+            &path,
+            r#"{ "uiLanguage": "de", "dismissedTips": [" bpm ", "bpm", ""] }"#,
+        )
+        .unwrap();
+        let LoadOutcome::Loaded(loaded) = load(&path) else {
+            panic!("expected Loaded");
+        };
+        assert!(loaded.tips_enabled, "missing tipsEnabled defaults to on");
+        assert_eq!(loaded.dismissed_tips, vec!["bpm".to_string()]);
+        std::fs::write(&path, r#"{ "tipsEnabled": false }"#).unwrap();
+        let settings = load(&path).settings().clone();
+        assert!(!settings.tips_enabled);
+        assert!(settings.dismissed_tips.is_empty());
     }
 
     #[test]

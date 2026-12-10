@@ -1,12 +1,24 @@
-import { AlertTriangle, AudioLines, FolderOpen, RotateCcw } from 'lucide-react';
+import {
+  AlignLeft,
+  AlertTriangle,
+  AudioLines,
+  FolderOpen,
+  Keyboard,
+  RotateCcw,
+  Timer,
+  X,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
+import { IconButton } from '@/components/ui/IconButton';
 import { ImportErrorView } from '@/features/import/ImportProgressView';
+import { WELCOME_TIP_ID, isTipVisible, withTipDismissed } from '@/features/onboarding/tips';
 import { useBackend } from '@/lib/backend';
 import { usePlatform } from '@/lib/platform';
 import { executeCommand, isCommandAvailable, useCommandBus } from '@/lib/shortcuts/command-bus';
 import { useShortcutText } from '@/lib/shortcuts/format';
 import { openDemoProject, pickAndImportBeat, useAudioStore } from '@/store/audioStore';
+import { updateSettings, useSetting } from '@/store/settingsStore';
 import {
   clearRecentProjects,
   discardRecoveryEntry,
@@ -41,6 +53,11 @@ export function WelcomeScreen() {
   const clearImportError = useAudioStore((s) => s.clearImportError);
   const recents = useProjectLifecycleStore((s) => s.recents);
   const recoveries = useProjectLifecycleStore((s) => s.recoveries);
+  // Three short onboarding hints (S14e2): shown until dismissed as a whole or
+  // tips are switched off in the settings; they never sit above the actions.
+  const tipsEnabled = useSetting('tipsEnabled');
+  const dismissedTips = useSetting('dismissedTips');
+  const showWelcomeHints = isTipVisible(tipsEnabled, dismissedTips, WELCOME_TIP_ID);
   const latestRecovery = recoveries[0];
   // The demo project is a development aid: browser demo and `tauri dev` only.
   const showDemo = backend.kind === 'mock' || import.meta.env.DEV;
@@ -132,6 +149,61 @@ export function WelcomeScreen() {
                 {t('welcome.openProject')}
               </Button>
             </div>
+
+            {showWelcomeHints && (
+              <section
+                aria-label={t('tips.welcomeTitle')}
+                className="flex w-full flex-col gap-2 rounded-panel border border-line bg-surface p-3.5 text-left"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-caption font-semibold tracking-wide text-fg-2 uppercase">
+                    {t('tips.welcomeTitle')}
+                  </h2>
+                  <IconButton
+                    size="sm"
+                    label={t('tips.welcomeDismiss')}
+                    icon={<X strokeWidth={1.75} aria-hidden />}
+                    onClick={() => {
+                      void updateSettings({
+                        dismissedTips: withTipDismissed(dismissedTips, WELCOME_TIP_ID),
+                      });
+                    }}
+                  />
+                </div>
+                <ul className="flex flex-col gap-1.5">
+                  <li className="flex items-start gap-2.5">
+                    <Timer
+                      aria-hidden
+                      className="mt-0.5 size-4 shrink-0 text-ink"
+                      strokeWidth={1.75}
+                    />
+                    <span className="min-w-0 flex-1 text-footnote text-fg-2">
+                      {t('tips.welcomeTempo')}
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <AlignLeft
+                      aria-hidden
+                      className="mt-0.5 size-4 shrink-0 text-ink"
+                      strokeWidth={1.75}
+                    />
+                    <span className="min-w-0 flex-1 text-footnote text-fg-2">
+                      {t('tips.welcomeLines')}
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <Keyboard
+                      aria-hidden
+                      className="mt-0.5 size-4 shrink-0 text-ink"
+                      strokeWidth={1.75}
+                    />
+                    <span className="min-w-0 flex-1 text-footnote text-fg-2">
+                      {t('tips.welcomeKeys')}
+                    </span>
+                  </li>
+                </ul>
+              </section>
+            )}
 
             <section aria-labelledby="welcome-recent" className="flex w-full flex-col gap-2 pt-2">
               <div className="flex items-center justify-between border-b border-line pb-1">

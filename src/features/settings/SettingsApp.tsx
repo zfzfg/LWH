@@ -106,6 +106,7 @@ function GeneralPane() {
   const backend = useBackend();
   const language = useSetting('uiLanguage');
   const scale = useSetting('uiScale');
+  const tipsEnabled = useSetting('tipsEnabled');
   // Value while the thumb moves; the zoom is applied on release only.
   const [dragScale, setDragScale] = useState<number | null>(null);
   const liveScale = dragScale ?? scale;
@@ -185,6 +186,36 @@ function GeneralPane() {
             {info.paths.config}
           </p>
         )}
+      </Row>
+
+      <Row label={t('settings.general.tips')} htmlFor="settings-tips-enabled">
+        <div className="flex flex-col gap-1.5 pt-1">
+          <Switch
+            id="settings-tips-enabled"
+            checked={tipsEnabled}
+            aria-describedby="settings-tips-hint"
+            onCheckedChange={(checked) => {
+              save({ tipsEnabled: checked });
+            }}
+          />
+          <p id="settings-tips-hint" className="max-w-80 text-footnote text-fg-2">
+            {t('settings.general.tipsHint')}
+          </p>
+          <div className="flex flex-col items-start gap-1 pt-1">
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                save({ tipsEnabled: true, dismissedTips: [] });
+              }}
+            >
+              {t('settings.general.tipsReset')}
+            </Button>
+            <p className="max-w-80 text-footnote text-fg-2">
+              {t('settings.general.tipsResetHint')}
+            </p>
+          </div>
+        </div>
       </Row>
       <SaveError message={error} />
     </div>
@@ -295,6 +326,10 @@ function AudioPane() {
   const liveVolume = dragVolume ?? storedVolume;
   const [devices, setDevices] = useState<AudioDeviceInfo[]>([]);
   const [inputDevices, setInputDevices] = useState<InputDeviceInfo[]>([]);
+  // False until the first list arrives: an empty list must not read as "no
+  // device" (or make the stored device "unavailable") while still loading.
+  const [outputLoaded, setOutputLoaded] = useState(false);
+  const [inputLoaded, setInputLoaded] = useState(false);
   const [deviceError, setDeviceError] = useState<string | null>(null);
   const { save, error } = useSave();
 
@@ -308,6 +343,9 @@ function AudioPane() {
         })
         .catch(() => {
           if (active) setDevices([]);
+        })
+        .finally(() => {
+          if (active) setOutputLoaded(true);
         });
     };
     refresh();
@@ -318,6 +356,9 @@ function AudioPane() {
       })
       .catch(() => {
         if (active) setInputDevices([]);
+      })
+      .finally(() => {
+        if (active) setInputLoaded(true);
       });
     let unlisten: (() => void) | undefined;
     void backend
@@ -343,7 +384,7 @@ function AudioPane() {
     { value: DEFAULT_AUDIO_DEVICE_VALUE, label: defaultLabel },
     ...devices.map((d) => ({ value: d.id, label: d.name })),
   ];
-  if (selectedDevice && !devices.some((d) => d.id === selectedDevice)) {
+  if (outputLoaded && selectedDevice && !devices.some((d) => d.id === selectedDevice)) {
     options.push({
       value: selectedDevice,
       label: t('settings.audio.deviceUnavailable', { device: selectedDevice }),
@@ -358,7 +399,11 @@ function AudioPane() {
     { value: DEFAULT_AUDIO_DEVICE_VALUE, label: defaultInputLabel },
     ...inputDevices.map((d) => ({ value: d.id, label: d.name })),
   ];
-  if (selectedInputDevice && !inputDevices.some((d) => d.id === selectedInputDevice)) {
+  if (
+    inputLoaded &&
+    selectedInputDevice &&
+    !inputDevices.some((d) => d.id === selectedInputDevice)
+  ) {
     inputOptions.push({
       value: selectedInputDevice,
       label: t('settings.audio.deviceUnavailable', { device: selectedInputDevice }),
@@ -388,7 +433,9 @@ function AudioPane() {
           className="max-w-80 min-w-56"
         />
         <p className="max-w-80 text-footnote text-fg-2">
-          {devices.length === 0 ? t('settings.audio.noDevices') : t('settings.audio.deviceHint')}
+          {outputLoaded && devices.length === 0
+            ? t('settings.audio.noDevices')
+            : t('settings.audio.deviceHint')}
         </p>
       </Row>
 
@@ -413,7 +460,7 @@ function AudioPane() {
           className="max-w-80 min-w-56"
         />
         <p className="max-w-80 text-footnote text-fg-2">
-          {inputDevices.length === 0
+          {inputLoaded && inputDevices.length === 0
             ? t('settings.audio.noInputDevices')
             : t('settings.audio.inputDeviceHint')}
         </p>

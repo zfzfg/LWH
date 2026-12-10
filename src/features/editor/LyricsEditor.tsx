@@ -8,6 +8,7 @@ import type { Project } from '@/lib/project/types';
 import { setProjectFlowTarget } from '@/store/editor-actions';
 import { useEditorUiStore } from '@/store/editorUiStore';
 import { updateSettings, useSetting } from '@/store/settingsStore';
+import { ContextTip } from '@/features/onboarding/ContextTip';
 import { FindBar } from './FindBar';
 import { OrphanedLyrics } from './OrphanedLyrics';
 import { SectionBlock } from './SectionBlock';
@@ -80,6 +81,11 @@ export function LyricsEditor({ project }: { project: Project }) {
       <EditorBar />
       <ScrollArea className="min-h-0 flex-1">
         <div className="mx-auto flex max-w-3xl flex-col gap-8 px-6 py-6">
+          {/* Inside the scroll area: at 200 % with the find bar open there is
+              no fixed chrome height left for it (S14e2 review finding). */}
+          {sections.length > 0 && (
+            <ContextTip id="editor-lines">{t('tips.editorLines')}</ContextTip>
+          )}
           {sections.length === 0 ? (
             <p className="py-12 text-center text-body text-fg-2">
               {t('shell.editor.emptyProject')}

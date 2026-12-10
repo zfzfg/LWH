@@ -25,6 +25,22 @@ export function clamp(value: number, [min, max]: readonly [number, number]): num
   return Math.min(max, Math.max(min, Math.round(value)));
 }
 
+/** Dismissed-tip limits, mirroring Rust `sanitize_dismissed_tips` (S14e2). */
+export const DISMISSED_TIP_MAX_CHARS = 48;
+export const DISMISSED_TIPS_MAX = 64;
+
+/** Trims, caps, deduplicates (in order) and bounds a dismissed-tip list. */
+export function sanitizeDismissedTips(tips: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const raw of tips) {
+    const tip = raw.trim().slice(0, DISMISSED_TIP_MAX_CHARS);
+    if (tip === '' || out.includes(tip)) continue;
+    out.push(tip);
+    if (out.length >= DISMISSED_TIPS_MAX) break;
+  }
+  return out;
+}
+
 /**
  * Applies a patch with the same clamping as Rust (`Settings::apply`).
  * Lives here (not in the mock, plan S14b/B18) so the production settings
@@ -84,6 +100,8 @@ export function applySettingsPatch(settings: Settings, patch: SettingsPatch): Se
     aiPortableKeys: patch.aiPortableKeys ?? settings.aiPortableKeys,
     mlAnalysisEnabled: patch.mlAnalysisEnabled ?? settings.mlAnalysisEnabled,
     mlModelVariant: patch.mlModelVariant ?? settings.mlModelVariant,
+    tipsEnabled: patch.tipsEnabled ?? settings.tipsEnabled,
+    dismissedTips: sanitizeDismissedTips(patch.dismissedTips ?? settings.dismissedTips),
     flowWarnPerSecond: clamp(
       patch.flowWarnPerSecond ?? settings.flowWarnPerSecond,
       SETTINGS_LIMITS.flowWarnPerSecond,

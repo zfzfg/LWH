@@ -230,9 +230,13 @@ export function RhymesTab() {
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-3 px-2 pb-3">
           {failed ? (
-            <p className="text-footnote text-warning">{t('rhymesTab.failed')}</p>
+            <p role="alert" className="text-footnote text-warning">
+              {t('rhymesTab.failed')}
+            </p>
           ) : loading ? (
-            <p className="text-footnote text-fg-3">{t('rhymesTab.loading')}</p>
+            <p role="status" className="text-footnote text-fg-3">
+              {t('rhymesTab.loading')}
+            </p>
           ) : query.trim() === '' ? (
             <p className="pt-2 text-footnote text-fg-2">{t('rhymesTab.emptyHint')}</p>
           ) : results.length === 0 && synonyms.length === 0 ? (

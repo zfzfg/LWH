@@ -147,7 +147,7 @@
     "perfect": "Perfekt",
     "slant": "Unrein",
     "assonance": "Assonanz",
-    "identical": "Gleichlautend",
+    "identical": "Identisch",
     "none": "Keine"
   },
   "phonetics": {
@@ -289,7 +289,7 @@
       "label": "Struktur",
       "structure": "Struktur",
       "notes": "Notizen",
-      "empty": "Noch keine Sektionen.",
+      "empty": "Noch keine Sektionen. Analysiere den Beat oder füge über das Struktur-Menü eine ein.",
       "notesEmpty": "Platz für Ideen, die noch keinen Takt haben."
     },
     "inspector": {
@@ -553,6 +553,17 @@
     "demo": "Demo-Projekt ansehen",
     "dropHint": "Loslassen zum Importieren"
   },
+  "tips": {
+    "dismiss": "Tipp schließen",
+    "welcomeTitle": "Gut zu wissen",
+    "welcomeDismiss": "Hinweise ausblenden",
+    "welcomeTempo": "Tempo und Struktur erkennt LWH selbst – du kannst alles von Hand korrigieren.",
+    "welcomeLines": "1 Zeile = 1 Takt. Eine Leerzeile ist eine Pause.",
+    "welcomeKeys": "Leertaste spielt ab. Mit Strg+/ (macOS: ⌘/) siehst du alle Kürzel.",
+    "bpm": "BPM falsch? × 2, ÷ 2 oder Tap-Tempo versuchen.",
+    "editorLines": "Enter ist eine neue Zeile, eine Leerzeile ist ein Pausentakt – standardmäßig 1 Zeile pro Takt.",
+    "structure": "Doppelklick oder F2 benennt eine Sektion um. Rechtsklick zeigt alle Aktionen."
+  },
   "shortcuts": {
     "title": "Tastenkürzel",
     "filter": "Befehl suchen",
@@ -592,7 +603,11 @@
       "openLogs": "Protokollordner öffnen",
       "storage": "Speicherort",
       "portable": "Portabler Modus: Alle Daten liegen im Ordner „data“ neben LWH.",
-      "installed": "Einstellungen und Daten liegen im Benutzerprofil."
+      "installed": "Einstellungen und Daten liegen im Benutzerprofil.",
+      "tips": "Tipps anzeigen",
+      "tipsHint": "Kurze Hinweise auf dem Startbildschirm und beim ersten Gebrauch – sie blockieren nichts und lassen sich einzeln schließen.",
+      "tipsReset": "Tipps zurücksetzen",
+      "tipsResetHint": "Zeigt alle bereits geschlossenen Tipps wieder."
     },
     "editor": {
       "fontSize": "Lyrics-Schriftgröße",
@@ -666,7 +681,7 @@
       "baseUrl": "Basis-URL",
       "baseUrlHint": "Leer = Standardadresse des Anbieters. Nur HTTPS; HTTP nur auf localhost (Ollama).",
       "model": "Modell",
-      "modelPlaceholder": "Modell-ID eingeben oder laden",
+      "modelPlaceholder": "Modell-ID eingeben",
       "loadModels": "Modelle laden",
       "modelsLoaded": "{{count}} Modelle geladen.",
       "temperature": "Temperatur",
@@ -682,8 +697,8 @@
       "makeDefault": "Als Standard verwenden",
       "isDefault": "Standard",
       "removeProvider": "Anbieter entfernen",
-      "portableKeys": "Schlüssel in der Portable-Datei speichern",
-      "portableKeysHint": "Warnung: Der Schlüssel liegt dann unverschlüsselt in „data/ai-keys.json“. Nur einschalten, wenn du den Ordner geschützt aufbewahrst.",
+      "portableKeys": "Schlüssel neben LWH speichern",
+      "portableKeysHint": "Warnung: Der Schlüssel liegt dann unverschlüsselt in „data/ai-keys.json“ im Programmordner. Nur einschalten, wenn du den Ordner geschützt aufbewahrst.",
       "failed": "Das hat nicht geklappt.",
       "newFromTemplate": "Neu aus Vorlage",
       "templates": {
@@ -719,7 +734,7 @@
     "errorTitle": "„{{file}}“ konnte nicht importiert werden",
     "stages": {
       "hashing": "Datei wird geprüft…",
-      "decoding": "Audio wird dekodiert…",
+      "decoding": "Wird dekodiert…",
       "resampling": "Wiedergabe wird vorbereitet…",
       "buildingPeaks": "Wellenform wird erstellt…"
     },
@@ -747,7 +762,7 @@
     "cancelled": "Die Anfrage wurde abgebrochen.",
     "aiNotConfigured": "Die KI ist nicht eingerichtet oder ausgeschaltet. Richte sie unter Einstellungen › KI ein.",
     "aiInvalidUrl": "Die Basis-URL ist ungültig. Erlaubt ist HTTPS; HTTP nur auf localhost.",
-    "aiNoKey": "Für diesen Anbieter ist kein API-Schlüssel gespeichert. Hinterlege einen unter Einstellungen › KI.",
+    "aiNoKey": "Kein Schlüssel für diesen Anbieter gespeichert. Hinterlege einen unter Einstellungen › KI.",
     "aiUnauthorized": "Der Anbieter hat den Schlüssel abgelehnt. Prüfe den Schlüssel unter Einstellungen › KI.",
     "aiRateLimited": "Der Anbieter ist momentan überlastet oder das Limit ist erreicht. Warte einen Moment und versuch es erneut.",
     "aiOffline": "Der Anbieter ist nicht erreichbar. Prüfe Netzwerk und Basis-URL.",
@@ -828,10 +843,14 @@
     "saved": "Projekt gesichert",
     "packageExported": "Projektpaket exportiert",
     "unsaved": {
-      "title": "Änderungen an „{{name}}“ sichern?",
-      "description": "Wenn du nicht sicherst, gehen deine ungesicherten Änderungen an Text, Raster und Struktur verloren.",
-      "save": "Sichern",
-      "dontSave": "Nicht sichern",
+      "title": "Änderungen an „{{name}}“ speichern?",
+      "title_mac": "Änderungen an „{{name}}“ sichern?",
+      "description": "Wenn du nicht speicherst, gehen deine Änderungen an Text, Raster und Struktur verloren.",
+      "description_mac": "Wenn du nicht sicherst, gehen deine Änderungen an Text, Raster und Struktur verloren.",
+      "save": "Speichern",
+      "save_mac": "Sichern",
+      "dontSave": "Nicht speichern",
+      "dontSave_mac": "Nicht sichern",
       "cancel": "Abbrechen"
     },
     "missingAudio": {

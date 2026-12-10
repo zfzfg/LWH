@@ -186,6 +186,8 @@ export function TakesTab() {
   const unavailableIds = useTakesStore((s) => s.unavailableIds);
   const selectedDevice = useSetting('audioInputDevice');
   const [devices, setDevices] = useState<InputDeviceInfo[]>([]);
+  // Until the first list arrives the stored device must not read as unavailable.
+  const [devicesLoaded, setDevicesLoaded] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -196,6 +198,9 @@ export function TakesTab() {
       })
       .catch(() => {
         if (active) setDevices([]);
+      })
+      .finally(() => {
+        if (active) setDevicesLoaded(true);
       });
     void refreshTakesMix(backend);
     // The microphone opens only while this tab shows its meter (S13b).
@@ -216,7 +221,7 @@ export function TakesTab() {
     { value: DEFAULT_INPUT_DEVICE_VALUE, label: defaultLabel },
     ...devices.map((d) => ({ value: d.id, label: d.name })),
   ];
-  if (selectedDevice && !devices.some((d) => d.id === selectedDevice)) {
+  if (devicesLoaded && selectedDevice && !devices.some((d) => d.id === selectedDevice)) {
     inputOptions.push({
       value: selectedDevice,
       label: t('settings.audio.deviceUnavailable', { device: selectedDevice }),

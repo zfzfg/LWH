@@ -109,6 +109,50 @@ describe('settings window', () => {
     });
   });
 
+  it('does not claim "no device" while the device list is still loading (S14e2)', async () => {
+    const backend = new MockBackend({
+      window: 'settings',
+      settings: { settingsPane: 'audio' },
+    });
+    let resolveDevices:
+      ((list: Awaited<ReturnType<MockBackend['getAudioDevices']>>) => void) | undefined;
+    vi.spyOn(backend, 'getAudioDevices').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveDevices = resolve;
+        }),
+    );
+    await renderSettings(backend);
+    expect(await screen.findByRole('combobox', { name: 'Output Device' })).toBeInTheDocument();
+    // Before the list arrives the pane must show the neutral hint, not the
+    // "no device found" empty state (red without the loaded flag).
+    expect(screen.queryByText(/No audio output device detected/)).not.toBeInTheDocument();
+    resolveDevices?.([{ id: 'mock-headphones', name: 'Headphones (Demo)', isDefault: true }]);
+    expect(await screen.findByText(/Disconnecting an active device/)).toBeInTheDocument();
+  });
+
+  it('shows the tips switch and reset in the General pane (S14e2)', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({
+        window: 'settings',
+        settings: { tipsEnabled: true, dismissedTips: ['bpm-half-double'] },
+      }),
+    );
+    const toggle = screen.getByRole('switch', { name: 'Show Tips' });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await user.click(screen.getByRole('button', { name: 'Reset Tips' }));
+    await waitFor(async () => {
+      const settings = await backend.getSettings();
+      expect(settings.tipsEnabled).toBe(true);
+      expect(settings.dismissedTips).toEqual([]);
+    });
+    await user.click(toggle);
+    await waitFor(async () => {
+      expect((await backend.getSettings()).tipsEnabled).toBe(false);
+    });
+  });
+
   it('saves an AI api key without ever showing it back (S12)', async () => {
     const user = userEvent.setup();
     const backend = await renderSettings(

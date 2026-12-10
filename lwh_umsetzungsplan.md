@@ -2,7 +2,7 @@
 
 > **Zweck:** Ausführbarer Bauplan für LWH auf Basis von [`lwh_konzept_architektur.md`](lwh_konzept_architektur.md).
 > **Ausführung:** Verschiedene KI-Agenten arbeiten die Schritte **nacheinander** ab – ein großer Schritt pro Sitzung, **genau ein Commit pro Schritt auf `main`**, danach wird der Schritt hier abgehakt und dokumentiert.
-> **Stand:** Plan v2.0 · kompakte Neufassung vom 2026-12-10 nach S14e1 (D59) · wird von jedem Schritt fortgeschrieben.
+> **Stand:** Plan v2.0 · kompakte Neufassung vom 2026-12-10 nach S14e2 (D60) · wird von jedem Schritt fortgeschrieben.
 > **Archiv:** Plan v1.0 mit allen Aufgaben, Erledigt-Blöcken, Messwerten und Begründungen von S00–S14c liegt **unverändert** unter [`docs/archive/lwh_umsetzungsplan.md`](docs/archive/lwh_umsetzungsplan.md). Die Datei ist ein historischer Stand: **nie bearbeiten, kürzen oder umformatieren** (sie ist deshalb in `.prettierignore`). Nachschlagen per Suche nach `### S0x` bzw. `| D4x |`.
 > **Das Konzept bleibt unverändert** (Referenz). Abweichungen und Präzisierungen stehen ausschließlich in diesem Plan.
 
@@ -12,9 +12,9 @@
 |---|---|---|---|---|
 | S00–S14c | 23 abgeschlossene Schritte: Fundament, Audio, Raster/Tempo-Map, Struktur, Editor, Karaoke, Projekte, Phonetik, Reime, KI (BYOK), Takes, ML-Analyse, Build-Optimierung (Kurzübersicht §5.1, Details im Archiv) | ✅ erledigt | 2026-12-09 – 2026-12-10 | mehrere Agenten (s. §5.1) |
 | S14d | KI-Provider-Test & Anpassung *(Zwischenschritt vor S15)* | ✅ erledigt | 2026-12-10 | Muse Ember 1.1 (Muse Code) |
-| S14e | Frontend-UI-Check, Polishing & Verbesserungsimplementierung *(Zwischenschritt vor S15)* | 🔀 aufgeteilt | | |
+| S14e | Frontend-UI-Check, Polishing & Verbesserungsimplementierung *(Zwischenschritt vor S15)* | ✅ erledigt | 2026-12-10 | Muse Ember 1.1 (Muse Code) |
 | S14e1 | Review-Werkzeuge + Critical-/High-/Medium-Fixes (Text-Passform, 200 %, Keyring-Korrektur) | ✅ erledigt | 2026-12-10 | Muse Ember 1.1 (Muse Code) |
-| S14e2 | Onboarding-Hinweise, Microcopy-/Terminologie-Liste, Zustandsinventar, Low-/Motion-Polish | ⬜ offen | | |
+| S14e2 | Onboarding-Hinweise, Microcopy-/Terminologie-Liste, Zustandsinventar, Low-/Motion-Polish | ✅ erledigt | 2026-12-10 | Muse Ember 1.1 (Muse Code) |
 | S15 | Distribution: Icons, Portable, Updater, Release-Pipeline | ⬜ offen | | |
 | S16 | Abschluss: Final-Check, A11y-/Edge-Case-Audit, Performance, Doku, v1.0.0 | ⬜ offen | | |
 
@@ -202,6 +202,7 @@ Kompakte Übersicht der aktiven Entscheidungen; ausführliche Fassungen mit Begr
 | D57 | **Plan v2:** Plan v1.0 (S00–S14c) unverändert nach `docs/archive/lwh_umsetzungsplan.md` verschoben und von Prettier ausgenommen; der Root-Plan ist kompakt (Kurzübersicht, Übergabewissen, aktive Entscheidungen, Referenzen) und plant nur noch offene Schritte ausführlich. Zwei Zwischenschritte vor S15: S14d (KI-Anbieter live verifizieren) und S14e (UI-Review mit Umsetzung). | Plan-Reorg |
 | D58 | **KI-Provider-Profile ohne Schemawechsel** (S14d, live verifiziert 2026-12-10): Eigenheiten je Anbieter+Modell stehen zentral in `ai/profiles.rs`, erkannt über `AiProviderKind` + Host der Basis-URL + Modellmuster (OpenAI-Reasoning: kein `temperature`, `max_completion_tokens`; Z.ai: Temperatur 0..1, `max_tokens`, JSON-Mode, `thinking:disabled` + `reasoning_effort:low`; Meta/Muse: OpenAI-kompatibel, JSON-Mode; Experiential/Ollama: prompt-only-JSON). Gelernte Parameter-Ablehnungen (400) merkt sich der Service je Provider+Modell für die Sitzung (max. 2 begrenzte Fallbacks). Kein neues Feld an `AiProviderConfig`; einziger IPC-Zuwachs: `AiTestResult.modelListAvailable/configuredModelListed`. Gemeinsamer Codepfad für App + Live-Harness: `ai::runner` (Commands sind dünne Wrapper). | S14d |
 | D59 | **UI-Review-Werkzeuge & Text-Passform-Regeln** (S14e1, 2026-12-10): Volle Review-Matrix als statischer Build (`pnpm test:ui:review`, `e2e/ui-review.spec.ts`, ~38 Szenen × Größen × Projekte) + Overflow-Detektor (`e2e/helpers/overflow.ts`, Allowlist mit Begründung); Kern-Reggressionen kompakter in `pnpm test:ui` (`e2e/text-fit.spec.ts`). Worst-Case-Daten als `?demo=worst` nur im Mock. Verbindliche Layout-Regeln: Dialoge/Popover/Menüs/Selects nie höher als das Fenster (verfügbare Höhe + Scrollen); Select-Auslöser einzeilig mit `title` (Volltext erreichbar); Timeline-Höhenobergrenze `timelineHeightCap`; Einstellungsfenster wächst mit `uiScale` (≤ 92 % des Arbeitsbereichs); `keyring` nur mit Plattform-Features (`windows-native`, `apple-native`, `linux-native`) – ohne sie war der Schlüssel-Speicher ein flüchtiger In-Memory-Mock. Token-Nutzung per Test abgesichert (`src/styles/token-usage.test.ts`). | S14e1 |
+| D60 | **Onboarding-Tipps als Settings** (S14e2, 2026-12-10): `tipsEnabled` (Default an) + `dismissedTips` (sanitisiert: getrimmt, ≤ 48 Zeichen, dedupliziert, ≤ 64 Einträge) in `settings.json` nach dem §5.2-Muster (Rust + `default-settings.json` + Bindings + Mock-Klemmung in `defaults.ts`). Willkommens-Hinweise als ein schließbarer Block (unter den Primäraktionen) plus drei kontextuelle Einmal-Tipps (`bpm-half-double`, `editor-lines`, `structure-edit`) – jeder nur bis zum Schließen oder bis „Tipps zurücksetzen“ (löscht die Liste und schaltet `tipsEnabled` wieder an). Keine modalen Touren, keine neuen Animationen; Tipps stehen nur in Scrollbereichen oder Popovern, nie in fester Chrome-Höhe (Review-Befund bei 200 %). Der Ungesichert-Dialog nutzt Plattform-Wortlaut per `_mac`-Varianten (Titel, Text, `save`/`dontSave`, §3.10). | S14e2 |
 
 ---
 
@@ -510,6 +511,7 @@ Stand nach S14c: Vitest 60 Dateien / 506 Tests · Rust 239 aktive Tests + 1 igno
 - Layout-Regeln (D59): Dialoge (`Dialog.tsx`), Popover, Menüs und Selects begrenzen Höhe/Breite aufs Fenster und scrollen (`--radix-*-available-height`, `max-h-[min(calc(100vh-24px),…)]`); Select-Auslöser immer einzeilig (`truncate` + `title` auf dem Auslöser); Timeline-Höhe über `timelineHeightCap` (`features/shell/layout.ts`, kein Editor-Platzverlust bei 200 %); Einstellungsfenster skaliert mit `uiScale` (`windows.rs::settings_window_size`, ≤ 92 % Arbeitsbereich).
 - Worst-Case-Demo: `?demo=worst` (`src/lib/demo/worst-case.ts`, nur Mock, nie Produktions-Bundle) – lange Namen/Zeilen, Emoji/CJK, lange Geräte-/Modellnamen; S16 nutzt dieselben Daten.
 - Token-Disziplin: Tailwind-Reset auf `--lwh-*` – Default-Klassen (`rounded`, `shadow-sm`, `text-xs`, `animate-spin` …) sind wirkungslos; `src/styles/token-usage.test.ts` verbietet sie und prüft, dass `animate-*`/`text-*` im Theme existieren. i18n-Längenreport: `pnpm i18n:lengths`.
+- Onboarding-Tipps (✎ S14e2, D60): Sichtbarkeit nur über `isTipVisible(tipsEnabled, dismissedTips, id)` (`features/onboarding/tips.ts`); Schließen schreibt die ID in `dismissedTips` (Sanitisierung in Rust `sanitize_dismissed_tips` und `defaults.ts` gespiegelt, ≤ 48 Zeichen/≤ 64 Einträge). `ContextTip` nie in feste Chrome-Höhen legen – bei 200 % mit Suchleiste wurde der Editor-Tipp gequetscht (`clipped`); Tipps gehören in Scrollbereiche/Popover. „Tipps zurücksetzen“ (Allgemein) löscht die Liste und setzt `tipsEnabled = true`.
 
 **KI-Stand (✎ S14d: live verifiziert, D58)**
 - Rust: `ai::{AiProviderConfig, AiProviderKind, AiRunRequest, AiTask}`; `ai::profiles::profile_for` (Eigenheiten je Provider+Modell, s. D58); `ai::providers::{ProviderAdapter, adapter_for, gemini_chat_url}` mit klassifizierten Stream-Deltas (Text/Reasoning/Error); `ai::service::AiService::{stream_chat, list_models}` mit `ChatCall` (Ausgabelimit, Leerlauf-Timeout 90 s), `send_with_retry` (max. 3 Versuche, `retry-after` ≤ 30 s) plus begrenzten 400-Parameter-Fallbacks mit Sitzungs-Gedächtnis (`LearnedCaps`), `validate_base_url`, `redact`, `classify_status`/`classify_stream_error` (auch Körper-Codes: `model_not_found`, „Unknown Model“, `invalid_api_key`, Quota-Codes); `ai::prompts::build_messages` + `PROMPT_VERSION` 2; `ai::parse::{extract_suggestions_report, strip_think_blocks}` (inkl. Trunkat-Salvage); `ai::check::enrich_suggestions`; `ai::keys::resolve_key_store` (Keyring/Datei/Memory). Client: Connect-Timeout 15 s, Gesamt-Timeout 240 s.
@@ -647,7 +649,7 @@ Die Vorlage nennt Basis-URLs und Modelle; ob die Endpunkte genau so funktioniere
 **Pflicht-Skills & Kriterien**
 - [x] `/apple-design` und `/emil-design-eng` (Before/After) über alle Oberflächen; `/break-ui` über `?demo=worst`; Token-Audit als `token-usage.test.ts` – jeweils abgeglichen mit §3 und §3.11. Befunde mit Schweregrad, Ort und Fix-Status in der Tabelle im Erledigt-Block.
 - [x] **Text-Passform & Overflow-Check:** alle Texte in **DE und EN** bei 1280 px, ~1000 px, 960 × 640, Oberflächengröße **100–200 %** (`uiScale`) sowie hell und dunkel (Matrix `pnpm test:ui:review`, 988/988 ohne Befunde außerhalb der Allowlist). Beabsichtigtes Kürzen nur mit Ellipse und erreichbarem Volltext (`title`).
-- [ ] **Intuitivität & Verständlichkeit:** Microcopy nach §3.10 und Zustandsinventar je Oberfläche → **S14e2**. In S14e1 erledigt: deaktivierte KI-Aktionen erklären den Grund (`title`), mehrdeutige Vorlagen-Beschriftung durch „Neu aus Vorlage“ ersetzt, Jargon-Überschrift „(ML)“ entfernt.
+- [x] **Intuitivität & Verständlichkeit:** Microcopy nach §3.10 und Zustandsinventar je Oberfläche → **S14e2** (dort erledigt: Onboarding-Hinweise, Terminologie-Liste und Zustandsinventar im S14e2-Erledigt-Block). In S14e1 erledigt: deaktivierte KI-Aktionen erklären den Grund (`title`), mehrdeutige Vorlagen-Beschriftung durch „Neu aus Vorlage“ ersetzt, Jargon-Überschrift „(ML)“ entfernt.
 - [x] **Design- & Motion-Polish (Audit):** `motion.css` gegen §3.7 geprüft (kein `transition: all`/`ease-in`, keine Animation auf Tastaturaktionen, Reduced-Motion-Pfade vorhanden) – keine Abweichungen; visuelle Polish-Fixes in der Befundtabelle. Neue Animationen weiterhin nur mit Zweck (§3.7).
 
 **Aufgaben – Werkzeuge**
@@ -714,19 +716,67 @@ Die Vorlage nennt Basis-URLs und Modelle; ob die Endpunkte genau so funktioniere
 **Ziel:** Verständlichkeit vervollständigen: Onboarding ohne modale Tour, einheitliche Microcopy, lückenlose Zustände je Oberfläche, verbleibende Low-/Motion-Punkte (Rest aus S14e).
 
 **Aufgaben**
-- [ ] ✎ Plan v2 (aus S16 vorgezogen): Onboarding ohne modale Tour – drei kurze Hinweise auf dem Willkommensbildschirm, kontextuelle Tipps beim ersten Auftreten (z. B. „BPM falsch? × 2 / ÷ 2 oder Tap-Tempo“), abschaltbar (Einstellung + „Tipps zurücksetzen“).
-- [ ] Microcopy-Überarbeitung in `de.json`/`en.json` nach §3.10 (Schlüsselparität bleibt), Terminologie-Liste „gleiche Aktion = gleiches Wort“ im Erledigt-Block. Bekannte Punkte aus S14e1: Jargon „Schlüssel in der Portable-Datei speichern“ (B36); i18n-Längenreport-Überschreitungen (`rhymeKind.identical` 13/12, `settings.ai.modelPlaceholder` 29 bzw. 33/28) und DE-≥1,4×-EN-Kandidaten (`grid.analyzing`, `import.stages.decoding`, `errors.aiNoKey`) in engen Controls gegenprüfen.
-- [ ] Zustandsinventar je Oberfläche (Empty/Loading/Error/Disabled) als Tabelle im Erledigt-Block; Lücken schließen (Empty-States mit nächster Aktion, Fehler mit Lösung, Ladezustände ohne Layoutsprung).
-- [ ] Verbleibende Low-Befunde aus S14e1 beheben oder begründet nach §6 verschieben; Motion: §3.7-Audit bei neuen Elementen wiederholen (keine neuen Animationen ohne Zweck).
+- [x] ✎ Plan v2 (aus S16 vorgezogen): Onboarding ohne modale Tour – drei kurze Hinweise auf dem Willkommensbildschirm, kontextuelle Tipps beim ersten Auftreten (z. B. „BPM falsch? × 2 / ÷ 2 oder Tap-Tempo“), abschaltbar (Einstellung + „Tipps zurücksetzen“).
+- [x] Microcopy-Überarbeitung in `de.json`/`en.json` nach §3.10 (Schlüsselparität bleibt), Terminologie-Liste „gleiche Aktion = gleiches Wort“ im Erledigt-Block. Bekannte Punkte aus S14e1: Jargon „Schlüssel in der Portable-Datei speichern“ (B36); i18n-Längenreport-Überschreitungen (`rhymeKind.identical` 13/12, `settings.ai.modelPlaceholder` 29 bzw. 33/28) und DE-≥1,4×-EN-Kandidaten (`grid.analyzing`, `import.stages.decoding`, `errors.aiNoKey`) in engen Controls gegenprüfen.
+- [x] Zustandsinventar je Oberfläche (Empty/Loading/Error/Disabled) als Tabelle im Erledigt-Block; Lücken schließen (Empty-States mit nächster Aktion, Fehler mit Lösung, Ladezustände ohne Layoutsprung).
+- [x] Verbleibende Low-Befunde aus S14e1 beheben oder begründet nach §6 verschieben; Motion: §3.7-Audit bei neuen Elementen wiederholen (keine neuen Animationen ohne Zweck).
 
 **Akzeptanzkriterien**
-- [ ] Onboarding + „Tipps zurücksetzen“ funktionieren und sind abschaltbar; keine modalen Touren.
-- [ ] Terminologie-Liste + Zustandsinventar im Erledigt-Block; keine offenen Microcopy-Lücken aus S14e1.
-- [ ] `pnpm check`, `pnpm test:ui` und `pnpm test:ui:review` grün; Design-Checkliste §3.11 bestätigt.
+- [x] Onboarding + „Tipps zurücksetzen“ funktionieren und sind abschaltbar; keine modalen Touren.
+- [x] Terminologie-Liste + Zustandsinventar im Erledigt-Block; keine offenen Microcopy-Lücken aus S14e1.
+- [x] `pnpm check`, `pnpm test:ui` und `pnpm test:ui:review` grün; Design-Checkliste §3.11 bestätigt.
 
 **Commit:** `feat(S14e2): onboarding hints, microcopy and state polish`
 
-> **Status:** ⬜ offen
+> **Status:** ✅ erledigt · **Datum:** 2026-12-10 · **Ausgeführt von:** Muse Ember 1.1 (Muse Code) · **Commit:** `feat(S14e2): onboarding hints, microcopy and state polish`
+>
+> **Zusammenfassung:** Onboarding ohne modale Tour: drei schließbare Hinweise auf dem Willkommensbildschirm plus drei kontextuelle Einmal-Tipps (Raster ×2/÷2/Tap-Tempo, Editor-Zeilen und -Takte, Sektionen umbenennen) – abschaltbar über die neue Einstellung `tipsEnabled` und zurücksetzbar („Tipps zurücksetzen“ löscht `dismissedTips` und schaltet wieder an, D60). Microcopy nach §3.10 überarbeitet (Portable-Jargon B36 ersetzt, beide Längenbudget-Überschreitungen behoben, Ungesichert-Dialog mit Plattform-Wortlaut „Speichern/Sichern“); Terminologie-Liste und Zustandsinventar stehen vollständig unten, die gefundenen Zustandslücken (Geräte-Ladezustand, Sidebar-Leertext, Wort-Popover-Höhe) sind geschlossen. Die Review-Matrix ist mit 988/988 grün; ein Zwischenbefund am Editor-Tipp bei 200 % wurde strukturell behoben (Tipp im Scrollbereich statt fester Leiste).
+>
+> **Terminologie-Liste (§3.10, gleiche Aktion = gleiches Wort):**
+>
+> | Aktion/Begriff | DE | EN | Regel |
+> |---|---|---|---|
+> | Datei speichern | Speichern (macOS: Sichern) | Save | nur Datei-Aktionen; Menü + Ungesichert-Dialog, je `_mac`-Variante (Titel, Text, Buttons) |
+> | Beat importieren / öffnen / exportieren | Beat importieren… / Projekt öffnen… / Exportieren… | Import Beat… / Open Project… / Export… | „…“ nur mit folgendem Dialog; Toolbar „Exportieren“ ohne „…“ (Platz, gleicher Dialog) |
+> | Wiederholen | Erneut versuchen / Neu generieren / Erneut analysieren | Try Again / Regenerate / Analyze Again | gleiche Anfrage wiederholen / neue KI-Vorschläge / Raster oder Struktur neu erkennen |
+> | Abbrechen | Abbrechen | Cancel | laufende Aktion oder Dialog ohne Entscheidung beenden |
+> | Verwerfen | verwerfen (Wiederherstellung, Aufnahme, Text) | Discard | Inhalt endgültig weg – nicht für Dialoge |
+> | Entfernen vs. Löschen | entfernen (Anbieter, Schlüssel, Modell) / löschen (Sektion, Take) | Remove / Delete | Konfiguration lösen vs. Inhalt zerstören |
+> | API-Schlüssel | Schlüssel (API-Schlüssel nur als Feldlabel) | Key (API Key nur als Feldlabel) | Kurzform im Fließtext; „neben LWH speichern“ statt „Portable-Datei“ (B36 erledigt) |
+> | Laden vs. Importieren | Laden (Modell, Modellliste) / importieren (Audiodatei) | Download/Load / Import | in die App holen vs. Datei einlesen |
+> | Schließen vs. Beenden | Schließen (Dialog/Fenster) / Beenden (App) | Close / Quit | |
+> | Anrede und Form | duzen, Verben auf Buttons | Title Case (Buttons, Menüs, Titel) | keine Sie-Formen gefunden; EN-Fixes: From Playhead, Loop (Punch), Reset Line Starts |
+>
+> **Zustandsinventar je Oberfläche (Empty/Loading/Error/Disabled):**
+>
+> | Oberfläche | Empty | Loading | Error | Disabled |
+> |---|---|---|---|---|
+> | Willkommen | Zuletzt-geöffnet leer mit Satz unter den Primäraktionen | Import-Fortschritt (Skeleton, Fortschritt, Abbrechen) | Import-Fehler mit „Andere Datei wählen…/Zurück“ | Importieren/Öffnen nur ohne Handler deaktiviert |
+> | Raster-Popover | „Noch kein Raster“ mit Button „Tempo erkennen“ | Stufe + Fortschritt + Abbrechen | Analyse-Abbruch als Live-Region | bei gesperrtem Raster alles außer Sperr-Schalter aus |
+> | Timeline/Transport | kein Projekt → Willkommen | Spitzen/Analyse mit Fortschritt | Geräteverlust pausiert + Toast mit Gerät | Play ohne geladenes Audio aus |
+> | Sidebar/Editor | S14e2: Sidebar-Leertext mit nächster Aktion; Editor ohne Sektionen mit Erklärung | Struktur-Fortschritt in der Sidebar | Toasts; verwaiste Texte mit Verschieben/Verwerfen | Neu-Erkennung ohne Raster aus |
+> | Karaoke-Vorschau | ohne Raster bzw. ohne Text, je mit nächster Aktion | – (Wiedergabe über rAF) | – | – |
+> | Reime | Cursor-Hinweis, sonst „Keine Reime für …“ | S14e2: Ladezeile mit `role=status` | S14e2: Fehlerzeile mit `role=alert` und Lösungssatz | – |
+> | KI-Tab | Setup-/Aus-Hinweis mit Button; leerer Bereich mit Aktionserklärung | Skeletons + Fortschrittstext + Abbrechen (Esc) | Fehler mit übersetztem Grund + „Erneut versuchen“ | Aktionen mit `title`-Grund (S14e1) |
+> | Aufnahmen | „Noch keine Takes“ mit Aufnahme-Anleitung | Pegel vor der Aufnahme | Mikrofon-Fehler als Alert mit Lösung | Moduswahl während der Aufnahme aus |
+> | Einstellungen | Anbieter leer mit Hinzufügen-Aktion; Updates `comingSoon` bis S15 | S14e2: Geräte-Listen ohne Fehltext bis zum ersten Laden | Speicherfehler mit Lösungssatz unter dem Bereich | fehlende Geräte als „Nicht verfügbar“ in der Auswahl |
+> | Bühne | „Öffne einen Beat im Hauptfenster …“ | – | Snapshot-Fehler nur im Log | Play nur mit geladenem Audio aktiv |
+> | Dialoge (Export, Song-Info, Aussprache, Kürzel) | LRC ohne Raster mit Hinweis und deaktivierten Optionen; Kürzel-Suche „Kein Befehl gefunden“ | Export-Vorschau mit reservierter Höhe | Export-/Kopierfehler als Toast mit Grund | Kopieren ohne Vorschau aus |
+> | Wort-Popover | „Keine Aussprache gefunden“ | „Suche Aussprache…“ mit reservierter Höhe (S14e2) | Ladefehler als Warnzeile | – |
+>
+> **Abweichungen vom Plan:**
+> - ✨ Verbesserung: Der Editor-Tipp liegt im Scrollbereich des Blatts statt als feste Leiste — Grund: Die Review-Matrix meldete bei 200 % mit offener Suchleiste `clipped` (oben war keine Chrome-Höhe mehr frei). — Auswirkung: Der Tipp scrollt mit dem Inhalt mit; alle übrigen Größen unverändert (988/988).
+> - 🔧 Korrektur: Audio-Gerätelisten zeigten vor dem ersten Laden „Kein Gerät gefunden“ bzw. „Nicht verfügbar“ — Grund: Die leere Anfangsliste wurde wie ein echtes Ergebnis behandelt. — Auswirkung: Loaded-Flags (`outputLoaded`/`inputLoaded` in den Audio-Einstellungen, `devicesLoaded` im Aufnahmen-Tab); Regressionstest in `SettingsApp.test.tsx` ohne Fix rot beobachtet.
+> - ✨ Verbesserung: Ungesichert-Dialog mit Plattform-Wortlaut (`title`/`description`/`save`/`dontSave` je `_mac`) — vorher „sichern“ auch unter Windows. — Grund: §3.10. — Auswirkung: Windows/Linux „Speichern/Nicht speichern“, macOS „Sichern/Nicht sichern“, EN unverändert.
+> - ✨ Verbesserung: Wort-Popover mit reservierter Höhe (`min-h-40`), Reime-Lade-/Fehlerzeile mit Live-Rollen — die Buttons springen beim Nachladen nicht mehr, und Screenreader melden Ladezustand und Fehler. — Grund: §3.2/§3.9. — Auswirkung: Keine Layoutänderung nach dem Laden.
+> - ⏩ Verschoben: Weitere kontextuelle Tipps (Timing aufnehmen, Takes-Loop, KI) → B38 — Grund: bewusste Zurückhaltung; Willkommens-Hinweise plus drei Tipps decken die häufigsten Einstiegshürden ab, weitere erst nach Beobachtung. — Auswirkung: keine.
+> - ⏩ Verschoben: B37 (Worst-Case-Mock-Take ohne Datei) bleibt für S16, Updates-Tab bleibt `comingSoon` bis S15, Linux-Keyring (B34) bleibt S15 — Grund: bereits so geplant (Demo- bzw. Vertriebsstand). — Auswirkung: keine.
+>
+> **Angepasste spätere Schritte:** S15 (✎ S14e2: Updates-Tab ersetzt `comingSoon`; Update-Banner nicht-modal und schließbar nach dem D60-Muster); S16 (✎ S14e2: Inventar-Tabelle als Baseline, B37 schließen).
+> **Verifikation:** `pnpm check` ✅ (Vitest 64 Dateien / 527 Tests · Rust 270 bestanden + 2 ignoriert) · `pnpm check:rust:no-ml` ✅ · `pnpm test:ui` ✅ (116 Tests) · `pnpm test:ui:review` ✅ (988/988 nach dem Fix am Editor-Tipp; Screenshots Willkommen 100 % und 200 %, Einstellungen Allgemein, Raster-Popover, Workspace und Suchleiste bei 200 % selbst angesehen) · `pnpm i18n:lengths` ✅ (beide Budget-Überschreitungen behoben; `grid.analyzing` und `errors.aiNoKey` in ihren Controls gegengeprüft – sie brechen um statt zu kürzen) · `pnpm bindings` gelaufen (Bindings-Test grün) · Geräte-Lade-Regressions-Test ohne Fix rot beobachtet.
+> **Design-Checkliste §3.11:** ✅ bestätigt (hell/dunkel inkl. Screenshots bei 100–200 % und 960×640; Kontrast- und Token-Tests grün; keine Farbwerte außerhalb der Tokens; Tipps per Tastatur schließbar, Fokus wird nie ungefragt verschoben; Texte DE+EN; Motion-Audit §3.7: keine neue Animation – Tipps erscheinen sofort, `motion.css` unverändert ohne `transition: all`/`ease-in`, Reduced-Motion-Pfade unberührt).
+> **Bekannte Probleme / offene Punkte:** Der Worst-Case-Mock zeigt im Demo-Take weiter „Datei fehlt“ plus `console.warn` (B37 → S16); der Updates-Tab zeigt bis S15 `comingSoon`; der Linux-`keyring` bleibt nicht persistent (B34 → S15); der Struktur-Tipp ist in der schmalen Seitenleiste mehrzeilig – einmalig und schließbar, bewusst in Kauf genommen.
+> **Hinweise für den nächsten Schritt:** Die S15-Voraussetzung „UI-Stand poliert“ ist erfüllt. Neue S15-UI (Update-Banner, Changelog, „Über LWH“) nach D59/D60 bauen: Banner nicht-modal und schließbar, Overflow-Detektor und Review-Matrix darauf anwenden und `pnpm test:ui:review` danach laufen lassen. Weitere Tipps nur als B38 bei konkretem Bedarf.
 
 ---
 
@@ -744,7 +794,7 @@ Die Vorlage nennt Basis-URLs und Modelle; ob die Endpunkte genau so funktioniere
   ✎ S12: Das Release-ZIP enthält nie einen `data/`-Ordner (also nie `data/ai-keys.json`); `LIESMICH-portable.txt` erklärt, dass bei aktivem Opt-in „Schlüssel im Portable-Ordner speichern“ die Datei `data/ai-keys.json` unverschlüsselt im Ordner liegt und beim Weitergeben/Kopieren des Ordners mitwandert.
   ✎ S14/S14c: ML-Modelle (`small0`/`final0`) bleiben On-Demand-Downloads unter `data/user/models/` und gehören nie ins Portable-ZIP.
 - [ ] Updater: `tauri-plugin-updater` + `tauri-plugin-process`; Signaturschlüssel lokal erzeugen (`pnpm tauri signer generate`), **privaten Schlüssel nie ins Repo** (Speicherort außerhalb, Nutzer informieren); Public Key in der Konfiguration; Endpoint `https://github.com/<OWNER>/LWH/releases/latest/download/latest.json`; `createUpdaterArtifacts` aktivieren.
-- [ ] Update-UX (✎ S02: Einstellung `checkUpdatesOnStart` und Befehle `help.checkForUpdates`/`app.about` existieren): Prüfung beim Start (Einstellung, Standard an, still bei Fehlern) und „Nach Updates suchen…“ (Hilfe-Menü, Einstellungen); nicht-modales Banner unter der Toolbar „LWH 0.x ist verfügbar“ [Änderungen ansehen] [Jetzt aktualisieren] [Später]; Changelog-Ansicht rendert die Release-Notes (Markdown ohne Roh-HTML), auf Wunsch aller Versionen seit der installierten (GitHub-Releases-API über Rust). Installiert: Download mit Fortschritt → vorher ungesicherte Änderungen sichern → installieren → Neustart. Portabel: Link zum neuen ZIP (Opener-Plugin) + Kurzanleitung. Neue UI nach §3 inkl. Text-Passform-Regeln aus S14e (Overflow-Detektor auf Banner, Changelog und „Über LWH“ anwenden).
+- [ ] Update-UX (✎ S02: Einstellung `checkUpdatesOnStart` und Befehle `help.checkForUpdates`/`app.about` existieren): Prüfung beim Start (Einstellung, Standard an, still bei Fehlern) und „Nach Updates suchen…“ (Hilfe-Menü, Einstellungen); nicht-modales Banner unter der Toolbar „LWH 0.x ist verfügbar“ [Änderungen ansehen] [Jetzt aktualisieren] [Später]; Changelog-Ansicht rendert die Release-Notes (Markdown ohne Roh-HTML), auf Wunsch aller Versionen seit der installierten (GitHub-Releases-API über Rust). Installiert: Download mit Fortschritt → vorher ungesicherte Änderungen sichern → installieren → Neustart. Portabel: Link zum neuen ZIP (Opener-Plugin) + Kurzanleitung. Neue UI nach §3 inkl. Text-Passform-Regeln aus S14e (Overflow-Detektor auf Banner, Changelog und „Über LWH“ anwenden). ✎ S14e2: Der Updates-Tab bekommt hier seinen Inhalt statt `comingSoon`; das Banner folgt dem Onboarding-Muster D60 (nicht-modal, schließbar, kein Auto-Fokus).
   ✎ S14: Release-Builds mit `ml` – Exe 27,3 → 50,2 MB, MSI 12,0 → 19,2 MiB, NSIS 8,5 → 13,4 MiB; Modelle bleiben Download. `ort` lädt ONNX Runtime beim Bauen von pyke herunter (CI braucht Netz; macOS-/Linux-Builds mit `ml` in der Matrix prüfen).
   ✎ S14c: Standard-Builds (`pnpm tauri build`) enthalten `ml` automatisch (`default = ["ml"]`; MSI 19,18 MiB, NSIS 13,42 MiB, Exe 50,2 MB) – kein gesondertes `--features ml` und kein `target/ml`-Sonderpfad mehr nötig. Entscheidung „mit `ml` ausliefern“ damit gefallen; nur noch die Plattform-Matrix verifizieren.
 - [ ] `.github/workflows/release.yml`: Auslöser Tag `v*`; Matrix windows-latest, macos-latest (aarch64 + x86_64 bzw. universal), ubuntu-22.04; Node + pnpm, Rust stable, Rust-Cache, Linux-Abhängigkeiten; `tauri-apps/tauri-action` (Entwurfs-Release, Release-Notes aus `CHANGELOG.md`, `latest.json`); Secrets `TAURI_SIGNING_PRIVATE_KEY` und `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`, optional Apple-/Windows-Codesigning; Job „portable“ lädt die ZIPs ins Release.
@@ -781,7 +831,7 @@ Die Vorlage nennt Basis-URLs und Modelle; ob die Endpunkte genau so funktioniere
 **Voraussetzungen:** S15. ✎ Plan v2: Das vollständige UI-/Design-Review mit Umsetzung ist in **S14e** erfolgt; S16 prüft nur noch das Delta (neue S15-UI) und sichert den S14e-Stand gegen Regressionen ab. Das Onboarding ist nach S14e vorgezogen.
 
 **Aufgaben**
-- [ ] **Final-Design-Check:** neue S15-UI (Update-Banner, Changelog-Ansicht, „Über LWH“, Update-Einstellungen) mit `/apple-design` und `/emil-design-eng`; Review-Matrix aus S14e (`pnpm test:ui:review` + Overflow-Detektor) erneut über die ganze App laufen lassen – keine neuen Befunde.
+- [ ] **Final-Design-Check:** neue S15-UI (Update-Banner, Changelog-Ansicht, „Über LWH“, Update-Einstellungen) mit `/apple-design` und `/emil-design-eng`; Review-Matrix aus S14e (`pnpm test:ui:review` + Overflow-Detektor) erneut über die ganze App laufen lassen – keine neuen Befunde. ✎ S14e2: Terminologie-Liste und Zustandsinventar im S14e2-Erledigt-Block sind die Baseline; B37 (Mock-Take-Fixture für `?demo=worst`) hier schließen.
 - [ ] **Barrierefreiheits-Audit:** reine Tastaturbedienung aller Abläufe, **Screenreader NVDA** unter Windows (VoiceOver unter macOS, falls verfügbar), Fokusreihenfolge, Kontraste, Reduced Motion, erhöhter Kontrast, 200 % Oberflächengröße, Zielgrößen; Befunde mit Schweregrad.
   ✎ S13b: Die Cursorzeile des Editors wird über eine Live-Region je Sektion angesagt (B19, D54) – mit NVDA prüfen (Verzögerung 350 ms, keine Doppelansagen); ebenso Analyse-Fortschritt, KI-Status, ML-Download und Update-Banner.
 - [ ] **Edge-Cases mit Worst-Case-Daten** (Worst-Case-Demo aus S14e wiederverwenden, ergänzt um echte Dateien): sehr lange Sektionsnamen und Zeilen, 40+ Sektionen, 0 Sektionen, 1000 Zeilen, Unicode/Emoji/CJK in Titeln **und Pfaden**, eingefügter RTL-Text; **Audio:** 2-s- und 20-min-Audio, Stille, Mono/8 kHz/96 kHz/24-bit, defekte Datei; **Dateisystem:** Datei während der Nutzung gelöscht oder verschoben, schreibgeschützter Speicherort, voller Datenträger (simuliert), Netzlaufwerk/langer Pfad, Projekt auf USB-Stick (Portable); **KI:** offline, kaputte Antworten, Abbruch mitten im Stream, `pnpm test:ai:live` erneut (S14d) → keine Abstürze, klare Meldungen.
@@ -807,7 +857,7 @@ Die Vorlage nennt Basis-URLs und Modelle; ob die Endpunkte genau so funktioniere
 
 ## 6. Backlog & Ideen (offen)
 
-Erledigte Einträge (B01, B15, B16, B18, B19, B20, B21, B22) stehen im Archiv §6. KIs ergänzen hier Ideen, die sie nicht umgesetzt haben (mit Quelle „aus S1x“), **nächste freie Nummer B34**.
+Erledigte Einträge (B01, B15, B16, B18, B19, B20, B21, B22, B36) stehen im Archiv §6 bzw. im jeweiligen Erledigt-Block. KIs ergänzen hier Ideen, die sie nicht umgesetzt haben (mit Quelle „aus S1x“), **nächste freie Nummer B39**.
 
 | ID | Idee | Quelle |
 |---|---|---|
@@ -838,8 +888,8 @@ Erledigte Einträge (B01, B15, B16, B18, B19, B20, B21, B22) stehen im Archiv §
 | B33 | „Denkt nach…“ als typisiertes Stream-Event im KI-Tab anzeigen (Reasoning-Deltas aus `ai::service` statt nur Text über `Channel<String>`; braucht Event-Typ + Bindings + `aiStore`) | aus S14d |
 | B34 | Persistenter Linux-`keyring`-Store (`linux-native-sync-persistent`, braucht libdbus zur Build-Zeit) statt kernel-keyutils – mit den Linux-Release-Builds in S15 prüfen (✎ S14e1/D59) | aus S14e1 |
 | B35 | `docs/THIRD_PARTY_NOTICES.md` um die `keyring`-Plattform-Abhängigkeiten ergänzen (windows-sys, security-framework, linux-keyutils) – mit `cargo about` in S15 | aus S14e1 |
-| B36 | Microcopy: „Schlüssel in der Portable-Datei speichern“ durch Studio-Wortlaut ersetzen (Opt-in-Beschriftung) → S14e2 | aus S14e1 |
 | B37 | Worst-Case-Demo: Mock-Take ohne Datei zeigt „Datei fehlt“ + `console.warn` – Take-Fixture für `?demo=worst` im MockBackend ergänzen (nur Demo; S16) | aus S14e1 |
+| B38 | Weitere kontextuelle Tipps (Timing aufnehmen, Takes-Loop, KI einrichten) nur nach Nutzungsbeobachtung ergänzen – Zurückhaltung gegen Nagging (S14e2 hat drei Tipps + Willkommens-Hinweise gebaut, D60) | aus S14e2 |
 
 ---
 
@@ -903,4 +953,5 @@ Frühere Einträge (S00–S14c) vollständig im Archiv §9; hier verdichtet.
 | 2026-12-10 | S14b, S14c | Build-/Check-/CI-Optimierung (D56) und `ml` im Standard-Build eingeschoben |
 | 2026-12-10 | S14d | KI-Anbieter live verifiziert und angepasst (D58, B33): Provider-Profile, Runner als gemeinsamer Pfad, Parameter-Fallbacks, Stream-Härtung, Live-Harness `pnpm test:ai:live`; Z.ai-/Muse-/Experiential-Eigenheiten per Mock-Tests abgesichert |
 | 2026-12-10 | S14e1 | UI-Review-Werkzeuge + Critical-/High-/Medium-Fixes (D59, B34–B37; B13 teilweise): Review-Matrix `pnpm test:ui:review` (statischer Build) + Overflow-Detektor, `?demo=worst`-Worst-Case-Daten, `text-fit.spec.ts` in `pnpm test:ui`; Dialoge/Popover/Menüs/Selects fensterbegrenzt, Selects einzeilig mit `title`, `timelineHeightCap`, Einstellungsfenster skaliert mit `uiScale`; `keyring`-Plattform-Features (Schlüssel waren flüchtig im In-Memory-Mock); Token-Nutzungstest. Rest (Onboarding, Microcopy-Liste, Zustandsinventar) → S14e2 (§0.8) |
+| 2026-12-10 | S14e2 | Onboarding-Hinweise, Microcopy, Zustandsinventar & Polish-Reste (D60, B38; B36 erledigt): `tipsEnabled`/`dismissedTips` als Settings (sanitisiert in Rust + `defaults.ts`, Bindings regeneriert), drei Willkommens-Hinweise als schließbarer Block + drei Einmal-Tipps (`bpm-half-double`, `editor-lines`, `structure-edit`) nur in Scrollbereichen/Popover, „Tipps zurücksetzen“ in den Allgemein-Einstellungen; Microcopy nach §3.10 (Portable-Jargon „Schlüssel neben LWH speichern“, Budgets für `rhymeKind.identical`/`modelPlaceholder` eingehalten, Ungesichert-Dialog mit `_mac`-Speichern/Sichern-Varianten), Terminologie-Liste + Zustandsinventar im Erledigt-Block; Zustands-Fixes: Geräte-Ladezustand ohne Fehltext (Loaded-Flags, Regressionstest), Sidebar-Leertext mit nächster Aktion, Wort-Popover-Höhe reserviert, Reime-Live-Rollen; Motion-Audit §3.7 ohne neue Animationen. S14e damit ✅; S15-Voraussetzung „UI-Stand poliert“ erfüllt |
 | 2026-12-10 | Plan-Reorg (v2.0) | Plan v1.0 unverändert nach `docs/archive/lwh_umsetzungsplan.md` verschoben (`docs/archive/` in `.prettierignore`); neuer kompakter Plan mit Kurzübersicht S00–S14c, Übergabewissen (§5.2), Entscheidungs-Kurzfassungen D01–D56 + D57, Design-Kurzreferenz, offenem Backlog, Risiken R11–R13. Neue Zwischenschritte **S14d** (KI-Provider live testen und anpassen, inkl. Secrets-Regel für `env/api-keys.env`) und **S14e** (UI-Review mit Umsetzung, Text-Passform DE/EN) vor S15; S15-Voraussetzung → S14e, Echt-Anbieter-Test (✎ S12) → S14d; Onboarding von S16 nach S14e vorgezogen; S16 auf Final-Check (S15-UI, NVDA, Worst-Case-Audio/Dateisystem, Performance, Doku, v1.0.0) fokussiert; §3.11 um den Text-Passform-Punkt ergänzt; `env/api-keys.env.example` als Vorlage versioniert, `env/*.env` gitignored |

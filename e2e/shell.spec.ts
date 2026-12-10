@@ -392,7 +392,7 @@ test('export preview, dirty state, unsaved prompt and welcome recovery (S09)', a
   const alert = page.getByRole('alertdialog');
   await expect(alert).toBeVisible();
   await page.screenshot(shot('unsaved-dialog'));
-  await alert.getByRole('button', { name: /^(Don’t Save|Nicht sichern)$/ }).click();
+  await alert.getByRole('button', { name: /^(Don’t Save|Nicht speichern)$/ }).click();
   await expect(
     page.getByRole('heading', { name: /Start with a Beat|Starte mit einem Beat/ }),
   ).toBeVisible();

@@ -289,7 +289,7 @@
       "label": "Structure",
       "structure": "Structure",
       "notes": "Notes",
-      "empty": "No sections yet.",
+      "empty": "No sections yet. Analyze the beat or add one from the Structure menu.",
       "notesEmpty": "Room for ideas that don’t have a bar yet."
     },
     "inspector": {
@@ -553,6 +553,17 @@
     "demo": "View Demo Project",
     "dropHint": "Drop to Import"
   },
+  "tips": {
+    "dismiss": "Dismiss Tip",
+    "welcomeTitle": "Good to Know",
+    "welcomeDismiss": "Hide Hints",
+    "welcomeTempo": "LWH detects tempo and structure itself – you can correct everything by hand.",
+    "welcomeLines": "1 line = 1 bar. A blank line is a rest bar.",
+    "welcomeKeys": "Space plays. Press Ctrl+/ (macOS: ⌘/) to see every shortcut.",
+    "bpm": "Wrong BPM? Try × 2, ÷ 2 or tap tempo.",
+    "editorLines": "Enter starts a new line, a blank line is a rest bar – by default 1 line per bar.",
+    "structure": "Double-click or F2 renames a section. Right-click shows every action."
+  },
   "shortcuts": {
     "title": "Keyboard Shortcuts",
     "filter": "Search commands",
@@ -592,7 +603,11 @@
       "openLogs": "Open Log Folder",
       "storage": "Storage",
       "portable": "Portable mode: all data lives in the “data” folder next to LWH.",
-      "installed": "Settings and data live in your user profile."
+      "installed": "Settings and data live in your user profile.",
+      "tips": "Show Tips",
+      "tipsHint": "Short hints on the start screen and on first use – they never block you and each one can be closed.",
+      "tipsReset": "Reset Tips",
+      "tipsResetHint": "Shows every tip you already closed again."
     },
     "editor": {
       "fontSize": "Lyrics Font Size",
@@ -666,7 +681,7 @@
       "baseUrl": "Base URL",
       "baseUrlHint": "Empty = the provider's default address. HTTPS only; HTTP on localhost only (Ollama).",
       "model": "Model",
-      "modelPlaceholder": "Enter a model ID or load the list",
+      "modelPlaceholder": "Enter a model ID",
       "loadModels": "Load Models",
       "modelsLoaded": "{{count}} models loaded.",
       "temperature": "Temperature",
@@ -682,8 +697,8 @@
       "makeDefault": "Use as Default",
       "isDefault": "Default",
       "removeProvider": "Remove Provider",
-      "portableKeys": "Store Key in the Portable File",
-      "portableKeysHint": "Warning: the key then lies unencrypted in “data/ai-keys.json”. Only enable this if you keep the folder protected.",
+      "portableKeys": "Store Key Next to LWH",
+      "portableKeysHint": "Warning: the key is then stored unencrypted in “data/ai-keys.json” in the program folder. Only turn this on if you keep the folder protected.",
       "failed": "That didn't work.",
       "newFromTemplate": "New from Template",
       "templates": {
@@ -747,7 +762,7 @@
     "cancelled": "The request was cancelled.",
     "aiNotConfigured": "AI is not set up or is switched off. Set it up under Settings › AI.",
     "aiInvalidUrl": "The base URL is invalid. HTTPS is allowed; HTTP on localhost only.",
-    "aiNoKey": "No API key is stored for this provider. Store one under Settings › AI.",
+    "aiNoKey": "No key saved for this provider. Add one under Settings › AI.",
     "aiUnauthorized": "The provider rejected the key. Check the key under Settings › AI.",
     "aiRateLimited": "The provider is busy or the limit is reached. Wait a moment and try again.",
     "aiOffline": "The provider cannot be reached. Check the network and base URL.",
@@ -798,7 +813,7 @@
     "pause_other": "Rest · {{value}} bars"
   },
   "timing": {
-    "clearSection": "Reset Set Line Starts",
+    "clearSection": "Reset Line Starts",
     "overrideMark": "Line start set by hand",
     "lineMenu": "Timing of Line {{line}}",
     "nudgeEarlier": "Start Line 1/16 Bar Earlier",
@@ -829,9 +844,13 @@
     "packageExported": "Project package exported",
     "unsaved": {
       "title": "Save changes to “{{name}}”?",
+      "title_mac": "Save changes to “{{name}}”?",
       "description": "Your unsaved changes to lyrics, grid and structure will be lost if you don’t save.",
+      "description_mac": "Your unsaved changes to lyrics, grid and structure will be lost if you don’t save.",
       "save": "Save",
+      "save_mac": "Save",
       "dontSave": "Don’t Save",
+      "dontSave_mac": "Don’t Save",
       "cancel": "Cancel"
     },
     "missingAudio": {
@@ -894,8 +913,8 @@
     "level": "Input level",
     "levelHint": "Speak into the microphone – the meter shows the input level before recording.",
     "modeLabel": "Recording mode",
-    "modePlayhead": "From playhead",
-    "modeLoop": "Loop (punch)",
+    "modePlayhead": "From Playhead",
+    "modeLoop": "Loop (Punch)",
     "loopNeeded": "Set a loop first for loop recording (keys I and O).",
     "loopHint": "Takes are stored as WAV files next to the project file (.takes folder) and travel inside the .lwhz package.",
     "calibrationHint": "Recordings are automatically corrected for device latency. Fine-tune with the offset in the audio settings or the ±10 ms nudge on each take.",

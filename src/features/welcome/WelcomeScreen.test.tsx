@@ -1,19 +1,33 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { TooltipProvider } from '@/components/ui/Tooltip';
 import { BackendContext } from '@/lib/backend';
+import { DEFAULT_SETTINGS } from '@/lib/backend/defaults';
 import { MockBackend } from '@/lib/backend/mock-backend';
 import { createDemoProject } from '@/lib/demo/demo-project';
 import { resetAudioState } from '@/store/audioStore';
+import { useSettingsStore } from '@/store/settingsStore';
 import { useProjectLifecycleStore } from '@/store/project-actions';
 import { useProjectStore } from '@/store/projectStore';
 import { WelcomeScreen } from './WelcomeScreen';
+
+function renderWelcome(backend: MockBackend) {
+  return render(
+    <TooltipProvider>
+      <BackendContext value={backend}>
+        <WelcomeScreen />
+      </BackendContext>
+    </TooltipProvider>,
+  );
+}
 
 describe('WelcomeScreen', () => {
   beforeEach(() => {
     useProjectStore.getState().close();
     resetAudioState();
     useProjectLifecycleStore.setState({ recents: [], recoveries: [], prompt: null });
+    useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS } });
   });
 
   it('shows non-modal recovery prompt and allows discarding or restoring', async () => {
@@ -32,11 +46,7 @@ describe('WelcomeScreen', () => {
       ],
     });
 
-    render(
-      <BackendContext value={backend}>
-        <WelcomeScreen />
-      </BackendContext>,
-    );
+    renderWelcome(backend);
 
     expect(screen.getByText(/Restore unsaved changes from “Nachtlicht”\?/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Discard' }));
@@ -68,11 +78,7 @@ describe('WelcomeScreen', () => {
       ],
     });
 
-    render(
-      <BackendContext value={backend}>
-        <WelcomeScreen />
-      </BackendContext>,
-    );
+    renderWelcome(backend);
 
     expect(screen.getByText('Alpha')).toBeInTheDocument();
     expect(screen.getByText('Gone')).toBeInTheDocument();
@@ -82,5 +88,29 @@ describe('WelcomeScreen', () => {
     await waitFor(() => {
       expect(useProjectLifecycleStore.getState().recents).toHaveLength(0);
     });
+  });
+
+  it('shows the three welcome hints and hides them on dismiss or when tips are off (S14e2)', async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend();
+    const view = renderWelcome(backend);
+    expect(screen.getByText('Good to Know')).toBeInTheDocument();
+    expect(screen.getByText(/detects tempo and structure itself/)).toBeInTheDocument();
+    expect(screen.getByText(/1 line = 1 bar/)).toBeInTheDocument();
+    expect(screen.getByText(/Space plays/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Hide Hints' }));
+    await waitFor(() => {
+      expect(useSettingsStore.getState().settings.dismissedTips).toContain('welcome-hints');
+    });
+    expect(screen.queryByText('Good to Know')).not.toBeInTheDocument();
+    view.unmount();
+
+    useSettingsStore.setState({
+      settings: { ...DEFAULT_SETTINGS, tipsEnabled: false, dismissedTips: [] },
+    });
+    renderWelcome(backend);
+    expect(screen.queryByText('Good to Know')).not.toBeInTheDocument();
+    expect(screen.getByText('Start with a Beat')).toBeInTheDocument();
   });
 });

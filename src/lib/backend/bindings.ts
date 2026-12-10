@@ -1894,6 +1894,10 @@ export type SettingsPatch_Deserialize = {
 	mlAnalysisEnabled?: boolean | null,
 	/**  Model variant for the precise analysis (S14). */
 	mlModelVariant?: MlModelVariant | null,
+	/**  Show onboarding tips on/off (S14e2). */
+	tipsEnabled?: boolean | null,
+	/**  Replaces the dismissed-tips list (S14e2; sanitized in `normalized`). */
+	dismissedTips?: string[] | null,
 };
 
 /**  A partial update from the frontend; `None` fields stay unchanged. */
@@ -1942,6 +1946,10 @@ export type SettingsPatch_Serialize = {
 	mlAnalysisEnabled?: boolean | null,
 	/**  Model variant for the precise analysis (S14). */
 	mlModelVariant?: MlModelVariant | null,
+	/**  Show onboarding tips on/off (S14e2). */
+	tipsEnabled?: boolean | null,
+	/**  Replaces the dismissed-tips list (S14e2; sanitized in `normalized`). */
+	dismissedTips?: string[] | null,
 };
 
 /**  All persisted settings. */
@@ -1999,6 +2007,10 @@ export type Settings_Deserialize = {
 	 *  discarding the whole file.
 	 */
 	mlModelVariant?: MlModelVariant,
+	/**  Show onboarding tips (welcome hints and first-use tips, S14e2). */
+	tipsEnabled?: boolean,
+	/**  Contextual tips the user dismissed; each shows once until reset. */
+	dismissedTips?: string[],
 };
 
 /**  All persisted settings. */
@@ -2056,6 +2068,10 @@ export type Settings_Serialize = {
 	 *  discarding the whole file.
 	 */
 	mlModelVariant: MlModelVariant,
+	/**  Show onboarding tips (welcome hints and first-use tips, S14e2). */
+	tipsEnabled: boolean,
+	/**  Contextual tips the user dismissed; each shows once until reset. */
+	dismissedTips: string[],
 };
 
 /**  Song language used for phonetics and spell checking (plan §2.5). */
