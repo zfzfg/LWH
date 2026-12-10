@@ -95,7 +95,9 @@ jobs:
           cargo check -p lwh-core --no-default-features
 
   build:
-    name: Build (${{ matrix.os }})
+    # Static name: a skipped matrix job cannot expand `matrix.os`; GitHub
+    # appends the matrix values itself when it runs.
+    name: Build on demand
     if: github.event_name == 'workflow_dispatch' && inputs.build_matrix
     needs: [frontend, rust]
     strategy:

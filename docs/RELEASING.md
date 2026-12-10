@@ -151,6 +151,12 @@ LWH nimmt Scratch-Takes über das Mikrofon auf. Dafür:
 Ob die Abfrage erscheint, lässt sich nur auf einem Mac prüfen (erste Aufnahme
 › Systemdialog „LWH möchte auf das Mikrofon zugreifen“).
 
+## Plattform-Hinweise
+
+- **macOS:** mindestens macOS 13.4 (die eingebaute ONNX Runtime ist dafür gebaut). Der Intel-Build enthält **keine** präzise Analyse – es gibt keine fertige ONNX Runtime für Intel-Macs; die App zeigt die Option als nicht verfügbar und nutzt die normale Analyse.
+- **Linux:** gebaut auf Ubuntu 24.04; AppImage/deb brauchen glibc ≥ 2.38 (Ubuntu 24.04+, Debian 13+, Fedora 39+).
+- **Probelauf ohne Release:** GitHub › Actions › Release › „Run workflow“ baut und signiert alle Plattformen und legt die Pakete als Workflow-Artefakte ab, ohne einen Release anzulegen.
+
 ## Linux-Hinweise
 
 - Schlüssel werden über den Secret Service (GNOME Keyring/KWallet) dauerhaft gespeichert; ohne laufenden Dienst bleiben sie nur bis zur Abmeldung im Kernel-Schlüsselring.
