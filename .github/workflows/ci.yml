@@ -51,8 +51,10 @@ jobs:
       - run: pnpm run test
       - run: pnpm exec vite build
 
+  # Default features include `ml` (S14c), so clippy, tests and bindings run
+  # once with all components active, followed by a lean no-ml check.
   rust:
-    name: Rust (fmt, clippy, test, bindings)
+    name: Rust (fmt, clippy, test, bindings, no-ml check)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -71,33 +73,15 @@ jobs:
         run: |
           cargo run -p lwh --example export_bindings
           git diff --exit-code -- src/lib/backend/bindings.ts
-
-  # Optional precise analysis (S14) as its own parallel job (S14b): the
-  # `--features ml` build (including ort's ONNX Runtime download) gets its
-  # own rust-cache key instead of evicting the default-feature cache in
-  # the rust job. Locally, `pnpm test:rust:ml` isolates via target/ml.
-  rust-ml:
-    name: Rust ML (clippy, test --features ml)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - name: Install system libraries
+      - name: Check build without default features (no-ml)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y $LINUX_DEPS
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
-        with:
-          key: ml
-      - run: cargo clippy --workspace --all-targets --features ml -- -D warnings
-      - run: cargo test --workspace --features ml
+          cargo check --workspace --all-targets --no-default-features
+          cargo check -p lwh-core --no-default-features
 
   build:
     name: Build (${{ matrix.os }})
     if: github.event_name == 'workflow_dispatch' && inputs.build_matrix
-    needs: [frontend, rust, rust-ml]
+    needs: [frontend, rust]
     strategy:
       fail-fast: false
       matrix:

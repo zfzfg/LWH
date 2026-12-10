@@ -9,7 +9,7 @@ rust-version = "1.100"
 publish = false
 
 [workspace.dependencies]
-lwh-core = { path = "crates/lwh-core" }
+lwh-core = { path = "crates/lwh-core", default-features = false }
 
 # Tauri (stay on the stable v2 line; see plan D05/D07)
 tauri = { version = "2.13", features = [] }
@@ -53,8 +53,8 @@ keyring = "3"
 futures-util = "0.3"
 tokio = { version = "1", features = ["time"] }
 
-# Optional ML analysis (S14, feature `ml`): ONNX Runtime, statically linked
-# from ort's prebuilt binaries; no ndarray/tracing.
+# ML analysis (S14, feature `ml`, default since S14c): ONNX Runtime, statically
+# linked from ort's prebuilt binaries; no ndarray/tracing.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-native", "api-24"] }
 # SHA-256 verification of downloaded model files (S14).
 sha2 = "0.10"

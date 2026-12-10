@@ -18,8 +18,8 @@ crate-type = ["rlib"]
 tauri-build = { workspace = true }
 
 [features]
-default = []
-# Optional precise analysis with Beat This! via ONNX Runtime (plan S14, D55).
+default = ["ml"]
+# Precise analysis with Beat This! via ONNX Runtime (plan S14, D55; default since S14c).
 ml = ["lwh-core/ml"]
 
 [dependencies]

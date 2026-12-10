@@ -7,9 +7,9 @@ rust-version.workspace = true
 publish.workspace = true
 
 [features]
-default = []
+default = ["ml"]
 specta = ["dep:specta"]
-# Optional Beat This! inference through ONNX Runtime (plan S14, D55).
+# Beat This! inference through ONNX Runtime (plan S14, D55; default since S14c).
 ml = ["dep:ort"]
 
 [dependencies]
@@ -32,10 +32,9 @@ symphonia-adapter-libopus = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# NOTE (S14b): `ort` is deliberately NOT a dev-dependency. No test/example
+# NOTE (S14b/S14c): `ort` is deliberately NOT a dev-dependency. No test/example
 # imports it directly (they go through `lwh_core::analysis::beat_this::onnx`),
-# and an unconditional dev-dependency made every default-features
-# `cargo test`/`clippy --all-targets` build (and link) ONNX Runtime.
+# so `--no-default-features` checks still skip ONNX Runtime completely.
 tempfile = { workspace = true }
 
 [lints]

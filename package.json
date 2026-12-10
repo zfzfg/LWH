@@ -20,8 +20,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:rust": "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace",
+    "check:rust:no-ml": "cargo check --workspace --all-targets --no-default-features && cargo check -p lwh-core --no-default-features",
     "bindings": "cargo run -p lwh --example export_bindings",
-    "test:rust:ml": "cargo clippy --workspace --all-targets --features ml --target-dir target/ml -- -D warnings && cargo test --workspace --features ml --target-dir target/ml",
     "check": "node --disable-warning=DEP0190 scripts/check.mjs",
     "test:ui": "playwright test"
   },
