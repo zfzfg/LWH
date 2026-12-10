@@ -60,9 +60,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
-            --title "LWH ${{ steps.version.outputs.version }}" --notes-file release-notes.md
-          release_id="$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"$GITHUB_REF_NAME\") | .id" | head -n1)"
+          # Re-runs reuse the existing draft.
+          if ! gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+              --title "LWH ${{ steps.version.outputs.version }}" --notes-file release-notes.md
+          fi
+          # The release list is eventually consistent: ask for the draft by
+          # tag and retry briefly (an empty id made tauri-action skip every
+          # upload in the first v0.1.0 run).
+          release_id=""
+          for _ in 1 2 3 4 5 6; do
+            release_id="$(gh release view "$GITHUB_REF_NAME" --json databaseId --jq .databaseId 2>/dev/null || true)"
+            [ -n "$release_id" ] && break
+            sleep 5
+          done
+          if [ -z "$release_id" ]; then
+            echo "::error::draft release for $GITHUB_REF_NAME not found"
+            exit 1
+          fi
           echo "release_id=$release_id" >> "$GITHUB_OUTPUT"
 
   build:
