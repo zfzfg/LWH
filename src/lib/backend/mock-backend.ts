@@ -34,6 +34,7 @@ import type {
   FileDropEvent,
   GridAnalysis,
   ImportProgress,
+  InputDeviceInfo,
   LogLevel,
   LoopRange,
   MetronomeSettings,
@@ -45,12 +46,17 @@ import type {
   ProjectOpenResult,
   RecentProjectEntry,
   RecoveryEntry,
+  RecordingMode,
+  RecordingResult,
+  RecordingStartInfo,
+  RecordingStatus,
   RhymeSuggestion,
   Settings,
   StructureAnalysis,
   SettingsPatch,
   StageSnapshot,
   SystemAppearance,
+  TakeMixInput,
   Unlisten,
   WindowKind,
 } from './types';
@@ -113,6 +119,53 @@ export interface MockBackendOptions {
     onDelta?: (delta: string) => void,
     signal?: { cancelled: boolean },
   ) => Promise<AiSuggestion[]>;
+  /** Simulated input devices (S13). */
+  recordingDevices?: InputDeviceInfo[];
+  /** Simulate a blocked microphone: monitor/record calls reject (S13 tests). */
+  failRecording?: boolean;
+}
+
+/** Sanitizes a project id to one path segment (mirrors Rust `AppPaths`). */
+function sanitizeTakeSegment(raw: string): string {
+  const cleaned = raw
+    .replace(/[\\/:*?"<>|]/g, '-')
+    .slice(0, 80)
+    .trim()
+    .replace(/^\.+|\.+$/g, '');
+  return cleaned.length > 0 ? cleaned : 'project';
+}
+
+/** Takes folder mirror of the Rust resolution (S13): beside the `.lwh` file
+ * (`song.lwh` → `song.takes`), else `(demo)/user/takes/<id>`. */
+export function mockTakesDir(projectId: string, projectFilePath: string | null): string {
+  if (projectFilePath) {
+    const slash = projectFilePath.lastIndexOf('/');
+    const base = slash >= 0 ? projectFilePath.slice(slash + 1) : projectFilePath;
+    const dot = base.lastIndexOf('.');
+    const stem = dot > 0 ? base.slice(0, dot) : base;
+    if (stem.length > 0) {
+      const dir = slash >= 0 ? projectFilePath.slice(0, slash + 1) : '';
+      return `${dir}${stem}.takes`;
+    }
+  }
+  return `(demo)/user/takes/${sanitizeTakeSegment(projectId)}`;
+}
+
+/** Deterministic pseudo-random envelope for a take path (demo peaks, S13). */
+function mockTakeEnvelope(path: string): number[] {
+  let hash = 2166136261;
+  for (let i = 0; i < path.length; i++) {
+    hash = Math.imul(hash ^ path.charCodeAt(i), 16777619);
+  }
+  let seed = hash >>> 0;
+  const next = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  return Array.from({ length: 256 }, (_, i) => {
+    const speech = 0.25 + 0.45 * Math.abs(Math.sin(i * 0.09 + (seed % 7))) * (0.5 + 0.5 * next());
+    return Math.min(1, speech);
+  });
 }
 
 /** Demo provider of the browser demo (S12): local-compatible, key preset. */
@@ -238,6 +291,12 @@ export function applySettingsPatch(settings: Settings, patch: SettingsPatch): Se
     settingsPane: patch.settingsPane ?? settings.settingsPane,
     audioOutputDevice:
       patch.audioOutputDevice !== undefined ? patch.audioOutputDevice : settings.audioOutputDevice,
+    audioInputDevice:
+      patch.audioInputDevice !== undefined ? patch.audioInputDevice : settings.audioInputDevice,
+    recordingOffsetMs: clamp(
+      patch.recordingOffsetMs ?? settings.recordingOffsetMs,
+      SETTINGS_LIMITS.recordingOffsetMs,
+    ),
     audioVolume: clamp(patch.audioVolume ?? settings.audioVolume, SETTINGS_LIMITS.audioVolume),
     countInEnabled: patch.countInEnabled ?? settings.countInEnabled,
     countInBars: clamp(patch.countInBars ?? settings.countInBars, SETTINGS_LIMITS.countInBars),
@@ -441,6 +500,16 @@ export class MockBackend implements Backend {
     { project: Project; filePath: string | null; savedAt: string; audioStatus?: ProjectAudioStatus }
   >();
   private readonly exportedFiles = new Map<string, string | Uint8Array>();
+  private readonly inputDevices: InputDeviceInfo[];
+  private readonly failRecording: boolean;
+  private recordingState: 'idle' | 'monitoring' | 'recording' = 'idle';
+  private recordingStartedAt: number | null = null;
+  private recordingIntentSec = 0;
+  private recordingMode: RecordingMode = 'playhead';
+  /** Simulated take WAV paths that "exist on disk" in the demo (S13). */
+  private readonly takeFiles = new Set<string>();
+  /** Last take mix handed to the mock engine (tests, S13). */
+  lastTakeMix: TakeMixInput[] = [];
   private readonly aiKeys = new Map<string, string>();
   private readonly aiRunSignals = new Map<string, { cancelled: boolean }>();
   private readonly customAiRun?: MockBackendOptions['onAiRun'];
@@ -490,6 +559,13 @@ export class MockBackend implements Backend {
       { id: 'mock-default', name: 'Studio Output (Demo)', isDefault: true },
       { id: 'mock-headphones', name: 'Headphones (Demo)', isDefault: false },
     ];
+    this.inputDevices = options.recordingDevices ?? [
+      { id: 'mock-mic', name: 'Demo Microphone', isDefault: true },
+      { id: 'mock-line', name: 'Demo Line-In', isDefault: false },
+    ];
+    this.failRecording = options.failRecording ?? false;
+    // The demo project's seeded take exists on the simulated disk (S13).
+    this.takeFiles.add(`${mockTakesDir('demo-project', null)}/demo-take-01.wav`);
     const storedSettings = this.persist ? loadStored() : {};
     this.settings = {
       ...DEFAULT_SETTINGS,
@@ -1445,8 +1521,8 @@ export class MockBackend implements Backend {
     return Promise.resolve();
   }
 
-  exportPackage(project: Project, destPath: string): Promise<void> {
-    this.calls.push(`exportPackage:${destPath}`);
+  exportPackage(project: Project, destPath: string, takesDir: string | null): Promise<void> {
+    this.calls.push(`exportPackage:${destPath}:${takesDir ?? ''}`);
     this.savedProjects.set(destPath, { project, audioStatus: 'ok' });
     return Promise.resolve();
   }
@@ -1680,6 +1756,172 @@ export class MockBackend implements Backend {
     const signal = this.aiRunSignals.get(requestId);
     if (signal) signal.cancelled = true;
     return Promise.resolve();
+  }
+
+  private recordingElapsedSec(): number {
+    return this.recordingStartedAt === null
+      ? 0
+      : Math.max(0, (performance.now() - this.recordingStartedAt) / 1000);
+  }
+
+  private recordingAutoStopped(): boolean {
+    if (this.recordingState !== 'recording' || this.recordingMode !== 'loop') return false;
+    const loopLen = this.loopRange.endSec - this.loopRange.startSec;
+    return loopLen > 0 && this.recordingElapsedSec() >= loopLen;
+  }
+
+  getRecordingDevices(): Promise<InputDeviceInfo[]> {
+    return Promise.resolve(this.inputDevices.map((d) => ({ ...d })));
+  }
+
+  async setRecordingDevice(deviceId: string | null): Promise<void> {
+    this.calls.push(`setRecordingDevice:${deviceId ?? 'default'}`);
+    if (deviceId && !this.inputDevices.some((d) => d.id === deviceId)) {
+      throw commandError('noInputDevice', `Unknown input device ${deviceId}`);
+    }
+    await this.updateSettings({ audioInputDevice: deviceId });
+  }
+
+  recordingMonitorStart(): Promise<void> {
+    this.calls.push('recordingMonitorStart');
+    if (this.failRecording) {
+      return Promise.reject(commandError('microphoneDenied', 'Mock microphone is blocked'));
+    }
+    if (this.recordingState === 'idle') this.recordingState = 'monitoring';
+    return Promise.resolve();
+  }
+
+  recordingMonitorStop(): Promise<void> {
+    this.calls.push('recordingMonitorStop');
+    if (this.recordingState === 'monitoring') this.recordingState = 'idle';
+    return Promise.resolve();
+  }
+
+  recordingStatus(): Promise<RecordingStatus> {
+    const active = this.recordingState !== 'idle';
+    const now = performance.now();
+    const level = active ? Math.min(0.95, 0.55 + 0.35 * Math.sin(now / 280)) : 0;
+    return Promise.resolve({
+      state: this.recordingState,
+      levelPeak: Math.max(0, level),
+      levelRms: Math.max(0, level * 0.7),
+      elapsedSec: this.recordingState === 'recording' ? this.recordingElapsedSec() : 0,
+      autoStopped: this.recordingAutoStopped(),
+    });
+  }
+
+  async recordingStart(mode: RecordingMode, countInBars: number): Promise<RecordingStartInfo> {
+    this.calls.push(`recordingStart:${mode}:${String(countInBars)}`);
+    if (this.failRecording) {
+      throw commandError('microphoneDenied', 'Mock microphone is blocked');
+    }
+    if (!this.clock) {
+      throw commandError('invalidArgument', 'No audio loaded');
+    }
+    if (this.recordingState === 'recording') {
+      throw commandError('invalidArgument', 'Already recording');
+    }
+    let intentSec: number;
+    if (mode === 'loop') {
+      if (!(this.loopRange.enabled && this.loopRange.endSec > this.loopRange.startSec)) {
+        throw commandError('invalidArgument', 'Loop punch needs an active loop');
+      }
+      intentSec = this.loopRange.startSec;
+    } else {
+      intentSec = this.clock.position();
+    }
+    this.recordingMode = mode;
+    this.recordingIntentSec = intentSec;
+    this.clock.seek(intentSec);
+    if (countInBars > 0) await this.playbackPlayCountIn(countInBars);
+    else await this.playbackPlay();
+    this.recordingState = 'recording';
+    this.recordingStartedAt = performance.now();
+    const device =
+      this.inputDevices.find((d) => d.id === this.settings.audioInputDevice) ??
+      this.inputDevices.find((d) => d.isDefault) ??
+      this.inputDevices[0];
+    return { startSec: intentSec, deviceName: device?.name ?? 'Demo Microphone' };
+  }
+
+  async recordingStop(takesDir: string): Promise<RecordingResult> {
+    this.calls.push(`recordingStop:${takesDir}`);
+    if (this.recordingState !== 'recording') {
+      throw commandError('invalidArgument', 'Not recording');
+    }
+    const durationSec = Math.max(0.05, this.recordingElapsedSec());
+    const manualOffsetMs = this.settings.recordingOffsetMs;
+    const startSec = Math.max(0, this.recordingIntentSec - 0.012 + manualOffsetMs / 1000);
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    let fileName = `take-${stamp}.wav`;
+    let counter = 2;
+    while (this.takeFiles.has(`${takesDir}/${fileName}`)) {
+      fileName = `take-${stamp}-${String(counter)}.wav`;
+      counter += 1;
+    }
+    this.takeFiles.add(`${takesDir}/${fileName}`);
+    this.recordingState = 'monitoring';
+    this.recordingStartedAt = null;
+    await this.playbackPause();
+    return {
+      fileName,
+      startSec,
+      durationSec,
+      sampleRate: 48000,
+      channels: 1,
+      manualOffsetMs,
+      compensationMs: Math.round((this.recordingIntentSec - startSec) * 1000),
+      deviceName: 'Demo Microphone',
+    };
+  }
+
+  async recordingCancel(): Promise<void> {
+    this.calls.push('recordingCancel');
+    if (this.recordingState === 'recording') {
+      this.recordingState = 'monitoring';
+      this.recordingStartedAt = null;
+      await this.playbackPause();
+    }
+    return Promise.resolve();
+  }
+
+  takesDir(projectId: string, projectFilePath: string | null): Promise<string> {
+    return Promise.resolve(mockTakesDir(projectId, projectFilePath));
+  }
+
+  setTakesMix(takes: TakeMixInput[]): Promise<string[]> {
+    this.calls.push(`setTakesMix:${String(takes.length)}`);
+    this.lastTakeMix = takes.map((t) => ({ take: { ...t.take }, path: t.path }));
+    return Promise.resolve(takes.filter((t) => !this.takeFiles.has(t.path)).map((t) => t.take.id));
+  }
+
+  getTakePeaks(path: string): Promise<number[]> {
+    if (!this.takeFiles.has(path)) {
+      return Promise.reject(commandError('notFound', `Mock take not found: ${path}`));
+    }
+    return Promise.resolve(mockTakeEnvelope(path));
+  }
+
+  deleteTakeFile(path: string): Promise<void> {
+    this.calls.push(`deleteTakeFile:${path}`);
+    this.takeFiles.delete(path);
+    return Promise.resolve();
+  }
+
+  moveTakeFiles(fromDir: string, toDir: string, fileNames: string[]): Promise<string[]> {
+    this.calls.push(`moveTakeFiles:${fromDir}->${toDir}`);
+    const failed: string[] = [];
+    for (const name of fileNames) {
+      const from = `${fromDir}/${name}`;
+      const to = `${toDir}/${name}`;
+      if (this.takeFiles.has(from)) {
+        this.takeFiles.delete(from);
+        this.takeFiles.add(to);
+      } else if (!this.takeFiles.has(to)) {
+        failed.push(name);
+      }
+    }
+    return Promise.resolve(failed);
   }
 
   log(level: LogLevel, message: string): void {

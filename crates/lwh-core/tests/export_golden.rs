@@ -68,6 +68,7 @@ fn golden_project() -> Project {
         ],
         notes: String::new(),
         orphaned_lyrics: vec![],
+        takes: vec![],
         ui: None,
     }
 }

@@ -105,7 +105,8 @@
       "metronome": "Metronome",
       "countIn": "Count-In",
       "recordTiming": "Record Timing",
-      "tapTiming": "Set Line Start"
+      "tapTiming": "Set Line Start",
+      "record": "Record (scratch take)"
     },
     "structure": {
       "analyze": "Analyze Again…",
@@ -294,7 +295,8 @@
       "tabs": {
         "preview": "Preview",
         "rhymes": "Rhymes",
-        "ai": "AI"
+        "ai": "AI",
+        "takes": "Takes"
       },
       "rhymesEmpty": "Select a word in the lyrics to find rhymes and synonyms.",
       "aiOff": "AI is off. LWH works fully without it.",
@@ -424,7 +426,15 @@
     "undoRemoveLineTiming": "Undo: Remove Line Start",
     "redoRemoveLineTiming": "Redo: Remove Line Start",
     "undoNudgeTiming": "Undo: Move Line Start",
-    "redoNudgeTiming": "Redo: Move Line Start"
+    "redoNudgeTiming": "Redo: Move Line Start",
+    "undoAddTake": "Undo: discard recording",
+    "redoAddTake": "Redo: restore recording",
+    "undoDeleteTake": "Undo: restore recording",
+    "redoDeleteTake": "Redo: discard recording",
+    "undoEditTake": "Undo: change take",
+    "redoEditTake": "Redo: change take",
+    "undoMoveTake": "Undo: move take",
+    "redoMoveTake": "Redo: move take"
   },
   "structureUi": {
     "reanalyze": "Detect Structure Again",
@@ -596,7 +606,12 @@
       "volume": "Volume",
       "volumeHint": "Adjusts the beat level relative to your system volume.",
       "countIn": "Count-In",
-      "countInHint": "Length of the count-in when it is switched on in the transport bar. The clicks follow the tempo at the playhead."
+      "countInHint": "Length of the count-in when it is switched on in the transport bar. The clicks follow the tempo at the playhead.",
+      "inputDevice": "Input device (microphone)",
+      "inputDeviceHint": "Choose the microphone for scratch recordings. The level meter in the Takes tab shows whether the device delivers signal.",
+      "noInputDevices": "No input device found. Connect a microphone or allow microphone access in the OS privacy settings.",
+      "recordingOffset": "Manual recording offset",
+      "recordingOffsetHint": "Calibration: if a take sits audibly late, increase the offset; if early, decrease it. Individual takes can also be nudged by ±10 ms."
     },
     "ai": {
       "enabled": "Turn On AI Assistant",
@@ -694,7 +709,9 @@
     "boundaryTitle": "This area stopped unexpectedly",
     "boundaryText": "Reload the interface. If the problem comes back, the log helps to find it.",
     "reload": "Reload Interface",
-    "openLogs": "Open Log Folder"
+    "openLogs": "Open Log Folder",
+    "microphoneDenied": "Microphone access is blocked. Allow LWH to use the microphone (Windows: Settings > Privacy & security > Microphone; macOS: System Settings > Privacy & Security > Microphone) and try again.",
+    "noInputDevice": "No input device found. Connect a microphone and select it in the audio settings."
   },
   "songInfo": {
     "open": "Edit Song Info",
@@ -810,5 +827,38 @@
     "exportAction": "Export…",
     "exported": "Export saved",
     "cancel": "Close"
+  },
+  "takes": {
+    "takeName": "Take {{number}}",
+    "record": "Record",
+    "stop": "Stop",
+    "cancel": "Discard recording",
+    "level": "Input level",
+    "levelHint": "Speak into the microphone – the meter shows the input level before recording.",
+    "modeLabel": "Recording mode",
+    "modePlayhead": "From playhead",
+    "modeLoop": "Loop (punch)",
+    "loopNeeded": "Set a loop first for loop recording (keys I and O).",
+    "loopHint": "Takes are stored as WAV files next to the project file (.takes folder) and travel inside the .lwhz package.",
+    "calibrationHint": "Recordings are automatically corrected for device latency. Fine-tune with the offset in the audio settings or the ±10 ms nudge on each take.",
+    "emptyTitle": "No takes yet",
+    "emptyHint": "Record yourself over the beat – for example the hook inside a loop. The take appears here and as a lane under the waveform.",
+    "saved": "Recording saved: {{name}}",
+    "moveFailed": "Some take files could not be moved next to the project file.",
+    "nameLabel": "Name of {{name}}",
+    "playFromHere": "Play {{name}} from here",
+    "delete": "Delete {{name}}",
+    "mute": "Mute {{name}}",
+    "unmute": "Unmute {{name}}",
+    "solo": "Solo {{name}}",
+    "volume": "Volume of {{name}}",
+    "nudgeEarlier": "Move {{name}} 10 ms earlier",
+    "nudgeLater": "Move {{name}} 10 ms later",
+    "meta": "{{created}} · Start {{start}} · Length {{duration}}",
+    "offset": "Offset {{ms}} ms",
+    "missing": "File missing",
+    "missingShort": "missing",
+    "laneLabel": "{{name}}, start {{start}} – jump to position",
+    "nudgeStep": "10 ms"
   }
 }

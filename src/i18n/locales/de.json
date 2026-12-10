@@ -105,7 +105,8 @@
       "metronome": "Metronom",
       "countIn": "Einzähler",
       "recordTiming": "Timing aufnehmen",
-      "tapTiming": "Zeilenstart setzen"
+      "tapTiming": "Zeilenstart setzen",
+      "record": "Aufnehmen (Scratch-Take)"
     },
     "structure": {
       "analyze": "Erneut analysieren…",
@@ -294,7 +295,8 @@
       "tabs": {
         "preview": "Vorschau",
         "rhymes": "Reime",
-        "ai": "KI"
+        "ai": "KI",
+        "takes": "Aufnahmen"
       },
       "rhymesEmpty": "Wähle ein Wort im Text, um Reime und Synonyme zu finden.",
       "aiOff": "Die KI ist aus. LWH funktioniert vollständig ohne sie.",
@@ -424,7 +426,15 @@
     "undoRemoveLineTiming": "Rückgängig: Zeilenstart entfernen",
     "redoRemoveLineTiming": "Wiederholen: Zeilenstart entfernen",
     "undoNudgeTiming": "Rückgängig: Zeilenstart verschieben",
-    "redoNudgeTiming": "Wiederholen: Zeilenstart verschieben"
+    "redoNudgeTiming": "Wiederholen: Zeilenstart verschieben",
+    "undoAddTake": "Rückgängig: Aufnahme löschen",
+    "redoAddTake": "Wiederholen: Aufnahme wiederherstellen",
+    "undoDeleteTake": "Rückgängig: Aufnahme wiederherstellen",
+    "redoDeleteTake": "Wiederholen: Aufnahme löschen",
+    "undoEditTake": "Rückgängig: Aufnahme ändern",
+    "redoEditTake": "Wiederholen: Aufnahme ändern",
+    "undoMoveTake": "Rückgängig: Aufnahme versetzen",
+    "redoMoveTake": "Wiederholen: Aufnahme versetzen"
   },
   "structureUi": {
     "reanalyze": "Struktur neu erkennen",
@@ -596,7 +606,12 @@
       "volume": "Lautstärke",
       "volumeHint": "Regelt die Lautstärke des Beats relativ zur Systemlautstärke.",
       "countIn": "Einzähler",
-      "countInHint": "Länge des Einzählers, wenn er in der Transportleiste eingeschaltet ist. Die Klicks folgen dem Tempo an der Abspielposition."
+      "countInHint": "Länge des Einzählers, wenn er in der Transportleiste eingeschaltet ist. Die Klicks folgen dem Tempo an der Abspielposition.",
+      "inputDevice": "Eingabegerät (Mikrofon)",
+      "inputDeviceHint": "Wähle das Mikrofon für Scratch-Aufnahmen. Die Pegelanzeige im Aufnahmen-Tab zeigt, ob das Gerät Signal liefert.",
+      "noInputDevices": "Kein Eingabegerät gefunden. Schließe ein Mikrofon an oder erlaube den Mikrofonzugriff in den Betriebssystem-Einstellungen.",
+      "recordingOffset": "Manueller Aufnahme-Versatz",
+      "recordingOffsetHint": "Kalibrierung: Sitzt ein Take hörbar zu spät, erhöhe den Versatz; sitzt er zu früh, verringere ihn. Einzelne Takes lassen sich zusätzlich mit ±10 ms nudgen."
     },
     "ai": {
       "enabled": "KI-Assistent einschalten",
@@ -694,7 +709,9 @@
     "boundaryTitle": "Dieser Bereich wurde unerwartet beendet",
     "boundaryText": "Lade die Oberfläche neu. Tritt der Fehler wieder auf, hilft das Protokoll bei der Suche.",
     "reload": "Oberfläche neu laden",
-    "openLogs": "Protokollordner öffnen"
+    "openLogs": "Protokollordner öffnen",
+    "microphoneDenied": "Mikrofonzugriff blockiert. Erlaube LWH den Mikrofonzugriff (Windows: Einstellungen > Datenschutz und Sicherheit > Mikrofon; macOS: Systemeinstellungen > Datenschutz und Sicherheit > Mikrofon) und versuche es erneut.",
+    "noInputDevice": "Kein Eingabegerät gefunden. Schließe ein Mikrofon an und wähle es in den Audioeinstellungen."
   },
   "songInfo": {
     "open": "Song-Info bearbeiten",
@@ -810,5 +827,38 @@
     "exportAction": "Exportieren…",
     "exported": "Export gespeichert",
     "cancel": "Schließen"
+  },
+  "takes": {
+    "takeName": "Take {{number}}",
+    "record": "Aufnehmen",
+    "stop": "Stopp",
+    "cancel": "Aufnahme verwerfen",
+    "level": "Eingangspegel",
+    "levelHint": "Sprich in das Mikrofon – der Balken zeigt den Eingangspegel vor der Aufnahme.",
+    "modeLabel": "Aufnahmemodus",
+    "modePlayhead": "Ab Playhead",
+    "modeLoop": "Loop (Punch)",
+    "loopNeeded": "Für die Loop-Aufnahme zuerst einen Loop setzen (Tasten I und O).",
+    "loopHint": "Takes werden als WAV neben der Projektdatei gespeichert (.takes-Ordner) und reisen im .lwhz-Paket mit.",
+    "calibrationHint": "Die Aufnahme wird automatisch um die Gerätelatenz korrigiert. Zur Feinjustierung: Versatz in den Audioeinstellungen oder ±10-ms-Nudge bei jedem Take.",
+    "emptyTitle": "Noch keine Takes",
+    "emptyHint": "Nimm dich über den Beat auf – zum Beispiel die Hook im Loop. Der Take erscheint hier und als Spur unter der Wellenform.",
+    "saved": "Aufnahme gespeichert: {{name}}",
+    "moveFailed": "Einige Take-Dateien konnten nicht neben die Projektdatei verschoben werden.",
+    "nameLabel": "Name von {{name}}",
+    "playFromHere": "{{name}} ab hier spielen",
+    "delete": "{{name}} löschen",
+    "mute": "{{name}} stummschalten",
+    "unmute": "{{name}} wieder einschalten",
+    "solo": "Solo für {{name}}",
+    "volume": "Lautstärke von {{name}}",
+    "nudgeEarlier": "{{name}} um 10 ms früher",
+    "nudgeLater": "{{name}} um 10 ms später",
+    "meta": "{{created}} · Start {{start}} · Länge {{duration}}",
+    "offset": "Versatz {{ms}} ms",
+    "missing": "Datei fehlt",
+    "missingShort": "fehlt",
+    "laneLabel": "{{name}}, Start {{start}} – zur Stelle springen",
+    "nudgeStep": "10 ms"
   }
 }

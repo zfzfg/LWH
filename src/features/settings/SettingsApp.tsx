@@ -28,6 +28,7 @@ import {
   type AiProviderKind,
   type AppInfo,
   type AudioDeviceInfo,
+  type InputDeviceInfo,
   type SettingsPane,
   type UiLanguageSetting,
 } from '@/lib/backend';
@@ -276,11 +277,14 @@ function AudioPane() {
   const { t } = useTranslation();
   const backend = useBackend();
   const selectedDevice = useSetting('audioOutputDevice');
+  const selectedInputDevice = useSetting('audioInputDevice');
+  const recordingOffsetMs = useSetting('recordingOffsetMs');
   const storedVolume = useSetting('audioVolume');
   const countInBars = useSetting('countInBars');
   const [dragVolume, setDragVolume] = useState<number | null>(null);
   const liveVolume = dragVolume ?? storedVolume;
   const [devices, setDevices] = useState<AudioDeviceInfo[]>([]);
+  const [inputDevices, setInputDevices] = useState<InputDeviceInfo[]>([]);
   const [deviceError, setDeviceError] = useState<string | null>(null);
   const { save, error } = useSave();
 
@@ -297,6 +301,14 @@ function AudioPane() {
         });
     };
     refresh();
+    void backend
+      .getRecordingDevices()
+      .then((list) => {
+        if (active) setInputDevices(list);
+      })
+      .catch(() => {
+        if (active) setInputDevices([]);
+      });
     let unlisten: (() => void) | undefined;
     void backend
       .onAudioDeviceChanged(() => {
@@ -328,6 +340,21 @@ function AudioPane() {
     });
   }
 
+  const defaultInputDev = inputDevices.find((d) => d.isDefault);
+  const defaultInputLabel = defaultInputDev
+    ? t('settings.audio.deviceSystem', { device: defaultInputDev.name })
+    : t('settings.audio.deviceSystemUnknown');
+  const inputOptions = [
+    { value: DEFAULT_AUDIO_DEVICE_VALUE, label: defaultInputLabel },
+    ...inputDevices.map((d) => ({ value: d.id, label: d.name })),
+  ];
+  if (selectedInputDevice && !inputDevices.some((d) => d.id === selectedInputDevice)) {
+    inputOptions.push({
+      value: selectedInputDevice,
+      label: t('settings.audio.deviceUnavailable', { device: selectedInputDevice }),
+    });
+  }
+
   return (
     <div className="flex flex-col gap-5">
       <Row label={t('settings.audio.outputDevice')} htmlFor="settings-audio-device">
@@ -353,6 +380,52 @@ function AudioPane() {
         <p className="max-w-80 text-footnote text-fg-2">
           {devices.length === 0 ? t('settings.audio.noDevices') : t('settings.audio.deviceHint')}
         </p>
+      </Row>
+
+      <Row label={t('settings.audio.inputDevice')} htmlFor="settings-audio-input-device">
+        <Select<string>
+          id="settings-audio-input-device"
+          value={selectedInputDevice ?? DEFAULT_AUDIO_DEVICE_VALUE}
+          onValueChange={(next) => {
+            setDeviceError(null);
+            const target = next === DEFAULT_AUDIO_DEVICE_VALUE ? null : next;
+            void backend
+              .setRecordingDevice(target)
+              .then(() => backend.getRecordingDevices())
+              .then((list) => {
+                setInputDevices(list);
+              })
+              .catch((err: unknown) => {
+                setDeviceError(describeError(err));
+              });
+          }}
+          options={inputOptions}
+          className="max-w-80 min-w-56"
+        />
+        <p className="max-w-80 text-footnote text-fg-2">
+          {inputDevices.length === 0
+            ? t('settings.audio.noInputDevices')
+            : t('settings.audio.inputDeviceHint')}
+        </p>
+      </Row>
+
+      <Row label={t('settings.audio.recordingOffset')}>
+        <div className="flex flex-col gap-1 pt-1">
+          <NumberField
+            value={recordingOffsetMs}
+            onChange={(value) => {
+              if (Number.isFinite(value)) save({ recordingOffsetMs: Math.round(value) });
+            }}
+            label={t('settings.audio.recordingOffset')}
+            min={SETTINGS_LIMITS.recordingOffsetMs[0]}
+            max={SETTINGS_LIMITS.recordingOffsetMs[1]}
+            step={1}
+            unit="ms"
+          />
+          <p className="max-w-80 text-footnote text-fg-2">
+            {t('settings.audio.recordingOffsetHint')}
+          </p>
+        </div>
       </Row>
 
       <Row label={t('settings.audio.volume')}>

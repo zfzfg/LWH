@@ -19,7 +19,7 @@ use tauri::{AppHandle, Emitter, Runtime};
 
 use super::render::{
     AudioRenderer, EngineGrid, LoopRange, MetronomeSettings, PlaybackBuffer, PlaybackState,
-    PlaybackStatus, RenderCommand, count_in_plan,
+    PlaybackStatus, RenderCommand, TakeMixBuffer, count_in_plan,
 };
 
 /// Tauri event emitted when the active output device changes or fails.
@@ -246,6 +246,54 @@ enum ControlMsg {
     Shutdown,
 }
 
+/// Decoded scratch-take audio kept by the engine so device switches can
+/// resample the mixer layers for the new output format (plan S13).
+#[derive(Debug, Clone)]
+pub struct TakeSource {
+    /// Interleaved source samples at `sample_rate`/`channels`.
+    pub samples: Arc<[f32]>,
+    /// Source channel count.
+    pub channels: u16,
+    /// Source sample rate in Hz.
+    pub sample_rate: u32,
+    /// Timeline position of the first sample in seconds.
+    pub start_sec: f64,
+    /// Relative take volume (`0.0..=1.0`).
+    pub gain: f32,
+    /// Whether the take sounds (mute/solo resolved by the caller).
+    pub audible: bool,
+}
+
+/// Resamples take sources to the output format as renderer layers.
+fn build_take_layers(
+    sources: &[TakeSource],
+    sample_rate: u32,
+    channels: u16,
+) -> Result<Vec<TakeMixBuffer>> {
+    let mut layers = Vec::with_capacity(sources.len());
+    for source in sources {
+        let samples = if source.sample_rate == sample_rate && source.channels == channels {
+            source.samples.to_vec()
+        } else {
+            prepare_playback_buffer(
+                &source.samples,
+                source.channels,
+                source.sample_rate,
+                channels,
+                sample_rate,
+            )?
+        };
+        layers.push(TakeMixBuffer::new(
+            Arc::new(PlaybackBuffer::new(samples, sample_rate, channels)),
+            source.start_sec,
+            sample_rate,
+            source.gain,
+            source.audible,
+        ));
+    }
+    Ok(layers)
+}
+
 /// Manages real-time audio playback on a dedicated OS thread.
 pub struct AudioEngine {
     control_tx: mpsc::Sender<ControlMsg>,
@@ -255,6 +303,8 @@ pub struct AudioEngine {
     source_audio: Arc<Mutex<Option<Arc<ImportedAudio>>>>,
     /// Copy of the renderer's grid for control-side planning (count-in).
     grid: Mutex<Option<EngineGrid>>,
+    /// Decoded take sources for mixer rebuilds after device switches (S13).
+    take_sources: Arc<Mutex<Vec<TakeSource>>>,
     thread: Option<JoinHandle<()>>,
 }
 
@@ -266,41 +316,54 @@ impl std::fmt::Debug for AudioEngine {
     }
 }
 
+/// State shared between the control side and the engine thread.
+#[derive(Debug)]
+struct EngineArcs {
+    shared: Arc<SharedState>,
+    stream_format: Arc<StreamFormat>,
+    source_audio: Arc<Mutex<Option<Arc<ImportedAudio>>>>,
+    take_sources: Arc<Mutex<Vec<TakeSource>>>,
+}
+
+impl EngineArcs {
+    fn clone_for_worker(&self) -> Self {
+        Self {
+            shared: Arc::clone(&self.shared),
+            stream_format: Arc::clone(&self.stream_format),
+            source_audio: Arc::clone(&self.source_audio),
+            take_sources: Arc::clone(&self.take_sources),
+        }
+    }
+}
+
 impl AudioEngine {
     /// Starts the audio engine thread and opens the configured (or default) output device.
     pub fn start<R: Runtime>(app: AppHandle<R>, preferred_device: Option<String>) -> Self {
         let (cmd_tx, cmd_rx) = RingBuffer::<RenderCommand>::new(CMD_QUEUE_CAPACITY);
         let (control_tx, control_rx) = mpsc::channel::<ControlMsg>();
-        let shared = Arc::new(SharedState::new(DEFAULT_SAMPLE_RATE));
-        let stream_format = Arc::new(StreamFormat::new(DEFAULT_SAMPLE_RATE, DEFAULT_CHANNELS));
-        let source_audio = Arc::new(Mutex::new(None));
-
-        let worker_shared = Arc::clone(&shared);
-        let worker_format = Arc::clone(&stream_format);
-        let worker_source = Arc::clone(&source_audio);
+        let arcs = EngineArcs {
+            shared: Arc::new(SharedState::new(DEFAULT_SAMPLE_RATE)),
+            stream_format: Arc::new(StreamFormat::new(DEFAULT_SAMPLE_RATE, DEFAULT_CHANNELS)),
+            source_audio: Arc::new(Mutex::new(None)),
+            take_sources: Arc::new(Mutex::new(Vec::new())),
+        };
+        let worker_arcs = arcs.clone_for_worker();
 
         let handle = thread::Builder::new()
             .name("lwh-audio-engine".into())
             .spawn(move || {
-                run_engine_thread(
-                    app,
-                    preferred_device,
-                    cmd_rx,
-                    control_rx,
-                    worker_shared,
-                    worker_format,
-                    worker_source,
-                );
+                run_engine_thread(app, preferred_device, cmd_rx, control_rx, worker_arcs);
             })
             .ok();
 
         Self {
             control_tx,
             cmd_tx: Mutex::new(cmd_tx),
-            shared,
-            stream_format,
-            source_audio,
+            shared: arcs.shared,
+            stream_format: arcs.stream_format,
+            source_audio: arcs.source_audio,
             grid: Mutex::new(None),
+            take_sources: arcs.take_sources,
             thread: handle,
         }
     }
@@ -502,6 +565,31 @@ impl AudioEngine {
         Ok(())
     }
 
+    /// Replaces the scratch-take mixer layers (plan S13). Sources are kept
+    /// so a later device switch can resample them for the new format.
+    pub fn set_takes(&self, takes: Vec<TakeSource>) -> Result<()> {
+        let (sr, ch) = self.stream_format.get();
+        let layers = build_take_layers(&takes, sr, ch)?;
+        *self
+            .take_sources
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = takes;
+        self.push_render_cmd(RenderCommand::SetTakes(layers))?;
+        let _ = self.control_tx.send(ControlMsg::ApplyPendingIfNoStream);
+        Ok(())
+    }
+
+    /// Latest measured output latency in seconds (`0` until the first
+    /// callback; used for recording compensation, S13).
+    pub fn output_latency_sec(&self) -> f64 {
+        let sec = self.shared.latency_ns.load(Ordering::Relaxed) as f64 * 1e-9;
+        if sec.is_finite() && sec > 0.0 && sec < 1.0 {
+            sec
+        } else {
+            0.0
+        }
+    }
+
     /// Lists available audio output devices.
     pub fn list_devices(&self) -> Result<Vec<AudioDeviceInfo>> {
         let (tx, rx) = mpsc::sync_channel(1);
@@ -638,6 +726,7 @@ struct EngineContext<R: Runtime> {
     shared: Arc<SharedState>,
     stream_format: Arc<StreamFormat>,
     source_audio: Arc<Mutex<Option<Arc<ImportedAudio>>>>,
+    take_sources: Arc<Mutex<Vec<TakeSource>>>,
     callback_slot: Arc<Mutex<Option<CallbackState>>>,
     retired_rx: Consumer<Arc<PlaybackBuffer>>,
     error_signal: Arc<StreamErrorSignal>,
@@ -756,6 +845,24 @@ impl<R: Runtime> EngineContext<R> {
                     let _ = cb.renderer.apply_command(RenderCommand::SeekSec(prev_pos));
                     let _ = cb.renderer.apply_command(RenderCommand::SetLoop(prev_loop));
                 }
+                // Rebuild take layers for the new format (S13); a failure
+                // silences takes instead of breaking the device switch.
+                let take_layers = {
+                    let guard = self
+                        .take_sources
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    match build_take_layers(&guard, new_sr, new_ch) {
+                        Ok(layers) => layers,
+                        Err(err) => {
+                            log::warn!("could not rebuild take layers: {err}");
+                            Vec::new()
+                        }
+                    }
+                };
+                let _ = cb
+                    .renderer
+                    .apply_command(RenderCommand::SetTakes(take_layers));
                 if start_playing {
                     let _ = cb.renderer.apply_command(RenderCommand::Play);
                 } else {
@@ -967,10 +1074,14 @@ fn run_engine_thread<R: Runtime>(
     preferred_device: Option<String>,
     cmd_rx: Consumer<RenderCommand>,
     control_rx: mpsc::Receiver<ControlMsg>,
-    shared: Arc<SharedState>,
-    stream_format: Arc<StreamFormat>,
-    source_audio: Arc<Mutex<Option<Arc<ImportedAudio>>>>,
+    arcs: EngineArcs,
 ) {
+    let EngineArcs {
+        shared,
+        stream_format,
+        source_audio,
+        take_sources,
+    } = arcs;
     let host = cpal::default_host();
     let (retired_tx, retired_rx) = RingBuffer::<Arc<PlaybackBuffer>>::new(RETIRE_QUEUE_CAPACITY);
     let callback_slot = Arc::new(Mutex::new(Some(CallbackState {
@@ -992,6 +1103,7 @@ fn run_engine_thread<R: Runtime>(
         shared,
         stream_format,
         source_audio,
+        take_sources,
         callback_slot,
         retired_rx,
         error_signal,

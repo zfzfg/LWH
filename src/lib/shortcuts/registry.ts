@@ -224,6 +224,11 @@ export const COMMANDS = {
     keys: { mac: ['K'], other: ['K'] },
   },
   'playback.countIn': { category: 'playback', since: 'S08', toggle: true },
+  'playback.record': {
+    category: 'playback',
+    since: 'S13',
+    keys: { mac: ['R'], other: ['R'] },
+  },
   'playback.recordTiming': { category: 'playback', since: 'S08', toggle: true },
   // While „Timing aufnehmen“ is on: J starts the next line (plan §3.8).
   'playback.tapTiming': {

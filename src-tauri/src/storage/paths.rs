@@ -100,6 +100,31 @@ impl AppPaths {
         self.config.join("recent-projects.json")
     }
 
+    /// Takes folder for an unsaved project (S13): `<data>/takes/<project-id>/`
+    /// with the id sanitized to a single path segment.
+    pub fn takes_dir_for_project(&self, project_id: &str) -> PathBuf {
+        let segment: String = project_id
+            .chars()
+            .map(|c| {
+                if c.is_control()
+                    || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+                {
+                    '-'
+                } else {
+                    c
+                }
+            })
+            .take(80)
+            .collect();
+        let segment = segment.trim().trim_matches('.');
+        let segment = if segment.is_empty() {
+            "project"
+        } else {
+            segment
+        };
+        self.data.join("takes").join(segment)
+    }
+
     /// Creates all directories. Errors are returned per directory so a
     /// read-only location degrades gracefully instead of aborting the start.
     pub fn ensure_dirs(&self) -> Vec<(PathBuf, std::io::Error)> {

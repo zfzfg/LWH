@@ -298,6 +298,61 @@ const CLICK_DURATION_SEC: f64 = 0.06;
 const CLICK_NORMAL_FREQ: f64 = 1_000.0;
 const CLICK_ACCENT_FREQ: f64 = 1_800.0;
 
+/// One scratch take mixed over the beat (plan S13). The buffer is already
+/// resampled and channel-adapted to the output stream; `audible` folds the
+/// mute/solo state in on the control side (`lwh_core::audio::audible_flags`).
+#[derive(Debug, Clone)]
+pub struct TakeMixBuffer {
+    /// Take samples at the output sample rate.
+    pub buffer: Arc<PlaybackBuffer>,
+    /// Start frame of the take on the timeline (at the output rate).
+    pub start_frame: usize,
+    /// Relative take volume (`0.0..=1.0`).
+    pub gain: f32,
+    /// Whether the take currently sounds (mute/solo resolved).
+    pub audible: bool,
+}
+
+impl TakeMixBuffer {
+    /// Builds a take layer from timeline seconds at `sample_rate`.
+    pub fn new(
+        buffer: Arc<PlaybackBuffer>,
+        start_sec: f64,
+        sample_rate: u32,
+        gain: f32,
+        audible: bool,
+    ) -> Self {
+        let start_frame = if start_sec.is_finite() && start_sec > 0.0 {
+            (start_sec * f64::from(sample_rate.max(1))).round() as usize
+        } else {
+            0
+        };
+        Self {
+            buffer,
+            start_frame,
+            gain: if gain.is_finite() {
+                gain.clamp(0.0, 1.0)
+            } else {
+                1.0
+            },
+            audible,
+        }
+    }
+
+    /// Sample of channel `c` at timeline `frame` (`None` outside the take).
+    fn sample_at(&self, frame: usize, channel: usize) -> Option<f32> {
+        if !self.audible || self.gain <= 0.0 {
+            return None;
+        }
+        let rel = frame.checked_sub(self.start_frame)?;
+        if rel >= self.buffer.frames {
+            return None;
+        }
+        let offset = rel * usize::from(self.buffer.channels) + channel;
+        self.buffer.samples.get(offset).copied()
+    }
+}
+
 /// Lock-free commands sent from the control side into the audio callback.
 #[derive(Debug)]
 pub enum RenderCommand {
@@ -319,6 +374,8 @@ pub enum RenderCommand {
     SetGrid(Option<EngineGrid>),
     /// Enable/disable the metronome and set its volume.
     SetMetronome(MetronomeSettings),
+    /// Replace the scratch-take layers mixed over the beat (plan S13).
+    SetTakes(Vec<TakeMixBuffer>),
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -354,6 +411,7 @@ pub struct AudioRenderer {
     click_accent: Vec<f32>,
     voices: [ClickVoice; CLICK_VOICES],
     count_in: Option<CountInState>,
+    takes: Vec<TakeMixBuffer>,
 }
 
 impl AudioRenderer {
@@ -389,6 +447,7 @@ impl AudioRenderer {
                 active: false,
             }; CLICK_VOICES],
             count_in: None,
+            takes: Vec::new(),
         }
     }
 
@@ -469,6 +528,11 @@ impl AudioRenderer {
     /// Reconfigures output format (after stream rebuild); preserves position and loop.
     pub fn reconfigure(&mut self, sample_rate: u32, channels: u16) {
         let old_pos_sec = self.position_sec();
+        let old_rate = f64::from(self.sample_rate.max(1));
+        for take in &mut self.takes {
+            take.start_frame = (take.start_frame as f64 * f64::from(sample_rate.max(1)) / old_rate)
+                .round() as usize;
+        }
         self.sample_rate = sample_rate.max(1);
         self.channels = channels.max(1);
         self.ramp_frames =
@@ -574,6 +638,10 @@ impl AudioRenderer {
                 if !self.metronome.enabled {
                     self.voices.iter_mut().for_each(|v| v.active = false);
                 }
+                None
+            }
+            RenderCommand::SetTakes(takes) => {
+                self.takes = takes;
                 None
             }
             RenderCommand::SetVolume(vol) => {
@@ -858,6 +926,17 @@ impl AudioRenderer {
                     let new_s = buf.samples[cur_offset + c] * loop_env;
                     out_slice[c] = (old_s * old_weight + new_s * new_weight) * amp;
                 }
+                // Takes follow the new (post-crossfade) frame (S13).
+                for take in &self.takes {
+                    if usize::from(take.buffer.channels) != ch {
+                        continue;
+                    }
+                    for (c, out) in out_slice.iter_mut().enumerate() {
+                        if let Some(s) = take.sample_at(self.frame_pos, c) {
+                            *out += s * take.gain * new_weight * loop_env * amp;
+                        }
+                    }
+                }
 
                 xf.old_frame = (xf.old_frame + 1).min(buf.frames);
                 xf.elapsed += 1;
@@ -869,6 +948,17 @@ impl AudioRenderer {
             } else {
                 for c in 0..ch {
                     out_slice[c] = buf.samples[cur_offset + c] * loop_env * amp;
+                }
+                // Mix scratch takes over the beat (S13).
+                for take in &self.takes {
+                    if usize::from(take.buffer.channels) != ch {
+                        continue;
+                    }
+                    for (c, out) in out_slice.iter_mut().enumerate() {
+                        if let Some(s) = take.sample_at(self.frame_pos, c) {
+                            *out += s * take.gain * loop_env * amp;
+                        }
+                    }
                 }
             }
 
@@ -1330,5 +1420,63 @@ mod tests {
         r.apply_command(RenderCommand::Play);
         r.apply_command(RenderCommand::PlayCountIn(plan));
         assert_eq!(r.count_in_remaining_frames(), 0);
+    }
+
+    #[test]
+    fn takes_mix_at_their_timeline_offset_with_gain() {
+        let sr = 1000;
+        let mut r = AudioRenderer::new(sr, 1);
+        // Silent beat, so every non-zero output frame comes from the take.
+        r.apply_command(RenderCommand::LoadBuffer(Some(dc_buffer(sr, 1, 100, 0.0))));
+        let take = TakeMixBuffer::new(dc_buffer(sr, 1, 10, 0.8), 0.01, sr, 0.5, true);
+        r.apply_command(RenderCommand::SetTakes(vec![take]));
+        r.apply_command(RenderCommand::Play);
+        let mut out = vec![0.0f32; 30];
+        r.render(&mut out);
+        // Frames 0..10: before the take start (frame 10) — silence.
+        assert!(out[..10].iter().all(|v| *v == 0.0), "take leaked early");
+        // Frames 10..20: take 0.8 × gain 0.5 at full ramp.
+        assert!((out[15] - 0.4).abs() < 1e-6, "got {}", out[15]);
+        // Frames 20..: take ended — silence again.
+        assert!(out[25..].iter().all(|v| *v == 0.0), "take overran");
+    }
+
+    #[test]
+    fn inaudible_takes_stay_silent_and_solo_logic_is_upstream() {
+        let sr = 1000;
+        let mut r = AudioRenderer::new(sr, 1);
+        r.apply_command(RenderCommand::LoadBuffer(Some(dc_buffer(sr, 1, 100, 0.0))));
+        let muted = TakeMixBuffer::new(dc_buffer(sr, 1, 50, 1.0), 0.0, sr, 1.0, false);
+        r.apply_command(RenderCommand::SetTakes(vec![muted]));
+        r.apply_command(RenderCommand::Play);
+        let mut out = vec![0.0f32; 20];
+        r.render(&mut out);
+        assert!(out.iter().all(|v| *v == 0.0));
+        // Clearing the take list silences the layer completely.
+        r.apply_command(RenderCommand::SetTakes(vec![]));
+        r.apply_command(RenderCommand::SeekSec(0.0));
+        let mut out2 = vec![0.0f32; 10];
+        r.render(&mut out2);
+        assert!(out2.iter().all(|v| *v == 0.0));
+    }
+
+    #[test]
+    fn takes_repeat_with_the_loop() {
+        let sr = 1000;
+        let mut r = AudioRenderer::new(sr, 1);
+        r.apply_command(RenderCommand::LoadBuffer(Some(dc_buffer(sr, 1, 100, 0.0))));
+        let take = TakeMixBuffer::new(dc_buffer(sr, 1, 10, 0.8), 0.01, sr, 1.0, true);
+        r.apply_command(RenderCommand::SetTakes(vec![take]));
+        r.apply_command(RenderCommand::SetLoop(LoopRange {
+            start_sec: 0.01,
+            end_sec: 0.03,
+            enabled: true,
+        }));
+        r.apply_command(RenderCommand::Play);
+        let mut out = vec![0.0f32; 60];
+        r.render(&mut out);
+        // Loop [10..30) repeats the take start twice: frames 10..20 and 30..40.
+        assert!(out[15].abs() > 0.1, "first pass silent: {}", out[15]);
+        assert!(out[35].abs() > 0.1, "loop pass silent: {}", out[35]);
     }
 }

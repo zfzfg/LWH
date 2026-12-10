@@ -157,8 +157,10 @@ pub struct AppState {
     pub audio: AudioStore,
     /// Grid-analysis cancellation token.
     pub analysis: AnalysisStore,
-    /// Dedicated cpal playback engine.
-    pub engine: AudioEngine,
+    /// Dedicated cpal playback engine (shared with the recorder watcher, S13).
+    pub engine: Arc<AudioEngine>,
+    /// Microphone recorder for scratch takes (S13).
+    pub recorder: crate::audio::Recorder,
     /// AI provider HTTP service and cancellation tokens (S12).
     pub ai: AiService,
     /// Whether the main window currently holds unsaved changes (S09).

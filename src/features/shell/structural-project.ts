@@ -34,6 +34,9 @@ export function sameStructure(a: Project, b: Project): boolean {
       a.audio === b.audio &&
       a.grid === b.grid &&
       a.orphanedLyrics === b.orphanedLyrics &&
+      // Takes (S13) are structural for the timeline lanes: a new array
+      // reference redraws them, typing lyrics keeps the same reference.
+      a.takes === b.takes &&
       sameMeta(a.meta, b.meta) &&
       sameSections(a.sections, b.sections))
   );

@@ -182,6 +182,7 @@ mod tests {
             }],
             notes: "Idee".into(),
             orphaned_lyrics: vec![],
+            takes: vec![],
             ui: None,
         }
     }

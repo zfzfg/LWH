@@ -48,6 +48,12 @@ pub enum Error {
     /// An audio output device error occurred.
     #[error("audio device error: {0}")]
     AudioDevice(String),
+    /// Microphone (input) access was denied by the OS or the user (plan S13).
+    #[error("microphone access denied: {0}")]
+    MicrophoneDenied(String),
+    /// No audio input device is available for recording (plan S13).
+    #[error("no audio input device: {0}")]
+    NoInputDevice(String),
     /// A project file is malformed, has the wrong format or fails validation.
     #[error("invalid project: {0}")]
     InvalidProject(String),
@@ -73,6 +79,8 @@ impl Error {
             Self::TooLong { .. } => ErrorCode::TooLong,
             Self::Cancelled => ErrorCode::Cancelled,
             Self::AudioDevice(_) => ErrorCode::AudioDevice,
+            Self::MicrophoneDenied(_) => ErrorCode::MicrophoneDenied,
+            Self::NoInputDevice(_) => ErrorCode::NoInputDevice,
             Self::InvalidProject(_) => ErrorCode::InvalidProject,
             Self::UnsupportedProjectVersion { .. } => ErrorCode::UnsupportedProjectVersion,
         }
@@ -109,6 +117,10 @@ pub enum ErrorCode {
     Cancelled,
     /// See [`Error::AudioDevice`].
     AudioDevice,
+    /// See [`Error::MicrophoneDenied`].
+    MicrophoneDenied,
+    /// See [`Error::NoInputDevice`].
+    NoInputDevice,
     /// See [`Error::InvalidProject`].
     InvalidProject,
     /// See [`Error::UnsupportedProjectVersion`].
@@ -127,6 +139,8 @@ impl ErrorCode {
             Self::TooLong => "tooLong",
             Self::Cancelled => "cancelled",
             Self::AudioDevice => "audioDevice",
+            Self::MicrophoneDenied => "microphoneDenied",
+            Self::NoInputDevice => "noInputDevice",
             Self::InvalidProject => "invalidProject",
             Self::UnsupportedProjectVersion => "unsupportedProjectVersion",
         }

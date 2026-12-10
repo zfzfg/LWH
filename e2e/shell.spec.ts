@@ -170,7 +170,8 @@ test('settings window', async ({ page }) => {
   await page.getByRole('tab').nth(1).click();
   await page.screenshot(shot('settings-editor'));
   await page.getByRole('tab').nth(2).click();
-  await expect(page.getByRole('combobox')).toBeVisible();
+  await expect(page.getByRole('combobox').first()).toBeVisible();
+  await expect(page.getByRole('combobox', { name: /Eingabegerät|Input device/ })).toBeVisible();
   await page.screenshot(shot('settings-audio'));
   expect(errors).toEqual([]);
 });
@@ -442,5 +443,34 @@ test('AI tab generates and inserts a demo suggestion (S12)', async ({ page }) =>
   await page.screenshot(shot('ai-tab'));
   await insertButtons.first().click();
   await expect(page.getByText(/Suggestion inserted|Vorschlag eingefügt/)).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('takes tab records a scratch take over the beat (S13)', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('/?demo=1&platform=windows');
+  await expect(page.getByRole('heading', { name: 'Nachtlicht', level: 1 })).toBeVisible();
+
+  // The seeded demo take shows up as a lane under the waveform.
+  await expect(page.getByRole('button', { name: /Take 1, Start|Take 1, start/ })).toBeVisible();
+
+  await page.getByRole('tab', { name: /Aufnahmen|Takes/ }).click();
+  const panel = page.getByRole('tabpanel', { name: /Aufnahmen|Takes/ });
+  await expect(
+    panel.getByRole('textbox', { name: /Name of Take 1|Name von Take 1/ }),
+  ).toBeVisible();
+  await page.screenshot(shot('takes-tab'));
+
+  // Record (mock input), let it run briefly, stop and save.
+  await panel.getByRole('button', { name: /^(Aufnehmen|Record)$/ }).click();
+  await expect(panel.getByRole('button', { name: /^(Stopp|Stop)$/ })).toBeVisible();
+  await page.waitForTimeout(500);
+  await panel.getByRole('button', { name: /^(Stopp|Stop)$/ }).click();
+  await expect(
+    panel.getByRole('textbox', { name: /Name of Take 2|Name von Take 2/ }),
+  ).toBeVisible();
+  await expect(page.getByText(/saved:|gespeichert:/)).toBeVisible();
+  await page.screenshot(shot('takes-recorded'));
+
   expect(errors).toEqual([]);
 });

@@ -17,6 +17,10 @@ import {
   type ImportProgress,
   type LinePhonetics,
   type PlaybackStatus as BindingsPlaybackStatus,
+  type RecordingMode,
+  type RecordingResult as BindingsRecordingResult,
+  type RecordingStartInfo as BindingsRecordingStartInfo,
+  type RecordingStatus as BindingsRecordingStatus,
   type RhymeQuery,
   type Settings_Serialize,
   type UserLexiconEntry,
@@ -35,6 +39,7 @@ import type {
   AppInfo,
   AudioDeviceInfo,
   AudioHashCheck,
+  InputDeviceInfo,
   AudioImportResult,
   Backend,
   DeviceChangedPayload,
@@ -49,12 +54,16 @@ import type {
   ProjectOpenResult,
   RecentProjectEntry,
   RecoveryEntry,
+  RecordingResult,
+  RecordingStartInfo,
+  RecordingStatus,
   RhymeSuggestion,
   Settings,
   SettingsPatch,
   StageSnapshot,
   StructureAnalysis,
   SystemAppearance,
+  TakeMixInput,
   Unlisten,
   WindowKind,
 } from './types';
@@ -222,8 +231,41 @@ function normalizeProject(raw: BindingsProject): Project {
     })),
     notes: raw.notes,
     orphanedLyrics: raw.orphanedLyrics,
+    takes: (raw.takes ?? []).map((take) => ({
+      ...take,
+      startSec: take.startSec ?? 0,
+      durationSec: take.durationSec ?? 0,
+      volume: take.volume ?? 1,
+    })),
     ...(ui ? { ui } : {}),
   };
+}
+
+function normalizeRecordingStatus(raw: BindingsRecordingStatus): RecordingStatus {
+  return {
+    state: raw.state,
+    levelPeak: raw.levelPeak ?? 0,
+    levelRms: raw.levelRms ?? 0,
+    elapsedSec: raw.elapsedSec ?? 0,
+    autoStopped: raw.autoStopped,
+  };
+}
+
+function normalizeRecordingResult(raw: BindingsRecordingResult): RecordingResult {
+  return {
+    fileName: raw.fileName,
+    startSec: raw.startSec ?? 0,
+    durationSec: raw.durationSec ?? 0,
+    sampleRate: raw.sampleRate,
+    channels: raw.channels,
+    manualOffsetMs: raw.manualOffsetMs,
+    compensationMs: raw.compensationMs,
+    deviceName: raw.deviceName,
+  };
+}
+
+function normalizeRecordingStartInfo(raw: BindingsRecordingStartInfo): RecordingStartInfo {
+  return { startSec: raw.startSec ?? 0, deviceName: raw.deviceName };
 }
 
 /** Normalizes AI provider temperature fields (`number | null` → `number`, S12). */
@@ -609,8 +651,8 @@ export class TauriBackend implements Backend {
     await commands.projectSetDirty(dirty);
   }
 
-  async exportPackage(project: Project, destPath: string): Promise<void> {
-    await commands.projectExportPackage(project, destPath);
+  async exportPackage(project: Project, destPath: string, takesDir: string | null): Promise<void> {
+    await commands.projectExportPackage(project, destPath, takesDir);
   }
 
   async openPackage(packagePath: string, extractDir: string): Promise<ProjectOpenResult> {
@@ -686,6 +728,59 @@ export class TauriBackend implements Backend {
 
   async aiCancel(requestId: string): Promise<void> {
     await commands.aiCancel(requestId);
+  }
+
+  getRecordingDevices(): Promise<InputDeviceInfo[]> {
+    return commands.recordingDevices();
+  }
+
+  async setRecordingDevice(deviceId: string | null): Promise<void> {
+    await commands.recordingSetDevice(deviceId);
+  }
+
+  async recordingMonitorStart(): Promise<void> {
+    await commands.recordingMonitorStart();
+  }
+
+  async recordingMonitorStop(): Promise<void> {
+    await commands.recordingMonitorStop();
+  }
+
+  async recordingStatus(): Promise<RecordingStatus> {
+    return normalizeRecordingStatus(await commands.recordingStatus());
+  }
+
+  async recordingStart(mode: RecordingMode, countInBars: number): Promise<RecordingStartInfo> {
+    return normalizeRecordingStartInfo(await commands.recordingStart(mode, countInBars));
+  }
+
+  async recordingStop(takesDir: string): Promise<RecordingResult> {
+    return normalizeRecordingResult(await commands.recordingStop(takesDir));
+  }
+
+  async recordingCancel(): Promise<void> {
+    await commands.recordingCancel();
+  }
+
+  takesDir(projectId: string, projectFilePath: string | null): Promise<string> {
+    return commands.takesDir(projectId, projectFilePath);
+  }
+
+  async setTakesMix(takes: TakeMixInput[]): Promise<string[]> {
+    return commands.takesSetMix(takes);
+  }
+
+  async getTakePeaks(path: string): Promise<number[]> {
+    const raw = await commands.takePeaks(path);
+    return raw.map((value) => value ?? 0);
+  }
+
+  async deleteTakeFile(path: string): Promise<void> {
+    await commands.takeDeleteFile(path);
+  }
+
+  moveTakeFiles(fromDir: string, toDir: string, fileNames: string[]): Promise<string[]> {
+    return commands.takesMoveFiles(fromDir, toDir, fileNames);
   }
 
   log(level: LogLevel, message: string): void {

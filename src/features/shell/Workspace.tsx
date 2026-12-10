@@ -1,7 +1,9 @@
 import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ResizeHandle } from '@/components/ui/ResizeHandle';
+import { useBackend } from '@/lib/backend';
 import { LyricsEditor } from '@/features/editor/LyricsEditor';
+import { requestToggleRecording, useTakesCommands } from '@/features/takes/useTakesCommands';
 import { useEditorCommands } from '@/features/editor/useEditorCommands';
 import { Inspector } from '@/features/inspector/Inspector';
 import { StructureSidebar } from '@/features/structure/StructureSidebar';
@@ -85,6 +87,8 @@ export function Workspace({ project }: { project: Project }) {
 
   useStructureCommands();
   useEditorCommands();
+  const backend = useBackend();
+  useTakesCommands(backend);
   const structural = useStructuralProject(project);
 
   const geometry = workspaceGeometry(width, live);
@@ -129,6 +133,17 @@ export function Workspace({ project }: { project: Project }) {
     },
     { enabled: aiEnabled && aiProviderCount > 0 },
   );
+  // R / transport record button: open the takes tab, then record (S13).
+  useCommand('playback.record', () => {
+    void requestToggleRecording(backend, () => {
+      if (inspectorDocked) {
+        persist({ inspectorVisible: true, inspectorTab: 'takes' });
+      } else {
+        setOverlay({ sidebar: false, inspector: true });
+        void updateSettings({ panelLayout: { ...stored, inspectorTab: 'takes' } });
+      }
+    });
+  });
 
   const sidebar = <MemoStructureSidebar project={structural} />;
   const inspector = <MemoInspector />;

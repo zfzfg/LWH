@@ -1,6 +1,6 @@
 # LWH – Lyrics Write Helper
 
-Desktop-App zum Schreiben von Songtexten auf einem Beat: Beat importieren, Tempo, Takt-Raster und Songstruktur erkennen, Lyrics taktgenau schreiben, Reime und Silben sehen, Karaoke-Vorschau zum laufenden Beat. Offline nutzbar, KI optional mit eigenem Schlüssel.
+Desktop-App zum Schreiben von Songtexten auf einem Beat: Beat importieren, Tempo, Takt-Raster und Songstruktur erkennen, Lyrics taktgenau schreiben, Reime und Silben sehen, Karaoke-Vorschau zum laufenden Beat, eigene Stimme als Scratch-Take über den Beat aufnehmen. Offline nutzbar, KI optional mit eigenem Schlüssel.
 
 > **Stand:** Design-System, App-Shell, Einstellungen und portable Pfade (Schritt S02). Audio-Import folgt in S03 – siehe [Umsetzungsplan](lwh_umsetzungsplan.md).
 

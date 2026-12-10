@@ -390,6 +390,47 @@ pub struct ProjectUiState {
     pub flow_target: Option<FlowTarget>,
 }
 
+/// One scratch-track recording placed on the timeline (plan S13, concept 2.4).
+///
+/// The audio itself lives as a WAV file inside the project's takes folder
+/// (`<project>.takes/`, or the app-data takes folder while unsaved); only
+/// this metadata travels inside the `.lwh` file. `start_sec` is the
+/// timeline position of the first take sample *after* latency compensation
+/// (device round-trip latency plus the user's manual offset), so playback
+/// lines up with the beat (±10 ms after calibration). `offset_ms` records
+/// the manual part of that compensation for transparency; nudging a take
+/// in the UI moves `start_sec` and adjusts `offset_ms` by the same delta.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[serde(rename_all = "camelCase")]
+pub struct Take {
+    /// Stable unique take identifier.
+    pub id: String,
+    /// User-editable display name (e.g. "Take 3").
+    pub name: String,
+    /// Bare WAV file name inside the takes folder (no path separators).
+    pub file_name: String,
+    /// Timeline position in seconds of the first take sample.
+    pub start_sec: f64,
+    /// Recording length in seconds.
+    pub duration_sec: f64,
+    /// Sample rate of the recorded WAV in Hz.
+    pub sample_rate: u32,
+    /// Channel count of the recorded WAV (1 = mono downmix).
+    pub channels: u16,
+    /// Recording timestamp (ISO 8601 UTC).
+    pub created_at: String,
+    /// Whether the take is silenced in the mix.
+    pub muted: bool,
+    /// Whether this take solos (any solo take mutes all non-solo takes).
+    pub solo: bool,
+    /// Relative take volume (`0.0..=1.0`).
+    pub volume: f32,
+    /// Manual latency compensation in milliseconds applied at record time
+    /// (from settings; nudges adjust it together with `start_sec`).
+    pub offset_ms: i32,
+}
+
 /// Complete LWH project (plan §2.3).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -411,6 +452,12 @@ pub struct Project {
     pub notes: String,
     /// Lyrics salvaged from removed sections.
     pub orphaned_lyrics: Vec<OrphanedLyric>,
+    /// Scratch-track recordings placed on the timeline (S13). Empty (and
+    /// omitted from the file) for projects without takes; older files
+    /// without the field deserialize to an empty list.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "specta", specta(optional))]
+    pub takes: Vec<Take>,
     /// Optional persisted UI state (S09).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "specta", specta(optional))]
@@ -459,7 +506,87 @@ pub fn validate_project(project: &Project) -> Result<()> {
         validate_grid(grid)?;
     }
     validate_sections(&project.sections)?;
+    validate_takes(&project.takes)?;
     Ok(())
+}
+
+/// Validates scratch-track metadata (plan S13): unique ids and file names,
+/// bare `.wav` file names (no path traversal into the takes folder), and
+/// finite, in-range numbers.
+fn validate_takes(takes: &[Take]) -> Result<()> {
+    for (index, take) in takes.iter().enumerate() {
+        if take.id.trim().is_empty() {
+            return Err(Error::InvalidProject(format!(
+                "take at index {index} has an empty id"
+            )));
+        }
+        if takes[..index].iter().any(|other| other.id == take.id) {
+            return Err(Error::InvalidProject(format!(
+                "duplicate take id '{}'",
+                take.id
+            )));
+        }
+        let file_name = take.file_name.trim();
+        if !crate::audio::is_valid_take_file_name(file_name) {
+            return Err(Error::InvalidProject(format!(
+                "take '{}' fileName must be a bare .wav file name (got '{}')",
+                take.name, take.file_name
+            )));
+        }
+        if takes[..index]
+            .iter()
+            .any(|other| other.file_name.eq_ignore_ascii_case(file_name))
+        {
+            return Err(Error::InvalidProject(format!(
+                "duplicate take fileName '{}'",
+                take.file_name
+            )));
+        }
+        if !take.start_sec.is_finite() || take.start_sec < 0.0 {
+            return Err(Error::InvalidProject(format!(
+                "take '{}' startSec must be finite and >= 0",
+                take.name
+            )));
+        }
+        if !take.duration_sec.is_finite() || take.duration_sec <= 0.0 {
+            return Err(Error::InvalidProject(format!(
+                "take '{}' durationSec must be finite and positive",
+                take.name
+            )));
+        }
+        if take.sample_rate == 0 || take.channels == 0 || take.channels > 8 {
+            return Err(Error::InvalidProject(format!(
+                "take '{}' sampleRate/channels out of range",
+                take.name
+            )));
+        }
+        if !take.volume.is_finite() || !(0.0..=1.0).contains(&take.volume) {
+            return Err(Error::InvalidProject(format!(
+                "take '{}' volume must be within 0..=1",
+                take.name
+            )));
+        }
+        if !(-2_000..=2_000).contains(&take.offset_ms) {
+            return Err(Error::InvalidProject(format!(
+                "take '{}' offsetMs out of range",
+                take.name
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// Folder holding a saved project's take WAV files (plan S13): the take
+/// folder sits next to the `.lwh` file, named after the project file stem
+/// (`song.lwh` → `song.takes/`). Returns `None` without a usable file stem.
+pub fn takes_dir_for_project_file(project_file: &Path) -> Option<PathBuf> {
+    let stem = project_file.file_stem()?;
+    if stem.is_empty() {
+        return None;
+    }
+    let mut folder = stem.to_os_string();
+    folder.push(".takes");
+    Some(project_file.with_file_name(folder))
 }
 
 fn validate_grid(grid: &Grid) -> Result<()> {
@@ -778,6 +905,7 @@ mod tests {
             }],
             notes: String::new(),
             orphaned_lyrics: Vec::new(),
+            takes: Vec::new(),
             ui: None,
         }
     }
@@ -971,5 +1099,71 @@ mod tests {
         assert!((grid.bar_start_sec(10) - (0.5 + 10.0 * bar)).abs() < 1e-9);
         assert_eq!(grid.bar_index_at_sec(0.5 + 10.0 * bar + 0.01), 10);
         assert_eq!(grid.segments().len(), 1);
+    }
+
+    fn sample_take() -> Take {
+        Take {
+            id: "take-1".into(),
+            name: "Take 1".into(),
+            file_name: "take-01.wav".into(),
+            start_sec: 2.5,
+            duration_sec: 8.0,
+            sample_rate: 48_000,
+            channels: 1,
+            created_at: "2026-12-10T12:00:00Z".into(),
+            muted: false,
+            solo: false,
+            volume: 0.8,
+            offset_ms: -12,
+        }
+    }
+
+    #[test]
+    fn project_with_takes_round_trips_and_validates() {
+        let mut project = sample_project();
+        project.takes = vec![sample_take()];
+        validate_project(&project).unwrap();
+        let bytes = serialize_project_json(&project).unwrap();
+        let parsed = deserialize_project_json(&bytes).unwrap();
+        assert_eq!(parsed.takes, project.takes);
+    }
+
+    #[test]
+    fn project_without_takes_stays_compatible() {
+        // Files written before S13 have no `takes` field and must still load.
+        let project = sample_project();
+        let bytes = serialize_project_json(&project).unwrap();
+        let text = String::from_utf8(bytes).unwrap();
+        assert!(!text.contains("\"takes\""));
+        let parsed = deserialize_project_json(text.as_bytes()).unwrap();
+        assert!(parsed.takes.is_empty());
+    }
+
+    #[test]
+    fn invalid_takes_are_rejected() {
+        let mut project = sample_project();
+        // Path traversal in the file name.
+        let mut bad = sample_take();
+        bad.file_name = "../escape.wav".into();
+        project.takes = vec![bad];
+        assert!(validate_project(&project).is_err());
+        // Duplicate file names (case-insensitive).
+        let mut dup = sample_take();
+        dup.id = "take-2".into();
+        dup.file_name = "TAKE-01.WAV".into();
+        project.takes = vec![sample_take(), dup];
+        assert!(validate_project(&project).is_err());
+        // Volume out of range.
+        let mut loud = sample_take();
+        loud.volume = 1.5;
+        project.takes = vec![loud];
+        assert!(validate_project(&project).is_err());
+    }
+
+    #[test]
+    fn takes_dir_sits_next_to_the_project_file() {
+        let dir = takes_dir_for_project_file(Path::new("/songs/night.lwh")).unwrap();
+        assert_eq!(dir, PathBuf::from("/songs/night.takes"));
+        assert!(takes_dir_for_project_file(Path::new("/songs/..")).is_none());
     }
 }

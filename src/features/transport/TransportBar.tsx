@@ -1,11 +1,13 @@
 import {
   ChevronLeft,
   ChevronRight,
+  Circle,
   Metronome,
   Pause,
   Play,
   Repeat,
   SkipBack,
+  Square,
   Timer,
   Volume1,
   Volume2,
@@ -28,7 +30,9 @@ import {
   subscribePlaybackPosition,
   useAudioStore,
 } from '@/store/audioStore';
+import { LevelMeter } from '@/features/takes/LevelMeter';
 import { getLoopPass, subscribeLoopPass } from '@/store/loop-passes';
+import { useTakesStore } from '@/store/takesStore';
 import { updateSettings, useSetting, useSettingsStore } from '@/store/settingsStore';
 
 /**
@@ -54,6 +58,7 @@ export function TransportBar({ project }: { project: Project }) {
   }, [liveVolume]);
 
   const isPlaying = playbackState === 'playing';
+  const isRecording = useTakesStore((s) => s.recordingState === 'recording');
   const metronomeEnabled = useAudioStore((s) => s.metronomeEnabled);
   const playShortcut = useShortcutText('playback.playPause');
   const loopShortcut = useShortcutText('playback.toggleLoop');
@@ -235,6 +240,16 @@ export function TransportBar({ project }: { project: Project }) {
           undefined,
           countInEnabled,
         )}
+        <IconButton
+          label={isRecording ? t('takes.stop') : t('takes.record')}
+          icon={isRecording ? <Square /> : <Circle />}
+          pressed={isRecording}
+          tooltipSide="bottom"
+          disabled={!isCommandAvailable('playback.record')}
+          className={isRecording ? 'text-danger' : undefined}
+          onClick={() => executeCommand('playback.record', 'ui')}
+        />
+        <LevelMeter className="w-14 max-[760px]:hidden" />
         <div className="flex items-center gap-1.5 pl-1">
           <IconButton
             label={liveVolume === 0 ? t('shell.transport.unmute') : t('shell.transport.mute')}

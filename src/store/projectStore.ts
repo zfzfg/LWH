@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import type { Grid, OrphanedLyric, Project, ProjectMeta, Section } from '@/lib/project/types';
+import type { Grid, OrphanedLyric, Project, ProjectMeta, Section, Take } from '@/lib/project/types';
 import { useHistoryStore } from './historyStore';
 
 interface ProjectState {
@@ -38,6 +38,8 @@ interface ProjectState {
   setSectionLyrics: (sectionId: string, lyrics: string, timing?: Section['timing']) => void;
   /** Replaces the free notes (sidebar). */
   setNotes: (notes: string) => void;
+  /** Replaces the scratch takes (S13; metadata only — WAVs live on disk). */
+  setTakes: (takes: Take[]) => void;
   /** Replaces project metadata (song info, S07). */
   setMeta: (meta: ProjectMeta) => void;
   setSelectedSection: (sectionId: string | null) => void;
@@ -65,8 +67,12 @@ export const useProjectStore = create<ProjectState>((set) => ({
   open: (project, options) => {
     useHistoryStore.getState().clear();
     if (flashTimer) clearTimeout(flashTimer);
+    // Older files/recovery snapshots predate takes (S13) — normalize once
+    // at the store boundary so every consumer can assume an array.
+    const rawTakes: unknown = (project as { takes?: unknown }).takes;
+    const normalized = Array.isArray(rawTakes) ? project : { ...project, takes: [] };
     set({
-      project,
+      project: normalized,
       filePath: options?.filePath ?? null,
       dirty: options?.dirty ?? false,
       selectedSectionId: project.sections[0]?.id ?? null,
@@ -152,6 +158,20 @@ export const useProjectStore = create<ProjectState>((set) => ({
             project: {
               ...s.project,
               notes,
+              meta: { ...s.project.meta, modifiedAt: new Date().toISOString() },
+            },
+            dirty: true,
+          }
+        : s,
+    );
+  },
+  setTakes: (takes) => {
+    set((s) =>
+      s.project
+        ? {
+            project: {
+              ...s.project,
+              takes,
               meta: { ...s.project.meta, modifiedAt: new Date().toISOString() },
             },
             dirty: true,

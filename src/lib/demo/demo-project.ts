@@ -125,6 +125,22 @@ export function createDemoProject(options: { tempoMap?: boolean } = {}): Project
     sections,
     notes: 'Hook vielleicht eine Oktave höher?\nBridge: Kick allein, dann alles zurück.',
     orphanedLyrics: [],
+    takes: [
+      {
+        id: 'demo-take-1',
+        name: 'Take 1',
+        fileName: 'demo-take-01.wav',
+        startSec: FIRST_DOWNBEAT + INTRO_BARS * BEATS_PER_BAR * (60 / BPM),
+        durationSec: 8,
+        sampleRate: 48000,
+        channels: 1,
+        createdAt: '2026-12-09T12:05:00Z',
+        muted: false,
+        solo: false,
+        volume: 0.9,
+        offsetMs: 0,
+      },
+    ],
   };
 }
 

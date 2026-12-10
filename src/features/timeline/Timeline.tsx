@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/ContextMenu';
 import { IconButton } from '@/components/ui/IconButton';
 import { SectionTrack } from './SectionTrack';
+import { TakeLanes } from './TakeLanes';
 import { TempoTrack } from './TempoTrack';
 import { VocalSpaceStrip } from './VocalSpaceStrip';
 import type { SectionKind } from '@/lib/project/types';
@@ -955,6 +956,11 @@ export function Timeline({ project, height }: TimelineProps) {
               height={VOCAL_HEIGHT}
               durationSec={durationSec}
             />
+          )}
+
+          {/* Scratch-take lanes under the beat (S13) */}
+          {project.takes.length > 0 && (
+            <TakeLanes project={project} viewport={viewport} width={size.width} />
           )}
 
           {/* Loop overlay spanning the full timeline */}

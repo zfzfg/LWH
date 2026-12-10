@@ -37,6 +37,8 @@ pub const COUNT_IN_BARS_RANGE: (u32, u32) = (1, 2);
 pub const STAGE_TEXT_SCALE_RANGE: (u32, u32) = (60, 160);
 /// Allowed „barely rappable“ flow warning threshold in syllables/second (S11).
 pub const FLOW_WARN_PER_SECOND_RANGE: (u32, u32) = (3, 15);
+/// Allowed manual recording compensation in milliseconds (S13).
+pub const RECORDING_OFFSET_MS_RANGE: (i32, i32) = (-2_000, 2_000);
 
 /// UI language preference.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
@@ -62,6 +64,8 @@ pub enum InspectorTab {
     Rhymes,
     /// AI assistant (S12).
     Ai,
+    /// Scratch takes (S13).
+    Takes,
 }
 
 /// Rhyme highlighting mode of the editor (S11).
@@ -174,6 +178,10 @@ pub struct Settings {
     pub settings_pane: SettingsPane,
     /// Preferred audio output device ID (`None` = system default, S03).
     pub audio_output_device: Option<String>,
+    /// Preferred audio input device ID (`None` = system default, S13).
+    pub audio_input_device: Option<String>,
+    /// Manual recording compensation in milliseconds (S13, −2000..2000).
+    pub recording_offset_ms: i32,
     /// Relative playback volume in percent, 0–100 (S04).
     pub audio_volume: u32,
     /// Count in before playback starts (transport toggle, S08).
@@ -213,6 +221,8 @@ impl Default for Settings {
             panel_layout: PanelLayout::default(),
             settings_pane: SettingsPane::default(),
             audio_output_device: None,
+            audio_input_device: None,
+            recording_offset_ms: 0,
             audio_volume: 100,
             count_in_enabled: false,
             count_in_bars: 1,
@@ -255,6 +265,13 @@ pub struct SettingsPatch {
     #[specta(optional, type = Option<String>)]
     #[serde(default, deserialize_with = "deserialize_double_option")]
     pub audio_output_device: Option<Option<String>>,
+    /// New preferred audio input device (`null` = system default, S13).
+    #[specta(optional, type = Option<String>)]
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub audio_input_device: Option<Option<String>>,
+    /// New manual recording compensation in ms (clamped to −2000..2000, S13).
+    #[specta(optional)]
+    pub recording_offset_ms: Option<i32>,
     /// New relative playback volume in percent (clamped to 0–100).
     #[specta(optional)]
     pub audio_volume: Option<u32>,
@@ -360,6 +377,9 @@ impl Settings {
             count_in_bars: clamp_u32(self.count_in_bars, COUNT_IN_BARS_RANGE),
             stage_text_scale: clamp_u32(self.stage_text_scale, STAGE_TEXT_SCALE_RANGE),
             flow_warn_per_second: clamp_u32(self.flow_warn_per_second, FLOW_WARN_PER_SECOND_RANGE),
+            recording_offset_ms: self
+                .recording_offset_ms
+                .clamp(RECORDING_OFFSET_MS_RANGE.0, RECORDING_OFFSET_MS_RANGE.1),
             ai_providers: providers,
             ai_default_provider_id: default_provider_id,
             panel_layout: self.panel_layout.clamped(),
@@ -395,6 +415,12 @@ impl Settings {
         }
         if let Some(v) = patch.audio_output_device {
             next.audio_output_device = v.filter(|id| !id.trim().is_empty());
+        }
+        if let Some(v) = patch.audio_input_device {
+            next.audio_input_device = v.filter(|id| !id.trim().is_empty());
+        }
+        if let Some(v) = patch.recording_offset_ms {
+            next.recording_offset_ms = v;
         }
         if let Some(v) = patch.audio_volume {
             next.audio_volume = v;
@@ -530,6 +556,19 @@ impl SettingsStore {
         self.modify(|s| {
             Settings {
                 window_state: Some(state),
+                ..s.clone()
+            }
+            .normalized()
+        })
+        .1
+    }
+
+    /// Records the preferred audio input device and persists it (S13).
+    pub fn set_audio_input_device(&self, device_id: Option<String>) -> lwh_core::Result<()> {
+        let clean = device_id.filter(|id| !id.trim().is_empty());
+        self.modify(|s| {
+            Settings {
+                audio_input_device: clean.clone(),
                 ..s.clone()
             }
             .normalized()

@@ -4,6 +4,7 @@ pub mod decode;
 pub mod hash;
 pub mod peaks;
 pub mod resample;
+pub mod take;
 
 use std::path::Path;
 use std::sync::atomic::AtomicBool;
@@ -22,6 +23,10 @@ pub use peaks::{
 pub use resample::{
     ANALYSIS_SAMPLE_RATE, adapt_channels, downmix_mono, prepare_analysis_buffer,
     prepare_playback_buffer, resample_interleaved,
+};
+pub use take::{
+    TakePlacement, audible_flags, compensated_placement, encode_wav_mono, is_valid_take_file_name,
+    level_peak_rms, peak_envelope, write_take_wav,
 };
 
 use crate::Result;

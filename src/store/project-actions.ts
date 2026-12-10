@@ -13,6 +13,7 @@ import {
 } from './audioStore';
 import { useEditorUiStore } from './editorUiStore';
 import { useProjectStore } from './projectStore';
+import { ensureTakesDir, relocateTakesAfterSave } from '@/features/takes/takes-actions';
 
 const AUTOSAVE_DEBOUNCE_MS = 3000;
 const AUTOSAVE_INTERVAL_MS = 30000;
@@ -138,8 +139,11 @@ export async function saveProjectAs(backend: Backend): Promise<boolean> {
       defaultPath,
     );
     if (!chosen) return false;
+    const previousFilePath = filePath;
     const saved = await backend.saveProject(snapshot, chosen);
     useProjectStore.getState().markSaved(saved, chosen);
+    // Takes live beside the `.lwh` file from now on (S13).
+    await relocateTakesAfterSave(backend, previousFilePath).catch(() => undefined);
     await refreshRecents(backend);
     await refreshRecoveries(backend);
     toast.success(translate('project.saved'));
@@ -164,7 +168,8 @@ export async function exportProjectPackage(backend: Backend): Promise<boolean> {
       defaultPath,
     );
     if (!chosen) return false;
-    await backend.exportPackage(snapshot, chosen);
+    const takesDir = snapshot.takes.length > 0 ? await ensureTakesDir(backend) : null;
+    await backend.exportPackage(snapshot, chosen, takesDir);
     toast.success(translate('project.packageExported'));
     return true;
   } catch (error) {

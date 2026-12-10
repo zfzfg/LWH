@@ -39,6 +39,7 @@ audioadapter = "5.0"
 audioadapter-buffers = "5.2"
 blake3 = "1.8"
 cpal = "0.18"
+hound = "3.5"
 rtrb = "0.4"
 # Analysis DSP (S05)
 rustfft = "6.4"

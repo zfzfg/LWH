@@ -76,6 +76,19 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::ai::ai_test_connection,
             commands::ai::ai_run,
             commands::ai::ai_cancel,
+            commands::recording::recording_devices,
+            commands::recording::recording_set_device,
+            commands::recording::recording_monitor_start,
+            commands::recording::recording_monitor_stop,
+            commands::recording::recording_status,
+            commands::recording::recording_start,
+            commands::recording::recording_stop,
+            commands::recording::recording_cancel,
+            commands::recording::takes_dir,
+            commands::recording::takes_set_mix,
+            commands::recording::take_peaks,
+            commands::recording::take_delete_file,
+            commands::recording::takes_move_files,
         ])
         .typ::<CommandError>()
         // Payload of the `settings://changed` event.

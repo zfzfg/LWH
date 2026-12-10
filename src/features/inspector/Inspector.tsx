@@ -12,6 +12,7 @@ import { type InspectorTab } from '@/lib/backend';
 import { updateSettings, useSetting } from '@/store/settingsStore';
 import { RhymesTab } from './RhymesTab';
 import { AiTab } from './AiTab';
+import { TakesTab } from '@/features/takes/TakesTab';
 
 /**
  * Karaoke preview (S08). The project is deferred: typing updates the preview
@@ -49,7 +50,7 @@ function PreviewTab() {
   );
 }
 
-/** Inspector with the tabs Preview · Rhymes · AI (plan §3.3; S08/S11/S12). */
+/** Inspector with the tabs Preview · Rhymes · Takes · AI (plan §3.3; S08/S11/S13/S12). */
 export function Inspector() {
   const { t } = useTranslation();
   const layout = useSetting('panelLayout');
@@ -69,6 +70,7 @@ export function Inspector() {
           <TabsList className="w-full">
             <TabsTrigger value="preview">{t('shell.inspector.tabs.preview')}</TabsTrigger>
             <TabsTrigger value="rhymes">{t('shell.inspector.tabs.rhymes')}</TabsTrigger>
+            <TabsTrigger value="takes">{t('shell.inspector.tabs.takes')}</TabsTrigger>
             <TabsTrigger value="ai">{t('shell.inspector.tabs.ai')}</TabsTrigger>
           </TabsList>
         </div>
@@ -77,6 +79,9 @@ export function Inspector() {
         </TabsContent>
         <TabsContent value="rhymes" className="min-h-0 flex-1">
           <RhymesTab />
+        </TabsContent>
+        <TabsContent value="takes" className="min-h-0 flex-1">
+          <TakesTab />
         </TabsContent>
         <TabsContent value="ai" className="min-h-0 flex-1">
           <AiTab />

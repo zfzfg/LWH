@@ -204,20 +204,25 @@ pub fn project_set_dirty(state: State<'_, AppState>, dirty: bool) {
     state.dirty.store(dirty, Ordering::Relaxed);
 }
 
-/// Exports `project`, its backing audio and any cached analysis files into a
-/// `.lwhz` ZIP archive (written atomically via a temporary sibling file).
+/// Exports `project`, its backing audio, take WAVs (S13, from `takes_dir`
+/// when given) and any cached analysis files into a `.lwhz` ZIP archive
+/// (written atomically via a temporary sibling file).
 #[tauri::command]
 pub async fn project_export_package(
     state: State<'_, AppState>,
     project: Project,
     dest_path: String,
+    takes_dir: Option<String>,
 ) -> Result<(), CommandError> {
     let dest = PathBuf::from(&dest_path);
     let cache_dir = state.paths.cache.join("analysis");
-    tauri::async_runtime::spawn_blocking(move || write_package(&project, &dest, &cache_dir))
-        .await
-        .map_err(|err| CommandError::internal(format!("package task panicked: {err}")))?
-        .map_err(CommandError::from)
+    let takes_dir = takes_dir.map(PathBuf::from);
+    tauri::async_runtime::spawn_blocking(move || {
+        write_package(&project, &dest, &cache_dir, takes_dir.as_deref())
+    })
+    .await
+    .map_err(|err| CommandError::internal(format!("package task panicked: {err}")))?
+    .map_err(CommandError::from)
 }
 
 fn temp_sibling(path: &Path) -> PathBuf {
@@ -229,7 +234,12 @@ fn temp_sibling(path: &Path) -> PathBuf {
     path.with_file_name(name)
 }
 
-fn write_package(project: &Project, dest: &Path, cache_dir: &Path) -> lwh_core::Result<()> {
+fn write_package(
+    project: &Project,
+    dest: &Path,
+    cache_dir: &Path,
+    takes_dir: Option<&Path>,
+) -> lwh_core::Result<()> {
     let audio_path = Path::new(&project.audio.path);
     let mut audio_file =
         fs::File::open(audio_path).map_err(|e| lwh_core::Error::io(audio_path, e))?;
@@ -263,6 +273,22 @@ fn write_package(project: &Project, dest: &Path, cache_dir: &Path) -> lwh_core::
         zip.start_file(audio_entry, stored)
             .map_err(|e| lwh_core::Error::InvalidProject(format!("zip write failed: {e}")))?;
         std::io::copy(&mut audio_file, &mut zip).map_err(|e| lwh_core::Error::io(&temp, e))?;
+
+        // Scratch takes (S13): include every take WAV found in the takes
+        // folder; missing files are skipped (the lane shows them missing).
+        if let Some(dir) = takes_dir {
+            for take in &packaged.takes {
+                let src = dir.join(&take.file_name);
+                if let Ok(bytes) = fs::read(&src) {
+                    let entry_name = format!("takes/{}", take.file_name);
+                    zip.start_file(entry_name, deflated).map_err(|e| {
+                        lwh_core::Error::InvalidProject(format!("zip write failed: {e}"))
+                    })?;
+                    zip.write_all(&bytes)
+                        .map_err(|e| lwh_core::Error::io(&temp, e))?;
+                }
+            }
+        }
 
         let grid_cache = analysis_cache_file_name(&packaged.audio.hash);
         let structure_cache = structure_cache_file_name(&packaged.audio.hash);
@@ -374,6 +400,18 @@ fn extract_package(
         .ok_or_else(|| lwh_core::Error::InvalidProject("invalid audio fileName".into()))?;
     let expected_audio_entry = format!("audio/{audio_name}");
     let mut extracted_audio_path: Option<PathBuf> = None;
+    // Takes land in `<extract>/<stem>.takes/` next to the unpacked `.lwh` (S13).
+    let stem = package_path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .map(sanitize_file_stem)
+        .unwrap_or_else(|| sanitize_file_stem(&project.meta.title));
+    let takes_extract_dir = extract_dir.join(format!("{stem}.takes"));
+    let take_names: std::collections::HashSet<&str> = project
+        .takes
+        .iter()
+        .map(|take| take.file_name.as_str())
+        .collect();
 
     for idx in 0..archive.len() {
         let mut entry = archive
@@ -407,6 +445,27 @@ fn extract_package(
             drop(out);
             fs::rename(&temp, &target_audio).map_err(|e| lwh_core::Error::io(&target_audio, e))?;
             extracted_audio_path = Some(target_audio);
+        } else if let Some(take_file) = rel_slash
+            .strip_prefix("takes/")
+            .filter(|name| !name.contains('/') && take_names.contains(name))
+        {
+            let target_take = takes_extract_dir.join(take_file);
+            let temp = temp_sibling(&target_take);
+            if let Some(parent) = temp.parent() {
+                let _ = fs::create_dir_all(parent);
+            }
+            let mut out = OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .open(&temp)
+                .map_err(|e| lwh_core::Error::io(&temp, e))?;
+            if let Err(err) = std::io::copy(&mut entry, &mut out).and_then(|_| out.sync_all()) {
+                let _ = fs::remove_file(&temp);
+                return Err(lwh_core::Error::io(&temp, err));
+            }
+            drop(out);
+            fs::rename(&temp, &target_take).map_err(|e| lwh_core::Error::io(&target_take, e))?;
         } else if let Some(cache_file) = rel_slash.strip_prefix("cache/")
             && !cache_file.contains('/')
             && !cache_file.is_empty()
@@ -427,11 +486,6 @@ fn extract_package(
     project.audio.path = audio_dest.display().to_string();
     project.audio.relative_path = Some(audio_name);
 
-    let stem = package_path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .map(sanitize_file_stem)
-        .unwrap_or_else(|| sanitize_file_stem(&project.meta.title));
     let lwh_path = extract_dir.join(format!("{stem}.lwh"));
     let lwh_bytes = serialize_project_json(&project)?;
     lwh_core::io::write_atomic(&lwh_path, &lwh_bytes)?;
@@ -493,6 +547,7 @@ mod tests {
     use super::*;
     use lwh_core::project::{
         Grid, GridSource, PROJECT_SCHEMA_VERSION, ProjectMeta, Section, SectionKind, SongLanguage,
+        Take,
     };
 
     #[test]
@@ -507,6 +562,9 @@ mod tests {
         fs::create_dir_all(&src_cache).unwrap();
         let grid_cache = analysis_cache_file_name(&hash);
         fs::write(src_cache.join(&grid_cache), br#"{"bpm":92}"#).unwrap();
+        let takes_dir = dir.path().join("Pack Test.takes");
+        fs::create_dir_all(&takes_dir).unwrap();
+        fs::write(takes_dir.join("take-01.wav"), b"mock-take-bytes").unwrap();
 
         let project = Project {
             schema_version: PROJECT_SCHEMA_VERSION,
@@ -551,11 +609,25 @@ mod tests {
             }],
             notes: "Notiz".into(),
             orphaned_lyrics: vec![],
+            takes: vec![Take {
+                id: "take-1".into(),
+                name: "Take 1".into(),
+                file_name: "take-01.wav".into(),
+                start_sec: 1.0,
+                duration_sec: 2.0,
+                sample_rate: 48_000,
+                channels: 1,
+                created_at: "2026-12-10T00:00:00Z".into(),
+                muted: false,
+                solo: false,
+                volume: 1.0,
+                offset_ms: 0,
+            }],
             ui: None,
         };
 
         let lwhz_path = dir.path().join("Pack Test.lwhz");
-        write_package(&project, &lwhz_path, &src_cache).unwrap();
+        write_package(&project, &lwhz_path, &src_cache, Some(&takes_dir)).unwrap();
         assert!(lwhz_path.is_file());
 
         let extract_dir = dir.path().join("unpacked");
@@ -563,6 +635,10 @@ mod tests {
         let (unpacked, lwh_path) = extract_package(&lwhz_path, &extract_dir, &dst_cache).unwrap();
         assert!(lwh_path.is_file());
         assert_eq!(fs::read(extract_dir.join("beat.wav")).unwrap(), audio_bytes);
+        assert_eq!(
+            fs::read(extract_dir.join("Pack Test.takes/take-01.wav")).unwrap(),
+            b"mock-take-bytes"
+        );
         assert_eq!(unpacked.audio.relative_path.as_deref(), Some("beat.wav"));
         assert!(dst_cache.join(&grid_cache).is_file());
 

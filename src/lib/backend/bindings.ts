@@ -122,10 +122,11 @@ export const commands = {
 	/** Synchronizes the dirty state for close/quit confirmation guards. */
 	projectSetDirty: (dirty: boolean, options?: InvokeOptions) => __TAURI_INVOKE<void>("project_set_dirty", { dirty }, options),
 	/**
-	 * Exports `project`, its backing audio and any cached analysis files into a
-	 * `.lwhz` ZIP archive (written atomically via a temporary sibling file).
+	 * Exports `project`, its backing audio, take WAVs (S13, from `takes_dir`
+	 * when given) and any cached analysis files into a `.lwhz` ZIP archive
+	 * (written atomically via a temporary sibling file).
 	 */
-	projectExportPackage: (project: Project_Deserialize, destPath: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("project_export_package", { project, destPath }, options),
+	projectExportPackage: (project: Project_Deserialize, destPath: string, takesDir: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("project_export_package", { project, destPath, takesDir }, options),
 	/**
 	 * Unpacks a `.lwhz` project package into `extract_dir` and opens the resulting
 	 * `.lwh` project.
@@ -167,6 +168,41 @@ export const commands = {
 	aiRun: (request: AiRunRequest_Deserialize, channel: Channel<string>, options?: InvokeOptions) => __TAURI_INVOKE<AiSuggestion_Serialize[]>("ai_run", { request, channel }, options),
 	/** Cancels the run under `request_id`, if any. */
 	aiCancel: (requestId: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("ai_cancel", { requestId }, options),
+	/** Lists available audio input devices. */
+	recordingDevices: (options?: InvokeOptions) => __TAURI_INVOKE<InputDeviceInfo[]>("recording_devices", undefined, options),
+	/** Selects the active input device (`None` = system default) and persists it. */
+	recordingSetDevice: (deviceId: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("recording_set_device", { deviceId }, options),
+	/** Opens the input stream for level metering (no capture). */
+	recordingMonitorStart: (options?: InvokeOptions) => __TAURI_INVOKE<null>("recording_monitor_start", undefined, options),
+	/** Closes the input stream (level metering stops). */
+	recordingMonitorStop: (options?: InvokeOptions) => __TAURI_INVOKE<null>("recording_monitor_stop", undefined, options),
+	/** Current recorder snapshot (state, levels, elapsed, auto-stop flag). */
+	recordingStatus: (options?: InvokeOptions) => __TAURI_INVOKE<RecordingStatus>("recording_status", undefined, options),
+	/** Starts a take from the playhead or punched into the loop (plan S13). */
+	recordingStart: (mode: RecordingMode, countInBars: number, options?: InvokeOptions) => __TAURI_INVOKE<RecordingStartInfo>("recording_start", { mode, countInBars }, options),
+	/** Stops the take, writes its WAV into `takes_dir` and reports the result. */
+	recordingStop: (takesDir: string, options?: InvokeOptions) => __TAURI_INVOKE<RecordingResult>("recording_stop", { takesDir }, options),
+	/** Discards the running take and pauses playback. */
+	recordingCancel: (options?: InvokeOptions) => __TAURI_INVOKE<null>("recording_cancel", undefined, options),
+	/**
+	 * Resolves the takes folder: beside the `.lwh` file for saved projects,
+	 * app-data `takes/<id>/` while unsaved (plan S13).
+	 */
+	takesDir: (projectId: string, projectFilePath: string | null, options?: InvokeOptions) => __TAURI_INVOKE<string>("takes_dir", { projectId, projectFilePath }, options),
+	/**
+	 * Decodes all takes and replaces the engine mixer layers; returns the ids
+	 * of takes whose files are missing or unreadable.
+	 */
+	takesSetMix: (takes: TakeMixInput[], options?: InvokeOptions) => __TAURI_INVOKE<string[]>("takes_set_mix", { takes }, options),
+	/** Peak envelope (`0..=1`, 256 buckets) of a take WAV for its timeline lane. */
+	takePeaks: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<(number | null)[]>("take_peaks", { path }, options),
+	/** Deletes one take WAV file (idempotent for already-missing files). */
+	takeDeleteFile: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("take_delete_file", { path }, options),
+	/**
+	 * Moves take WAVs between takes folders (e.g. beside the project after the
+	 * first save); returns the file names that could not be moved.
+	 */
+	takesMoveFiles: (fromDir: string, toDir: string, fileNames: string[], options?: InvokeOptions) => __TAURI_INVOKE<string[]>("takes_move_files", { fromDir, toDir, fileNames }, options),
 };
 
 /** Built-in Tauri events */
@@ -879,6 +915,16 @@ export type ImportStage =
 /**  Building the multi-resolution waveform peak pyramid. */
 "buildingPeaks";
 
+/**  Public description of an audio input device. */
+export type InputDeviceInfo = {
+	/**  Stable device identifier (`cpal::DeviceId` string). */
+	id: string,
+	/**  Human-readable device name. */
+	name: string,
+	/**  Whether this device is currently the OS default input device. */
+	isDefault: boolean,
+};
+
 /**  Tabs of the inspector panel. */
 export type InspectorTab = 
 /**  Karaoke preview (S08). */
@@ -886,7 +932,9 @@ export type InspectorTab =
 /**  Rhymes and synonyms (S11). */
 "rhymes" | 
 /**  AI assistant (S12). */
-"ai";
+"ai" | 
+/**  Scratch takes (S13). */
+"takes";
 
 /**  Estimated musical key of the whole song. */
 export type KeyEstimate = {
@@ -1285,6 +1333,12 @@ export type Project_Deserialize = {
 	notes: string,
 	/**  Lyrics salvaged from removed sections. */
 	orphanedLyrics: OrphanedLyric[],
+	/**
+	 *  Scratch-track recordings placed on the timeline (S13). Empty (and
+	 *  omitted from the file) for projects without takes; older files
+	 *  without the field deserialize to an empty list.
+	 */
+	takes?: Take[],
 	/**  Optional persisted UI state (S09). */
 	ui?: ProjectUiState_Deserialize | null,
 };
@@ -1307,6 +1361,12 @@ export type Project_Serialize = {
 	notes: string,
 	/**  Lyrics salvaged from removed sections. */
 	orphanedLyrics: OrphanedLyric[],
+	/**
+	 *  Scratch-track recordings placed on the timeline (S13). Empty (and
+	 *  omitted from the file) for projects without takes; older files
+	 *  without the field deserialize to an empty list.
+	 */
+	takes?: Take[],
 	/**  Optional persisted UI state (S09). */
 	ui?: ProjectUiState_Serialize,
 };
@@ -1336,6 +1396,73 @@ export type RecentProjectEntry_Serialize = {
 	modifiedAt: string,
 	/**  Whether the file still exists on disk when listed (not persisted). */
 	exists: boolean,
+};
+
+/**
+ *  Where a recording starts (plan S13): at the playhead, or punched into
+ *  the active loop (single pass, auto-stop at the wrap).
+ */
+export type RecordingMode = 
+/**  Start at the current playhead; stop manually or at the track end. */
+"playhead" | 
+/**  Start at the loop start; stop automatically after one pass. */
+"loop";
+
+/**  Outcome of `recording_stop`: the written WAV plus its placement facts. */
+export type RecordingResult = {
+	/**  Bare WAV file name inside the takes folder. */
+	fileName: string,
+	/**  Compensated timeline position of the first sample in seconds. */
+	startSec: number | null,
+	/**  Recording length in seconds. */
+	durationSec: number | null,
+	/**  Sample rate of the written WAV in Hz. */
+	sampleRate: number,
+	/**  Channel count of the written WAV (1 = mono). */
+	channels: number,
+	/**  Manual offset (settings) that was applied, in milliseconds. */
+	manualOffsetMs: number,
+	/**  Total compensation applied (intent − placement) in milliseconds. */
+	compensationMs: number,
+	/**  Input device the take was captured on. */
+	deviceName: string,
+};
+
+/**  Confirmationreturned when a recording starts. */
+export type RecordingStartInfo = {
+	/**  Intended timeline start in seconds (before compensation). */
+	startSec: number | null,
+	/**  Input device used for the take. */
+	deviceName: string,
+};
+
+/**  Recorder lifecycle state (plan S13). */
+export type RecordingState = 
+/**  No input stream is open. */
+"idle" | 
+/**  Input stream open for level metering only. */
+"monitoring" | 
+/**
+ *  Capturing a take (the gate may still wait for the music, e.g. during
+ *  a count-in; `elapsedSec` then stays at 0).
+ */
+"recording";
+
+/**  Snapshot polled by the frontend while monitoring/recording (~10 Hz). */
+export type RecordingStatus = {
+	/**  Current recorder state. */
+	state: RecordingState,
+	/**  Smoothed peak level (`0..=1`). */
+	levelPeak: number | null,
+	/**  Latest RMS level (`0..=1`). */
+	levelRms: number | null,
+	/**  Seconds since the music (and thus the capture gate) started. */
+	elapsedSec: number | null,
+	/**
+	 *  The take ended by itself (loop wrap or end of playback) and waits
+	 *  for `recording_stop` to collect it.
+	 */
+	autoStopped: boolean,
 };
 
 /**  Summary entry shown on the welcome screen for non-modal recovery. */
@@ -1622,6 +1749,10 @@ export type SettingsPatch_Deserialize = {
 	settingsPane?: SettingsPane | null,
 	/**  New preferred audio output device (`null` = system default). */
 	audioOutputDevice?: string | null,
+	/**  New preferred audio input device (`null` = system default, S13). */
+	audioInputDevice?: string | null,
+	/**  New manual recording compensation in ms (clamped to −2000..2000, S13). */
+	recordingOffsetMs?: number | null,
 	/**  New relative playback volume in percent (clamped to 0–100). */
 	audioVolume?: number | null,
 	/**  Count-in on/off. */
@@ -1662,6 +1793,10 @@ export type SettingsPatch_Serialize = {
 	settingsPane?: SettingsPane | null,
 	/**  New preferred audio output device (`null` = system default). */
 	audioOutputDevice?: string | null,
+	/**  New preferred audio input device (`null` = system default, S13). */
+	audioInputDevice?: string | null,
+	/**  New manual recording compensation in ms (clamped to −2000..2000, S13). */
+	recordingOffsetMs?: number | null,
 	/**  New relative playback volume in percent (clamped to 0–100). */
 	audioVolume?: number | null,
 	/**  Count-in on/off. */
@@ -1704,6 +1839,10 @@ export type Settings_Deserialize = {
 	settingsPane?: SettingsPane,
 	/**  Preferred audio output device ID (`None` = system default, S03). */
 	audioOutputDevice?: string | null,
+	/**  Preferred audio input device ID (`None` = system default, S13). */
+	audioInputDevice?: string | null,
+	/**  Manual recording compensation in milliseconds (S13, −2000..2000). */
+	recordingOffsetMs?: number,
 	/**  Relative playback volume in percent, 0–100 (S04). */
 	audioVolume?: number,
 	/**  Count in before playback starts (transport toggle, S08). */
@@ -1746,6 +1885,10 @@ export type Settings_Serialize = {
 	settingsPane: SettingsPane,
 	/**  Preferred audio output device ID (`None` = system default, S03). */
 	audioOutputDevice: string | null,
+	/**  Preferred audio input device ID (`None` = system default, S13). */
+	audioInputDevice: string | null,
+	/**  Manual recording compensation in milliseconds (S13, −2000..2000). */
+	recordingOffsetMs: number,
 	/**  Relative playback volume in percent, 0–100 (S04). */
 	audioVolume: number,
 	/**  Count in before playback starts (transport toggle, S08). */
@@ -1838,6 +1981,56 @@ export type SystemAppearance_Serialize = {
 	 *  relies on the `prefers-reduced-transparency` media query (WebView2).
 	 */
 	reduceTransparency: boolean | null,
+};
+
+/**
+ *  One scratch-track recording placed on the timeline (plan S13, concept 2.4).
+ * 
+ *  The audio itself lives as a WAV file inside the project's takes folder
+ *  (`<project>.takes/`, or the app-data takes folder while unsaved); only
+ *  this metadata travels inside the `.lwh` file. `start_sec` is the
+ *  timeline position of the first take sample *after* latency compensation
+ *  (device round-trip latency plus the user's manual offset), so playback
+ *  lines up with the beat (±10 ms after calibration). `offset_ms` records
+ *  the manual part of that compensation for transparency; nudging a take
+ *  in the UI moves `start_sec` and adjusts `offset_ms` by the same delta.
+ */
+export type Take = {
+	/**  Stable unique take identifier. */
+	id: string,
+	/**  User-editable display name (e.g. "Take 3"). */
+	name: string,
+	/**  Bare WAV file name inside the takes folder (no path separators). */
+	fileName: string,
+	/**  Timeline position in seconds of the first take sample. */
+	startSec: number | null,
+	/**  Recording length in seconds. */
+	durationSec: number | null,
+	/**  Sample rate of the recorded WAV in Hz. */
+	sampleRate: number,
+	/**  Channel count of the recorded WAV (1 = mono downmix). */
+	channels: number,
+	/**  Recording timestamp (ISO 8601 UTC). */
+	createdAt: string,
+	/**  Whether the take is silenced in the mix. */
+	muted: boolean,
+	/**  Whether this take solos (any solo take mutes all non-solo takes). */
+	solo: boolean,
+	/**  Relative take volume (`0.0..=1.0`). */
+	volume: number | null,
+	/**
+	 *  Manual latency compensation in milliseconds applied at record time
+	 *  (from settings; nudges adjust it together with `start_sec`).
+	 */
+	offsetMs: number,
+};
+
+/**  One take handed to the mixer: metadata plus its resolved WAV path. */
+export type TakeMixInput = {
+	/**  Take metadata from the project. */
+	take: Take,
+	/**  Absolute path of the take WAV on disk. */
+	path: string,
 };
 
 /**

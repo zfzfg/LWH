@@ -1,6 +1,11 @@
 export { BackendContext, useBackend, useOptionalBackend } from './context';
 export { DEFAULT_SETTINGS, SETTINGS_LIMITS } from './defaults';
-export { MockBackend, applySettingsPatch, type MockBackendOptions } from './mock-backend';
+export {
+  MockBackend,
+  applySettingsPatch,
+  mockTakesDir,
+  type MockBackendOptions,
+} from './mock-backend';
 export { createBackend } from './select';
 export type {
   AiProviderConfig,
@@ -32,6 +37,7 @@ export type {
   ImportProgress,
   ImportStage,
   InspectorTab,
+  InputDeviceInfo,
   LogLevel,
   LoopRange,
   MetronomeSettings,
@@ -46,11 +52,17 @@ export type {
   ProjectOpenResult,
   RecentProjectEntry,
   RecoveryEntry,
+  RecordingMode,
+  RecordingResult,
+  RecordingStartInfo,
+  RecordingState,
+  RecordingStatus,
   Settings,
   SettingsPane,
   SettingsPatch,
   StructureAnalysis,
   SystemAppearance,
+  TakeMixInput,
   TempoSegment,
   UiLanguageSetting,
   Unlisten,

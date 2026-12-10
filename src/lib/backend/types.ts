@@ -5,6 +5,7 @@ import type {
   ProjectAudio,
   SectionKind,
   SongLanguage,
+  Take,
 } from '@/lib/project/types';
 import type { MenuItemSpec } from '@/lib/shortcuts/menu-model';
 import type { CommandId } from '@/lib/shortcuts/registry';
@@ -22,12 +23,15 @@ import type {
   AudioHashCheck,
   ExportTextOptions,
   ImportProgress,
+  InputDeviceInfo,
   LinePhonetics,
   PanelLayout_Serialize,
   PlaybackState,
   ProjectAudioStatus,
   RecentProjectEntry,
   RecoveryEntry,
+  RecordingMode,
+  RecordingState,
   RhymeKind,
   RhymeQuery,
   SectionRhymeAnalysis_Serialize,
@@ -64,8 +68,11 @@ export type {
   ProjectAudioStatus,
   PhoneticSource,
   PhoneticSyllable,
+  InputDeviceInfo,
   RecentProjectEntry,
   RecoveryEntry,
+  RecordingMode,
+  RecordingState,
   RhymeGroupInfo,
   RhymeKind,
   RhymeMode,
@@ -249,6 +256,39 @@ export interface PlaybackStatus {
  */
 export interface StageSnapshot {
   project: Project | null;
+}
+
+/** Recorder snapshot with non-null floats after normalization (S13). */
+export interface RecordingStatus {
+  state: RecordingState;
+  levelPeak: number;
+  levelRms: number;
+  elapsedSec: number;
+  autoStopped: boolean;
+}
+
+/** Result of `recordingStop` with non-null floats after normalization (S13). */
+export interface RecordingResult {
+  fileName: string;
+  startSec: number;
+  durationSec: number;
+  sampleRate: number;
+  channels: number;
+  manualOffsetMs: number;
+  compensationMs: number;
+  deviceName: string;
+}
+
+/** Start confirmation with non-null numbers after normalization (S13). */
+export interface RecordingStartInfo {
+  startSec: number;
+  deviceName: string;
+}
+
+/** One take handed to the mixer: metadata plus its resolved WAV path (S13). */
+export interface TakeMixInput {
+  take: Take;
+  path: string;
 }
 
 /** Payload emitted when the active output device changes or is lost. */
@@ -444,7 +484,7 @@ export interface Backend {
   openProject(path: string): Promise<ProjectOpenResult>;
   checkAudioHash(path: string, expectedHash: string): Promise<AudioHashCheck>;
   setDirty(dirty: boolean): Promise<void>;
-  exportPackage(project: Project, destPath: string): Promise<void>;
+  exportPackage(project: Project, destPath: string, takesDir: string | null): Promise<void>;
   openPackage(packagePath: string, extractDir: string): Promise<ProjectOpenResult>;
   listRecents(): Promise<RecentProjectEntry[]>;
   clearRecents(): Promise<RecentProjectEntry[]>;
@@ -472,6 +512,33 @@ export interface Backend {
   aiRun(request: AiRunRequest, onDelta?: (delta: string) => void): Promise<AiSuggestion[]>;
   /** Cancels the run under `requestId`, if any (S12). */
   aiCancel(requestId: string): Promise<void>;
+
+  /** Scratch-take recording and takes files (S13). */
+  getRecordingDevices(): Promise<InputDeviceInfo[]>;
+  /** Selects the active input device (`null` = system default) and persists it. */
+  setRecordingDevice(deviceId: string | null): Promise<void>;
+  /** Opens the input stream for level metering (no capture). */
+  recordingMonitorStart(): Promise<void>;
+  /** Closes the input stream (level metering stops). */
+  recordingMonitorStop(): Promise<void>;
+  /** Current recorder snapshot (state, levels, elapsed, auto-stop flag). */
+  recordingStatus(): Promise<RecordingStatus>;
+  /** Starts a take from the playhead or punched into the loop. */
+  recordingStart(mode: RecordingMode, countInBars: number): Promise<RecordingStartInfo>;
+  /** Stops the take and writes its WAV into `takesDir`. */
+  recordingStop(takesDir: string): Promise<RecordingResult>;
+  /** Discards the running take and pauses playback. */
+  recordingCancel(): Promise<void>;
+  /** Takes folder for a project: beside the `.lwh` file, else app-data. */
+  takesDir(projectId: string, projectFilePath: string | null): Promise<string>;
+  /** Replaces the engine take layers; returns ids of unavailable takes. */
+  setTakesMix(takes: TakeMixInput[]): Promise<string[]>;
+  /** Peak envelope (`0..=1`) of a take WAV for its timeline lane. */
+  getTakePeaks(path: string): Promise<number[]>;
+  /** Deletes one take WAV file (idempotent when already gone). */
+  deleteTakeFile(path: string): Promise<void>;
+  /** Moves take WAVs between folders; returns names that failed to move. */
+  moveTakeFiles(fromDir: string, toDir: string, fileNames: string[]): Promise<string[]>;
 
   /** Writes to the app log (native log file in the desktop app, console in the browser). */
   log(level: LogLevel, message: string): void;

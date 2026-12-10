@@ -14,6 +14,7 @@ import type {
   Section as GeneratedSection,
   SectionKind,
   SongLanguage,
+  Take as GeneratedTake,
   TempoSegment as GeneratedTempoSegment,
 } from '@/lib/backend/bindings';
 
@@ -60,6 +61,13 @@ export type ProjectLoop = Omit<GeneratedProjectLoop, 'startSec' | 'endSec'> & {
   endSec: number;
 };
 
+/** One scratch-track recording placed on the timeline (S13). */
+export type Take = Omit<GeneratedTake, 'startSec' | 'durationSec' | 'volume'> & {
+  startSec: number;
+  durationSec: number;
+  volume: number;
+};
+
 /** Optional persisted project UI state (S09, B20). */
 export type ProjectUiState = Omit<GeneratedProjectUiState, 'loopRange' | 'key'> & {
   loopRange?: ProjectLoop;
@@ -72,13 +80,15 @@ export type ProjectUiState = Omit<GeneratedProjectUiState, 'loopRange' | 'key'> 
  */
 export type Project = Omit<
   GeneratedProject,
-  'schemaVersion' | 'meta' | 'audio' | 'grid' | 'sections' | 'ui'
+  'schemaVersion' | 'meta' | 'audio' | 'grid' | 'sections' | 'ui' | 'takes'
 > & {
   schemaVersion: 1;
   meta: ProjectMeta;
   audio: ProjectAudio;
   grid: Grid | null;
   sections: Section[];
+  /** Scratch takes (S13); empty for projects without recordings. */
+  takes: Take[];
   ui?: ProjectUiState;
 };
 
@@ -137,6 +147,7 @@ export function createProjectFromAudioImport(
     sections: [],
     notes: '',
     orphanedLyrics: [],
+    takes: [],
   };
 }
 

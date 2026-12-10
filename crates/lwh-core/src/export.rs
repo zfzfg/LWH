@@ -393,6 +393,7 @@ mod tests {
             ],
             notes: String::new(),
             orphaned_lyrics: Vec::<OrphanedLyric>::new(),
+            takes: Vec::new(),
             ui: None,
         }
     }

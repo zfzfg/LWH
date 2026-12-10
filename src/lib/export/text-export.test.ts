@@ -54,6 +54,7 @@ const SAMPLE_PROJECT: Project = {
   ],
   notes: '',
   orphanedLyrics: [],
+  takes: [],
 };
 
 describe('text export (MockBackend parity with lwh-core)', () => {

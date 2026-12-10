@@ -152,6 +152,7 @@ export function buildMenuModel(
     sep,
     cmd('playback.metronome'),
     cmd('playback.countIn'),
+    cmd('playback.record'),
     cmd('playback.recordTiming'),
     cmd('playback.tapTiming'),
   ]);
