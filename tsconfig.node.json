@@ -22,6 +22,7 @@
     "eslint.config.js",
     "playwright.config.ts",
     "e2e",
-    "scripts/check.mjs"
+    "scripts/check.mjs",
+    "scripts/test-ai-live.mjs"
   ]
 }

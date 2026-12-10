@@ -11,23 +11,204 @@ use serde_json::Value;
 /// Longest accepted suggestion (lines longer than this are dropped).
 const MAX_SUGGESTION_CHARS: usize = 300;
 
+/// Which extraction stage produced the suggestions (live report, S14d).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExtractionPath {
+    /// A fenced code block held the JSON.
+    Fenced,
+    /// The (think-stripped) reply parsed as JSON as a whole.
+    Json,
+    /// A balanced JSON object/array embedded in prose parsed.
+    Embedded,
+    /// Truncated JSON: the complete strings before the cut were salvaged.
+    Salvaged,
+    /// Cleaned line-per-suggestion fallback.
+    Lines,
+}
+
+impl ExtractionPath {
+    /// Short label for reports.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Fenced => "fence",
+            Self::Json => "json",
+            Self::Embedded => "embedded",
+            Self::Salvaged => "salvaged",
+            Self::Lines => "lines",
+        }
+    }
+}
+
 /// Extracts up to `max` suggestions from `text`; empty input yields none.
 pub fn extract_suggestions(text: &str, max: usize) -> Vec<String> {
+    extract_suggestions_report(text, max).0
+}
+
+/// Like [`extract_suggestions`], plus the stage that succeeded.
+pub fn extract_suggestions_report(text: &str, max: usize) -> (Vec<String>, ExtractionPath) {
     if max == 0 || text.trim().is_empty() {
-        return Vec::new();
+        return (Vec::new(), ExtractionPath::Lines);
     }
+    let stripped = strip_think_blocks(text);
+    let text = stripped.as_str();
     for candidate in fenced_blocks(text) {
         if let Some(found) = suggestions_from_json(&candidate, max) {
-            return found;
+            return (found, ExtractionPath::Fenced);
         }
     }
     if let Some(found) = suggestions_from_json(text, max) {
-        return found;
+        return (found, ExtractionPath::Json);
     }
     if let Some(found) = suggestions_from_embedded_json(text, max) {
-        return found;
+        return (found, ExtractionPath::Embedded);
     }
-    linewise(text, max)
+    if let Some(found) = salvage_truncated(text, max) {
+        return (found, ExtractionPath::Salvaged);
+    }
+    (linewise(text, max), ExtractionPath::Lines)
+}
+
+/// Removes `<think>…</think>` / `<thinking>…</thinking>` blocks (Qwen-style
+/// reasoning leaked into the answer text, S14d). An unclosed opening tag
+/// drops the rest of the reply – that text is reasoning, not suggestions.
+pub fn strip_think_blocks(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let bytes = text.as_bytes();
+    let mut cursor = 0usize;
+    loop {
+        match find_tag(bytes, cursor) {
+            Some((start, tag_end, closing)) => {
+                out.push_str(&text[cursor..start]);
+                if closing {
+                    cursor = tag_end;
+                    continue;
+                }
+                match find_close_tag(bytes, tag_end) {
+                    Some(end) => cursor = end,
+                    None => break,
+                }
+            }
+            None => {
+                out.push_str(&text[cursor..]);
+                break;
+            }
+        }
+    }
+    out
+}
+
+/// Whether a `think`/`thinking` tag name starts at `name_start`.
+fn tag_name_at(bytes: &[u8], name_start: usize) -> bool {
+    for tag in [&b"think"[..], &b"thinking"[..]] {
+        let end = name_start + tag.len();
+        if end <= bytes.len() && bytes[name_start..end].eq_ignore_ascii_case(tag) {
+            let after = bytes.get(end).copied();
+            if matches!(
+                after,
+                None | Some(b'>') | Some(b' ') | Some(b'\t') | Some(b'\n')
+            ) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Next `<think…>`/`<thinking…>` tag at or after `from`:
+/// `(start of '<', index after '>', is closing tag)`.
+fn find_tag(bytes: &[u8], from: usize) -> Option<(usize, usize, bool)> {
+    let mut i = from;
+    while i < bytes.len() {
+        if bytes[i] == b'<' {
+            let closing = bytes.get(i + 1) == Some(&b'/');
+            let name_start = i + if closing { 2 } else { 1 };
+            if tag_name_at(bytes, name_start) {
+                return bytes[i..]
+                    .iter()
+                    .position(|b| *b == b'>')
+                    .map(|pos| (i, i + pos + 1, closing));
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+fn find_close_tag(bytes: &[u8], from: usize) -> Option<usize> {
+    let mut i = from;
+    while i + 1 < bytes.len() {
+        if bytes[i] == b'<' && bytes[i + 1] == b'/' && tag_name_at(bytes, i + 2) {
+            return bytes[i..]
+                .iter()
+                .position(|b| *b == b'>')
+                .map(|pos| i + pos + 1);
+        }
+        i += 1;
+    }
+    None
+}
+
+/// Salvages complete suggestion strings from JSON truncated at the output
+/// limit (e.g. `{"suggestions": ["ok", "cut of…`).
+fn salvage_truncated(text: &str, max: usize) -> Option<Vec<String>> {
+    let marker = "\"suggestions\"";
+    let start = text.find(marker)?;
+    let bracket = text[start + marker.len()..].find('[')? + start + marker.len();
+    let bytes = text.as_bytes();
+    let mut items = Vec::new();
+    let mut i = bracket + 1;
+    while i < bytes.len() && items.len() < max {
+        match bytes[i] {
+            b'"' => match read_json_string(bytes, i) {
+                Some((value, next)) => {
+                    items.push(value);
+                    i = next;
+                }
+                // Cut-off string at the output limit: keep what we have.
+                None => break,
+            },
+            b']' => break,
+            _ => i += 1,
+        }
+    }
+    let cleaned = clean(items, max);
+    if cleaned.is_empty() {
+        None
+    } else {
+        Some(cleaned)
+    }
+}
+
+/// Reads one JSON string at `start` (the opening quote); `None` when the
+/// string is cut off before its closing quote.
+fn read_json_string(bytes: &[u8], start: usize) -> Option<(String, usize)> {
+    let mut raw: Vec<u8> = Vec::new();
+    let mut i = start + 1;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\\' => {
+                raw.push(bytes[i]);
+                if i + 1 < bytes.len() {
+                    raw.push(bytes[i + 1]);
+                    i += 2;
+                } else {
+                    return None;
+                }
+            }
+            b'"' => {
+                let mut framed = vec![b'"'];
+                framed.extend_from_slice(&raw);
+                framed.push(b'"');
+                let value: String = serde_json::from_slice(&framed).ok()?;
+                return Some((value, i + 1));
+            }
+            byte => {
+                raw.push(byte);
+                i += 1;
+            }
+        }
+    }
+    None
 }
 
 /// Contents of fenced code blocks (``` optionally tagged), in order.
@@ -206,6 +387,27 @@ mod tests {
             extract_suggestions(text, 5),
             ["Erste Zeile", "Zweite Zeile", "Dritte Zeile"]
         );
+    }
+
+    #[test]
+    fn think_blocks_are_removed_before_extraction() {
+        let text = "<think>Ich denke nach…</think>\n{\"suggestions\": [\"A\"]}";
+        assert_eq!(extract_suggestions(text, 5), ["A"]);
+        let unclosed = "<think>Reasoning ohne Ende";
+        assert!(extract_suggestions(unclosed, 5).is_empty());
+        let with_prose = "Vorher <thinking>geheim</thinking> nachher\nZeile eins";
+        assert_eq!(
+            extract_suggestions(with_prose, 5),
+            ["Vorher  nachher", "Zeile eins"]
+        );
+    }
+
+    #[test]
+    fn truncated_json_salvages_complete_strings() {
+        let text = r#"{"suggestions": ["Erste Zeile", "Zweite Zeile", "dritte ist abgeschnit"#;
+        let (found, path) = extract_suggestions_report(text, 5);
+        assert_eq!(path, ExtractionPath::Salvaged);
+        assert_eq!(found, ["Erste Zeile", "Zweite Zeile"]);
     }
 
     #[test]

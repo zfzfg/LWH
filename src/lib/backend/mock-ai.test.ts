@@ -74,6 +74,8 @@ describe('MockBackend AI (S12)', () => {
     expect(await backend.aiTestConnection('p-openai')).toEqual({
       providerId: 'p-openai',
       modelCount: 3,
+      modelListAvailable: true,
+      configuredModelListed: true,
     });
   });
 

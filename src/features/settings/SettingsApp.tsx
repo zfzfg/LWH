@@ -36,7 +36,13 @@ import {
   type SettingsPane,
   type UiLanguageSetting,
 } from '@/lib/backend';
-import { AI_PROVIDER_KINDS, AI_PROVIDER_PRESETS, newAiProvider } from '@/lib/ai/provider-presets';
+import {
+  AI_PROVIDER_KINDS,
+  AI_PROVIDER_PRESETS,
+  AI_PROVIDER_TEMPLATES,
+  newAiProviderFromTemplate,
+  providerTemperatureSupported,
+} from '@/lib/ai/provider-presets';
 import { describeError } from '@/lib/errors';
 import { usePlatform } from '@/lib/platform';
 import { cn } from '@/lib/utils/cn';
@@ -778,8 +784,34 @@ function DraftInput({
 }
 
 interface ProviderFeedback {
-  kind: 'ok' | 'error';
+  kind: 'ok' | 'warn' | 'error';
   text: string;
+}
+
+type TestErrorKey =
+  | 'settings.ai.testUnauthorized'
+  | 'settings.ai.testQuota'
+  | 'settings.ai.testModelUnknown'
+  | 'settings.ai.testUnreachable'
+  | 'settings.ai.failed';
+
+/** Precise connection-test error text by stable error code (S14d). */
+function testErrorText(t: (key: TestErrorKey) => string, err: unknown): string {
+  const code = typeof err === 'object' && err !== null && 'code' in err ? String(err.code) : '';
+  switch (code) {
+    case 'aiUnauthorized':
+    case 'aiNoKey':
+      return t('settings.ai.testUnauthorized');
+    case 'aiRateLimited':
+      return t('settings.ai.testQuota');
+    case 'aiModelNotFound':
+      return t('settings.ai.testModelUnknown');
+    case 'aiOffline':
+    case 'aiTimeout':
+      return t('settings.ai.testUnreachable');
+    default:
+      return t('settings.ai.failed');
+  }
 }
 
 function ProviderRow({
@@ -814,6 +846,9 @@ function ProviderRow({
   const [dragTemperature, setDragTemperature] = useState<number | null>(null);
   const temperature = dragTemperature ?? provider.temperature;
   const needsKey = AI_PROVIDER_PRESETS[provider.kind].needsKey;
+  const modelHint = AI_PROVIDER_TEMPLATES.find(
+    (template) => template.kind === provider.kind && template.baseUrl === provider.baseUrl,
+  )?.modelHint;
 
   return (
     <section
@@ -861,19 +896,6 @@ function ProviderRow({
           className="w-full"
         />
 
-        <label htmlFor={`ai-base-${provider.id}`} className="text-right text-fg-1">
-          {t('settings.ai.baseUrl')}
-        </label>
-        <DraftInput
-          id={`ai-base-${provider.id}`}
-          value={provider.baseUrl}
-          onCommit={(baseUrl) => {
-            onUpdate({ baseUrl });
-          }}
-          spellCheck={false}
-          className="font-mono text-caption"
-        />
-
         <span className="text-right text-fg-1">{t('settings.ai.model')}</span>
         <Combobox
           label={t('settings.ai.model')}
@@ -882,37 +904,41 @@ function ProviderRow({
             onUpdate({ model });
           }}
           options={models}
-          placeholder={t('settings.ai.modelPlaceholder')}
+          placeholder={modelHint ?? t('settings.ai.modelPlaceholder')}
           className="w-full"
         />
 
         <span className="text-right text-fg-1">{t('settings.ai.temperature')}</span>
-        <span className="flex items-center gap-2">
-          <Slider
-            label={t('settings.ai.temperature')}
-            valueText={new Intl.NumberFormat(i18n.language, {
-              minimumFractionDigits: 1,
-              maximumFractionDigits: 1,
-            }).format(temperature)}
-            min={0}
-            max={2}
-            step={0.1}
-            value={[temperature]}
-            onValueChange={([value]) => {
-              if (value !== undefined) setDragTemperature(value);
-            }}
-            onValueCommit={([value]) => {
-              setDragTemperature(null);
-              if (value !== undefined) onUpdate({ temperature: value });
-            }}
-          />
-          <span className="tabular w-8 shrink-0 font-mono text-footnote text-fg-2">
-            {new Intl.NumberFormat(i18n.language, {
-              minimumFractionDigits: 1,
-              maximumFractionDigits: 1,
-            }).format(temperature)}
+        {providerTemperatureSupported(provider) ? (
+          <span className="flex items-center gap-2">
+            <Slider
+              label={t('settings.ai.temperature')}
+              valueText={new Intl.NumberFormat(i18n.language, {
+                minimumFractionDigits: 1,
+                maximumFractionDigits: 1,
+              }).format(temperature)}
+              min={0}
+              max={2}
+              step={0.1}
+              value={[temperature]}
+              onValueChange={([value]) => {
+                if (value !== undefined) setDragTemperature(value);
+              }}
+              onValueCommit={([value]) => {
+                setDragTemperature(null);
+                if (value !== undefined) onUpdate({ temperature: value });
+              }}
+            />
+            <span className="tabular w-8 shrink-0 font-mono text-footnote text-fg-2">
+              {new Intl.NumberFormat(i18n.language, {
+                minimumFractionDigits: 1,
+                maximumFractionDigits: 1,
+              }).format(temperature)}
+            </span>
           </span>
-        </span>
+        ) : (
+          <span className="text-footnote text-fg-2">{t('settings.ai.temperatureUnsupported')}</span>
+        )}
 
         <label htmlFor={`ai-key-${provider.id}`} className="text-right text-fg-1">
           {t('settings.ai.apiKey')}
@@ -959,14 +985,35 @@ function ProviderRow({
           )}
         </span>
       </div>
-      <p className="text-caption text-fg-3">{t('settings.ai.baseUrlHint')}</p>
+      <details className="text-footnote text-fg-2">
+        <summary className="cursor-pointer select-none">{t('settings.ai.advanced')}</summary>
+        <div className="mt-2 grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
+          <label htmlFor={`ai-base-${provider.id}`} className="text-right text-fg-1">
+            {t('settings.ai.baseUrl')}
+          </label>
+          <DraftInput
+            id={`ai-base-${provider.id}`}
+            value={provider.baseUrl}
+            onCommit={(baseUrl) => {
+              onUpdate({ baseUrl });
+            }}
+            spellCheck={false}
+            className="font-mono text-caption"
+          />
+        </div>
+        <p className="mt-1 text-caption text-fg-3">{t('settings.ai.baseUrlHint')}</p>
+      </details>
 
       {feedback && (
         <p
           role={feedback.kind === 'error' ? 'alert' : 'status'}
           className={cn(
             'flex items-center gap-1.5 text-footnote',
-            feedback.kind === 'error' ? 'text-danger' : 'text-success',
+            feedback.kind === 'error'
+              ? 'text-danger'
+              : feedback.kind === 'warn'
+                ? 'text-warning'
+                : 'text-success',
           )}
         >
           {feedback.kind === 'ok' && <Check className="size-3.5" strokeWidth={1.75} aria-hidden />}
@@ -1007,6 +1054,7 @@ function AiPane() {
   const [hasKeyById, setHasKeyById] = useState<Record<string, boolean>>({});
   const [modelsById, setModelsById] = useState<Record<string, string[]>>({});
   const [feedbackById, setFeedbackById] = useState<Record<string, ProviderFeedback>>({});
+  const [templateId, setTemplateId] = useState('openai');
 
   const refreshStatuses = () => {
     void backend
@@ -1053,10 +1101,19 @@ function AiPane() {
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-2">
           <h3 className="text-headline text-fg-1">{t('settings.ai.providers')}</h3>
+          <Select<string>
+            label={t('settings.ai.template')}
+            value={templateId}
+            onValueChange={setTemplateId}
+            options={AI_PROVIDER_TEMPLATES.map((template) => ({
+              value: template.id,
+              label: t(`settings.ai.templates.${template.id}`),
+            }))}
+          />
           <Button
             size="sm"
             onClick={() => {
-              saveProviders([...providers, newAiProvider('openaiCompatible')]);
+              saveProviders([...providers, newAiProviderFromTemplate(templateId)]);
             }}
           >
             <Plus className="size-3.5" strokeWidth={1.75} aria-hidden />{' '}
@@ -1145,15 +1202,27 @@ function AiPane() {
               void backend
                 .aiTestConnection(provider.id)
                 .then((result) => {
-                  setFeedback(provider.id, {
-                    kind: 'ok',
-                    text: t('settings.ai.testOk', { count: result.modelCount }),
-                  });
+                  if (!result.modelListAvailable) {
+                    setFeedback(provider.id, {
+                      kind: 'ok',
+                      text: t('settings.ai.testOkNoList'),
+                    });
+                  } else if (result.configuredModelListed === false) {
+                    setFeedback(provider.id, {
+                      kind: 'warn',
+                      text: t('settings.ai.testModelMissing'),
+                    });
+                  } else {
+                    setFeedback(provider.id, {
+                      kind: 'ok',
+                      text: t('settings.ai.testOk', { count: result.modelCount }),
+                    });
+                  }
                 })
                 .catch((err: unknown) => {
                   setFeedback(provider.id, {
                     kind: 'error',
-                    text: `${t('settings.ai.failed')} ${describeError(err)}`,
+                    text: testErrorText((key) => t(key), err),
                   });
                 });
             }}

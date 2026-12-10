@@ -5,14 +5,10 @@
 use tauri::State;
 use tauri::ipc::Channel;
 
-use crate::ai::check::enrich_suggestions;
 use crate::ai::keys::{KeyStore, resolve_key_store};
-use crate::ai::parse::extract_suggestions;
-use crate::ai::prompts::{DEFAULT_COUNT, MAX_COUNT, build_messages};
+use crate::ai::runner::{run_task, test_connection};
 use crate::ai::service::AiError;
-use crate::ai::{
-    AiProviderConfig, AiProviderStatus, AiRunRequest, AiSuggestion, AiTestResult, TEMPERATURE_RANGE,
-};
+use crate::ai::{AiProviderConfig, AiProviderStatus, AiRunRequest, AiSuggestion, AiTestResult};
 use crate::error::CommandError;
 use crate::state::AppState;
 
@@ -132,16 +128,23 @@ pub async fn ai_list_models(
     result.map_err(ai_error)
 }
 
-/// Checks a provider by listing its models (“Verbindung testen”, plan S12).
+/// Checks a provider (“Verbindung testen”, plan S12/S14d): model list when
+/// the provider exposes one, otherwise a minimal chat ping.
 #[tauri::command]
 pub async fn ai_test_connection(
     state: State<'_, AppState>,
     provider_id: String,
 ) -> Result<AiTestResult, CommandError> {
-    let models = ai_list_models(state, provider_id.clone()).await?;
+    let (provider, key) = provider_and_key(&state, &provider_id, true)?;
+    let token = state.ai.begin(&format!("test:{provider_id}"));
+    let outcome = test_connection(&state.ai, &provider, key.as_deref(), &token).await;
+    state.ai.finish(&format!("test:{provider_id}"), &token);
+    let outcome = outcome.map_err(ai_error)?;
     Ok(AiTestResult {
         provider_id,
-        model_count: models.len() as u32,
+        model_count: outcome.model_count,
+        model_list_available: outcome.model_list_available,
+        configured_model_listed: outcome.configured_model_listed,
     })
 }
 
@@ -159,56 +162,24 @@ pub async fn ai_run(
         return Err(invalid("invalid request id".into()));
     }
     let (provider, key) = provider_and_key(&state, &request.provider_id, true)?;
-    let model = request
-        .model
-        .as_deref()
-        .map(str::trim)
-        .filter(|model| !model.is_empty())
-        .unwrap_or(provider.model.trim())
-        .to_owned();
-    let temperature = request
-        .temperature
-        .filter(|temp| temp.is_finite())
-        .unwrap_or(provider.temperature)
-        .clamp(TEMPERATURE_RANGE.0, TEMPERATURE_RANGE.1);
-    let count = request.count.unwrap_or(DEFAULT_COUNT).clamp(1, MAX_COUNT);
-    let (system, user) = build_messages(&request);
 
     let token = state.ai.begin(&request.request_id);
     let stream_channel = channel.clone();
     let mut on_delta = |delta: &str| {
         let _ = stream_channel.send(delta.to_owned());
     };
-    let result = state
-        .ai
-        .stream_chat(
-            &crate::ai::service::ChatCall {
-                config: &provider,
-                api_key: key.as_deref(),
-                model: &model,
-                system: &system,
-                user: &user,
-                temperature,
-            },
-            &token,
-            &mut on_delta,
-        )
-        .await;
+    let result = run_task(
+        &state.ai,
+        &provider,
+        key.as_deref(),
+        &request,
+        &token,
+        &mut on_delta,
+    )
+    .await;
     state.ai.finish(&request.request_id, &token);
 
-    let reply = result.map_err(ai_error)?;
-    let texts = extract_suggestions(&reply, count as usize);
-    if texts.is_empty() {
-        return Err(ai_error(AiError::BadResponse(
-            "no suggestions in the provider reply".into(),
-        )));
-    }
-    Ok(enrich_suggestions(
-        request.language,
-        texts,
-        request.target_syllables,
-        request.rhyme_target.as_deref(),
-    ))
+    Ok(result.map_err(ai_error)?.suggestions)
 }
 
 /// Cancels the run under `request_id`, if any.

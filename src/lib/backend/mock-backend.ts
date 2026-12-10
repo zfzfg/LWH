@@ -1772,10 +1772,16 @@ export class MockBackend implements Backend {
   }
 
   aiTestConnection(providerId: string): Promise<AiTestResult> {
-    return this.aiListModels(providerId).then((models) => ({
-      providerId,
-      modelCount: models.length,
-    }));
+    return this.aiListModels(providerId).then((models) => {
+      const provider = this.settings.aiProviders.find((entry) => entry.id === providerId);
+      const configured = provider?.model ?? '';
+      return {
+        providerId,
+        modelCount: models.length,
+        modelListAvailable: true,
+        configuredModelListed: configured === '' ? null : models.includes(configured),
+      };
+    });
   }
 
   async aiRun(request: AiRunRequest, onDelta?: (delta: string) => void): Promise<AiSuggestion[]> {

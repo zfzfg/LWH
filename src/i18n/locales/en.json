@@ -684,7 +684,26 @@
       "removeProvider": "Remove Provider",
       "portableKeys": "Store Key in the Portable File",
       "portableKeysHint": "Warning: the key then lies unencrypted in “data/ai-keys.json”. Only enable this if you keep the folder protected.",
-      "failed": "That didn't work."
+      "failed": "That didn't work.",
+      "template": "Template",
+      "templates": {
+        "openai": "OpenAI",
+        "zai": "Z.ai",
+        "experiential": "Experiential Labs",
+        "muse": "Muse (Meta)",
+        "anthropic": "Anthropic",
+        "gemini": "Google Gemini",
+        "ollama": "Ollama (local)",
+        "custom": "Other Compatible Service"
+      },
+      "advanced": "Advanced",
+      "temperatureUnsupported": "This model controls its own creativity – no temperature is sent.",
+      "testOkNoList": "Connection works. This provider offers no model list – the connection was checked directly.",
+      "testModelMissing": "Connection works, but the configured model was not found. Load the models and pick one from the list.",
+      "testUnauthorized": "That didn't work. The key was rejected – check it and save it again.",
+      "testQuota": "That didn't work. The quota is used up or the provider is overloaded right now – try again later.",
+      "testUnreachable": "That didn't work. The provider could not be reached – check the base URL (under “Advanced”) and your connection.",
+      "testModelUnknown": "That didn't work. The provider does not know this model – load the models and pick one from the list."
     },
     "updates": {
       "comingSoon": "Update checks arrive with the first published releases."

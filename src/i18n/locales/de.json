@@ -684,7 +684,26 @@
       "removeProvider": "Anbieter entfernen",
       "portableKeys": "Schlüssel in der Portable-Datei speichern",
       "portableKeysHint": "Warnung: Der Schlüssel liegt dann unverschlüsselt in „data/ai-keys.json“. Nur einschalten, wenn du den Ordner geschützt aufbewahrst.",
-      "failed": "Das hat nicht geklappt."
+      "failed": "Das hat nicht geklappt.",
+      "template": "Vorlage",
+      "templates": {
+        "openai": "OpenAI",
+        "zai": "Z.ai",
+        "experiential": "Experiential Labs",
+        "muse": "Muse (Meta)",
+        "anthropic": "Anthropic",
+        "gemini": "Google Gemini",
+        "ollama": "Ollama (lokal)",
+        "custom": "Anderer kompatibler Dienst"
+      },
+      "advanced": "Erweitert",
+      "temperatureUnsupported": "Dieses Modell steuert seine Kreativität selbst – die Temperatur wird nicht gesendet.",
+      "testOkNoList": "Verbindung steht. Eine Modellliste bietet dieser Anbieter nicht an – die Verbindung wurde direkt geprüft.",
+      "testModelMissing": "Verbindung steht, aber das eingetragene Modell wurde nicht gefunden. Lade die Modelle und wähle eines aus der Liste.",
+      "testUnauthorized": "Das hat nicht geklappt. Der Schlüssel wurde abgelehnt – prüfe ihn und speichere ihn erneut.",
+      "testQuota": "Das hat nicht geklappt. Das Kontingent ist erreicht oder der Anbieter ist gerade überlastet – versuche es später erneut.",
+      "testUnreachable": "Das hat nicht geklappt. Der Anbieter war nicht erreichbar – prüfe die Basis-URL (unter „Erweitert“) und deine Verbindung.",
+      "testModelUnknown": "Das hat nicht geklappt. Das Modell wurde vom Anbieter nicht gefunden – lade die Modelle und wähle eines aus der Liste."
     },
     "updates": {
       "comingSoon": "Die Update-Prüfung folgt mit den ersten veröffentlichten Versionen."

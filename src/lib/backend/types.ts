@@ -15,7 +15,7 @@ import type {
   AiProviderStatus,
   AiRunRequest_Deserialize,
   AiSuggestion_Serialize,
-  AiTestResult,
+  AiTestResult_Serialize,
   AnalysisMethod,
   AnalysisProgress,
   AppFolder,
@@ -54,7 +54,6 @@ export type {
   MlStatus,
   AiProviderKind,
   AiTask,
-  AiTestResult,
   AnalysisProgress,
   AnalysisStage,
   AppFolder,
@@ -152,6 +151,26 @@ function normalizeAiSuggestion(raw: AiSuggestion_Serialize): AiSuggestion {
 }
 
 export { normalizeAiSuggestion };
+
+/** Result of `aiTestConnection` after normalization (S14d). */
+export interface AiTestResult {
+  providerId: string;
+  modelCount: number;
+  /** Whether the provider exposed a model list at all. */
+  modelListAvailable: boolean;
+  /** Whether the configured model is in the list (`null` = unknown/not applicable). */
+  configuredModelListed: boolean | null;
+}
+
+/** Normalizes a bindings test result (specta `Option<bool>` becomes `boolean | null`). */
+export function normalizeAiTestResult(raw: AiTestResult_Serialize): AiTestResult {
+  return {
+    providerId: raw.providerId,
+    modelCount: raw.modelCount,
+    modelListAvailable: raw.modelListAvailable,
+    configuredModelListed: raw.configuredModelListed ?? null,
+  };
+}
 
 /** One rhyme suggestion of `rhymesFind` (non-null numbers, S10). */
 export interface RhymeSuggestion {

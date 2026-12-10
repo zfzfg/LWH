@@ -144,6 +144,37 @@ describe('settings window', () => {
     expect(document.body.textContent).not.toContain('sk-test-secret');
   });
 
+  it('explains temperature for reasoning models and tests precisely (S14d)', async () => {
+    const user = userEvent.setup();
+    await renderSettings(
+      new MockBackend({
+        window: 'settings',
+        settings: {
+          settingsPane: 'ai',
+          aiEnabled: true,
+          aiProviders: [
+            {
+              id: 'p1',
+              kind: 'openai',
+              name: 'OpenAI',
+              baseUrl: 'https://api.openai.com/v1',
+              model: 'gpt-6-luna',
+              temperature: 0.7,
+            },
+          ],
+          aiDefaultProviderId: 'p1',
+        },
+        aiKeys: { p1: 'sk-test' },
+      }),
+    );
+    expect(
+      await screen.findByText('This model controls its own creativity – no temperature is sent.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('slider', { name: 'Temperature' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Test Connection' }));
+    expect(await screen.findByText(/Connection works \(3 models\)/)).toBeInTheDocument();
+  });
+
   it('removing a provider also deletes its stored key (S13b)', async () => {
     // Regression: the keyring entry outlived the provider (orphaned secret).
     const user = userEvent.setup();

@@ -23,6 +23,7 @@
     "check:rust:no-ml": "cargo check --workspace --all-targets --no-default-features && cargo check -p lwh-core --no-default-features",
     "bindings": "cargo run -p lwh --example export_bindings",
     "check": "node --disable-warning=DEP0190 scripts/check.mjs",
+    "test:ai:live": "node scripts/test-ai-live.mjs",
     "test:ui": "playwright test"
   },
   "dependencies": {

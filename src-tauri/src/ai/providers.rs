@@ -1,20 +1,55 @@
-//! Provider adapters (plan S12): one trait per API family describing how to
-//! build the chat/models requests and how to read streamed text deltas out
-//! of SSE payloads. The actual HTTP streaming lives in [`super::service`].
+//! Provider adapters (plan S12, hardened in S14d): one trait per API family
+//! describing how to build the chat/models requests and how to read streamed
+//! deltas out of SSE payloads. The actual HTTP streaming lives in
+//! [`super::service`]; per-provider quirks come from [`super::profiles`].
 //!
-//! Verified against the providers' docs during implementation:
-//! - OpenAI/compatible: `POST {base}/chat/completions`, `stream: true`,
-//!   SSE `data:` lines with `choices[0].delta.content`, `[DONE]` terminator.
+//! Verified against the providers' docs (2026-12-10):
+//! - OpenAI/compatible: `POST {base}/chat/completions`, `stream: true`, SSE
+//!   `data:` lines with `choices[0].delta.content`, `[DONE]` terminator.
+//!   Z.ai additionally streams `delta.reasoning_content` first and uses
+//!   `/api/paas/v4` as its base; error payloads arrive as `{"error": …}`.
 //! - Anthropic: `POST {base}/v1/messages`, header `x-api-key` +
 //!   `anthropic-version: 2023-06-01`, SSE `content_block_delta` events with
-//!   `delta.text`.
+//!   `delta.text`; extended thinking arrives as `thinking_delta`.
 //! - Gemini: `POST {base}/v1beta/models/{model}:streamGenerateContent?alt=sse`,
 //!   key in the `x-goog-api-key` header (never the URL), chunks in
-//!   `candidates[].content.parts[].text`.
+//!   `candidates[].content.parts[].text` (`thought: true` marks thinking).
 
 use serde_json::{Value, json};
 
+use super::profiles::{JsonMode, ProviderProfile, TokenLimitField};
 use super::{AiProviderConfig, AiProviderKind};
+
+/// Everything needed to build one streaming chat body.
+pub struct ChatBodyParams<'a> {
+    /// Model id (travels in the body except for Gemini, where it is in the URL).
+    pub model: &'a str,
+    /// System prompt.
+    pub system: &'a str,
+    /// User prompt.
+    pub user: &'a str,
+    /// Resolved temperature; `None` omits the parameter (reasoning models).
+    pub temperature: Option<f64>,
+    /// Output-token budget of this request.
+    pub output_limit: u32,
+    /// Quirk profile of the provider+model combination.
+    pub profile: &'a ProviderProfile,
+}
+
+/// One classified SSE payload.
+#[derive(Debug, Clone, PartialEq)]
+pub enum StreamDelta {
+    /// Answer text to accumulate and forward.
+    Text(String),
+    /// Reasoning/thinking activity: never forwarded as text, but it proves
+    /// the provider is alive (idle-timeout reset, S14d).
+    Reasoning,
+    /// An error payload inside the stream (HTTP 200 with an error event).
+    /// Carries the raw JSON so the service can classify it.
+    Error(Value),
+    /// Nothing usable (ping, usage-only chunk, …).
+    None,
+}
 
 /// Builds requests and extracts deltas for one provider family.
 pub trait ProviderAdapter: Send + Sync {
@@ -25,9 +60,9 @@ pub trait ProviderAdapter: Send + Sync {
     /// Auth (and version) headers; the key travels in headers only.
     fn headers(&self, api_key: Option<&str>) -> Vec<(String, String)>;
     /// JSON body of one streaming chat request.
-    fn chat_body(&self, model: &str, system: &str, user: &str, temperature: f64) -> Value;
-    /// Text delta of one SSE `data:` payload, if it carries text.
-    fn delta_text(&self, data: &Value) -> Option<String>;
+    fn chat_body(&self, params: &ChatBodyParams<'_>) -> Value;
+    /// Classified delta of one SSE `data:` payload.
+    fn delta(&self, data: &Value) -> StreamDelta;
     /// Model-list endpoint.
     fn models_url(&self, config: &AiProviderConfig) -> String;
     /// Model ids of a model-list response body, in provider order.
@@ -54,21 +89,35 @@ fn without_version_suffix<'a>(base: &'a str, suffix: &str) -> &'a str {
     base.strip_suffix(suffix).unwrap_or(base)
 }
 
-fn model_ids(data: Option<&Value>) -> Vec<String> {
+/// Model ids from a `data`/`models` array: `id` first, then `name`.
+fn model_ids(items: Option<&Value>) -> Vec<String> {
     let mut out = Vec::new();
-    if let Some(items) = data.and_then(Value::as_array) {
+    if let Some(items) = items.and_then(Value::as_array) {
         for item in items {
-            if let Some(id) = item.get("id").and_then(Value::as_str) {
-                out.push(id.to_owned());
+            let id = item
+                .get("id")
+                .and_then(Value::as_str)
+                .or_else(|| item.get("name").and_then(Value::as_str));
+            if let Some(id) = id {
+                out.push(id.strip_prefix("models/").unwrap_or(id).to_owned());
             }
         }
     }
     out
 }
 
-/// OpenAI chat completions and every compatible endpoint (Ollama etc.).
-/// The strict OpenAI variant asks for JSON mode; compatible endpoints only
-/// get the prompt instruction plus the robust extraction in `parse`.
+fn error_delta(data: &Value) -> Option<StreamDelta> {
+    let error = data.get("error")?;
+    if error.is_null() {
+        return None;
+    }
+    Some(StreamDelta::Error(error.clone()))
+}
+
+/// OpenAI chat completions and every compatible endpoint (Ollama, Z.ai,
+/// Experiential Labs gateway, Meta Model API). The profile decides the
+/// limit field, JSON mode and extra fields; the service may drop rejected
+/// parameters once and remember that for the session.
 pub struct OpenAiAdapter {
     strict: bool,
 }
@@ -95,31 +144,72 @@ impl ProviderAdapter for OpenAiAdapter {
         }
     }
 
-    fn chat_body(&self, model: &str, system: &str, user: &str, temperature: f64) -> Value {
+    fn chat_body(&self, params: &ChatBodyParams<'_>) -> Value {
+        let profile = params.profile;
         let mut body = json!({
-            "model": model,
+            "model": params.model,
             "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
+                {"role": "system", "content": params.system},
+                {"role": "user", "content": params.user},
             ],
             "stream": true,
-            "temperature": temperature,
         });
-        if self.strict {
-            body["response_format"] = json!({ "type": "json_object" });
+        if let Some(object) = body.as_object_mut() {
+            if let Some(temperature) = params.temperature {
+                object.insert("temperature".into(), json!(temperature));
+            }
+            match profile.token_limit {
+                TokenLimitField::MaxTokens => {
+                    object.insert("max_tokens".into(), json!(params.output_limit));
+                }
+                TokenLimitField::MaxCompletionTokens => {
+                    object.insert("max_completion_tokens".into(), json!(params.output_limit));
+                }
+                TokenLimitField::None => {}
+            }
+            if profile.json_mode == JsonMode::JsonObject {
+                object.insert("response_format".into(), json!({ "type": "json_object" }));
+            }
+            if let Some(extra_object) = profile.extra_body.as_ref().and_then(Value::as_object) {
+                for (key, value) in extra_object {
+                    object.insert(key.clone(), value.clone());
+                }
+            }
         }
         body
     }
 
-    fn delta_text(&self, data: &Value) -> Option<String> {
-        data.get("choices")?
-            .as_array()?
-            .first()?
-            .get("delta")?
-            .get("content")?
-            .as_str()
-            .map(str::to_owned)
+    fn delta(&self, data: &Value) -> StreamDelta {
+        if let Some(error) = error_delta(data) {
+            return error;
+        }
+        let Some(delta) = data
+            .get("choices")
+            .and_then(Value::as_array)
+            .and_then(|choices| choices.first())
+            .and_then(|choice| choice.get("delta"))
+        else {
+            return StreamDelta::None;
+        };
+        if let Some(content) = delta
+            .get("content")
+            .and_then(Value::as_str)
             .filter(|text| !text.is_empty())
+        {
+            return StreamDelta::Text(content.to_owned());
+        }
+        // Reasoning arrives on its own field (Z.ai `reasoning_content`,
+        // others `reasoning`/`thinking`) and must never become text.
+        for field in ["reasoning_content", "reasoning", "thinking"] {
+            if delta
+                .get(field)
+                .and_then(Value::as_str)
+                .is_some_and(|text| !text.is_empty())
+            {
+                return StreamDelta::Reasoning;
+            }
+        }
+        StreamDelta::None
     }
 
     fn models_url(&self, config: &AiProviderConfig) -> String {
@@ -127,7 +217,11 @@ impl ProviderAdapter for OpenAiAdapter {
     }
 
     fn parse_models(&self, body: &Value) -> Vec<String> {
-        model_ids(body.get("data"))
+        let from_data = model_ids(body.get("data"));
+        if !from_data.is_empty() {
+            return from_data;
+        }
+        model_ids(body.get("models"))
     }
 }
 
@@ -154,30 +248,43 @@ impl ProviderAdapter for AnthropicAdapter {
         headers
     }
 
-    fn chat_body(&self, model: &str, system: &str, user: &str, temperature: f64) -> Value {
-        json!({
-            "model": model,
-            "max_tokens": 1024,
+    fn chat_body(&self, params: &ChatBodyParams<'_>) -> Value {
+        let mut body = json!({
+            "model": params.model,
+            "max_tokens": params.output_limit,
             "stream": true,
-            "system": system,
-            "messages": [{"role": "user", "content": user}],
-            "temperature": temperature,
-        })
+            "system": params.system,
+            "messages": [{"role": "user", "content": params.user}],
+        });
+        if let Some(temperature) = params.temperature {
+            body["temperature"] = json!(temperature);
+        }
+        body
     }
 
-    fn delta_text(&self, data: &Value) -> Option<String> {
-        if data.get("type").and_then(Value::as_str) != Some("content_block_delta") {
-            return None;
+    fn delta(&self, data: &Value) -> StreamDelta {
+        if let Some(error) = error_delta(data) {
+            return error;
         }
-        let delta = data.get("delta")?;
-        if delta.get("type").and_then(Value::as_str) != Some("text_delta") {
-            return None;
+        match data.get("type").and_then(Value::as_str) {
+            Some("error") => StreamDelta::Error(data.clone()),
+            Some("content_block_delta") => {
+                let Some(delta) = data.get("delta") else {
+                    return StreamDelta::None;
+                };
+                match delta.get("type").and_then(Value::as_str) {
+                    Some("text_delta") => delta
+                        .get("text")
+                        .and_then(Value::as_str)
+                        .filter(|text| !text.is_empty())
+                        .map(|text| StreamDelta::Text(text.to_owned()))
+                        .unwrap_or(StreamDelta::None),
+                    Some("thinking_delta") | Some("signature_delta") => StreamDelta::Reasoning,
+                    _ => StreamDelta::None,
+                }
+            }
+            _ => StreamDelta::None,
         }
-        delta
-            .get("text")?
-            .as_str()
-            .map(str::to_owned)
-            .filter(|text| !text.is_empty())
     }
 
     fn models_url(&self, config: &AiProviderConfig) -> String {
@@ -207,7 +314,7 @@ impl ProviderAdapter for GeminiAdapter {
     }
 
     fn chat_url(&self, config: &AiProviderConfig) -> String {
-        // The model is filled in by the service via `chat_body_with_model`;
+        // The model is filled in by the service via `gemini_chat_url`;
         // `chat_url` alone cannot know it, so it ends at the model path root.
         join(&gemini_base(config), "v1beta/models")
     }
@@ -219,21 +326,28 @@ impl ProviderAdapter for GeminiAdapter {
         }
     }
 
-    fn chat_body(&self, model: &str, system: &str, user: &str, temperature: f64) -> Value {
+    fn chat_body(&self, params: &ChatBodyParams<'_>) -> Value {
         // The model travels in the URL path for Gemini (see `gemini_chat_url`).
-        let _ = model;
+        let mut generation_config = json!({
+            "responseMimeType": "application/json",
+            "maxOutputTokens": params.output_limit,
+        });
+        if let Some(temperature) = params.temperature {
+            generation_config["temperature"] = json!(temperature);
+        }
         json!({
-            "system_instruction": {"parts": [{"text": system}]},
-            "contents": [{"role": "user", "parts": [{"text": user}]}],
-            "generationConfig": {
-                "temperature": temperature,
-                "responseMimeType": "application/json",
-            },
+            "system_instruction": {"parts": [{"text": params.system}]},
+            "contents": [{"role": "user", "parts": [{"text": params.user}]}],
+            "generationConfig": generation_config,
         })
     }
 
-    fn delta_text(&self, data: &Value) -> Option<String> {
+    fn delta(&self, data: &Value) -> StreamDelta {
+        if let Some(error) = error_delta(data) {
+            return error;
+        }
         let mut text = String::new();
+        let mut thinking = false;
         if let Some(candidates) = data.get("candidates").and_then(Value::as_array) {
             for candidate in candidates {
                 if let Some(parts) = candidate
@@ -243,13 +357,23 @@ impl ProviderAdapter for GeminiAdapter {
                 {
                     for part in parts {
                         if let Some(part_text) = part.get("text").and_then(Value::as_str) {
-                            text.push_str(part_text);
+                            if part.get("thought").and_then(Value::as_bool) == Some(true) {
+                                thinking = true;
+                            } else {
+                                text.push_str(part_text);
+                            }
                         }
                     }
                 }
             }
         }
-        if text.is_empty() { None } else { Some(text) }
+        if !text.is_empty() {
+            StreamDelta::Text(text)
+        } else if thinking {
+            StreamDelta::Reasoning
+        } else {
+            StreamDelta::None
+        }
     }
 
     fn models_url(&self, config: &AiProviderConfig) -> String {
@@ -257,15 +381,7 @@ impl ProviderAdapter for GeminiAdapter {
     }
 
     fn parse_models(&self, body: &Value) -> Vec<String> {
-        let mut out = Vec::new();
-        if let Some(items) = body.get("models").and_then(Value::as_array) {
-            for item in items {
-                if let Some(name) = item.get("name").and_then(Value::as_str) {
-                    out.push(name.strip_prefix("models/").unwrap_or(name).to_owned());
-                }
-            }
-        }
-        out
+        model_ids(body.get("models"))
     }
 }
 
@@ -280,6 +396,7 @@ pub fn gemini_chat_url(config: &AiProviderConfig, model: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::super::profiles::profile_for;
     use super::*;
 
     fn config(kind: AiProviderKind, base_url: &str) -> AiProviderConfig {
@@ -293,6 +410,23 @@ mod tests {
         }
     }
 
+    fn body_for(
+        adapter: &dyn ProviderAdapter,
+        cfg: &AiProviderConfig,
+        model: &str,
+        temperature: f64,
+    ) -> Value {
+        let profile = profile_for(cfg, model);
+        adapter.chat_body(&ChatBodyParams {
+            model,
+            system: "sys",
+            user: "usr",
+            temperature: profile.resolved_temperature(temperature),
+            output_limit: 1024,
+            profile: &profile,
+        })
+    }
+
     #[test]
     fn openai_adapter_shapes() {
         let adapter = adapter_for(AiProviderKind::OpenAi);
@@ -304,20 +438,69 @@ mod tests {
         assert_eq!(adapter.models_url(&cfg), "https://api.openai.com/v1/models");
         assert_eq!(
             adapter.headers(Some("sk-x")),
-            [("Authorization".to_owned(), "Bearer sk-x".to_owned())]
+            [("Authorization".to_owned(), format!("Bearer {}", "sk-x"))]
         );
-        let body = adapter.chat_body("gpt-x", "sys", "usr", 0.5);
+        // Classic model: temperature present, completion-token limit.
+        let body = body_for(adapter.as_ref(), &cfg, "gpt-4o", 0.5);
         assert_eq!(body["response_format"]["type"], "json_object");
+        assert_eq!(body["temperature"], 0.5);
+        assert_eq!(body["max_completion_tokens"], 1024);
         assert_eq!(body["stream"], true);
+        // Reasoning model (gpt-6-luna template): no temperature at all.
+        let body = body_for(adapter.as_ref(), &cfg, "gpt-6-luna", 0.5);
+        assert!(body.get("temperature").is_none(), "{body}");
+        assert_eq!(body["max_completion_tokens"], 1024);
+
         let delta = json!({"choices": [{"delta": {"content": "Hallo"}}]});
-        assert_eq!(adapter.delta_text(&delta).as_deref(), Some("Hallo"));
+        assert_eq!(adapter.delta(&delta), StreamDelta::Text("Hallo".into()));
+        // Reasoning-only delta (Z.ai/OpenAI reasoning streams).
+        let reasoning = json!({"choices": [{"delta": {"reasoning_content": "denke…"}}]});
+        assert_eq!(adapter.delta(&reasoning), StreamDelta::Reasoning);
+        let reasoning2 = json!({"choices": [{"delta": {"reasoning": "denke…"}}]});
+        assert_eq!(adapter.delta(&reasoning2), StreamDelta::Reasoning);
+        // Error payload inside the stream.
+        let error = json!({"error": {"code": "model_not_found", "message": "nope"}});
+        assert!(matches!(adapter.delta(&error), StreamDelta::Error(_)));
         let models = json!({"data": [{"id": "a"}, {"id": "b"}]});
         assert_eq!(adapter.parse_models(&models), ["a", "b"]);
+        // Alternative list shapes.
+        assert_eq!(
+            adapter.parse_models(&json!({"models": [{"name": "models/x"}]})),
+            ["x"]
+        );
 
         let compatible = adapter_for(AiProviderKind::OpenAiCompatible);
-        let body = compatible.chat_body("llama", "sys", "usr", 0.5);
+        let local = config(
+            AiProviderKind::OpenAiCompatible,
+            "http://localhost:11434/v1",
+        );
+        let body = body_for(compatible.as_ref(), &local, "llama", 0.5);
         assert!(body.get("response_format").is_none(), "{body}");
         assert!(compatible.headers(None).is_empty());
+    }
+
+    #[test]
+    fn zai_v4_base_profile_shapes_body_and_clamps_temperature() {
+        let adapter = adapter_for(AiProviderKind::OpenAiCompatible);
+        let cfg = config(
+            AiProviderKind::OpenAiCompatible,
+            "https://api.z.ai/api/paas/v4",
+        );
+        assert_eq!(
+            adapter.chat_url(&cfg),
+            "https://api.z.ai/api/paas/v4/chat/completions"
+        );
+        assert_eq!(
+            adapter.models_url(&cfg),
+            "https://api.z.ai/api/paas/v4/models"
+        );
+        let body = body_for(adapter.as_ref(), &cfg, "glm-5.3-flash", 1.8);
+        assert_eq!(body["temperature"], 1.0, "{body}");
+        assert_eq!(body["max_tokens"], 1024);
+        assert_eq!(body["thinking"]["type"], "disabled");
+        assert_eq!(body["reasoning_effort"], "low");
+        let reasoning = json!({"choices": [{"delta": {"reasoning_content": "hmm"}}]});
+        assert_eq!(adapter.delta(&reasoning), StreamDelta::Reasoning);
     }
 
     #[test]
@@ -331,16 +514,24 @@ mod tests {
         let headers = adapter.headers(Some("k"));
         assert!(headers.contains(&("anthropic-version".into(), "2023-06-01".into())));
         assert!(headers.contains(&("x-api-key".into(), "k".into())));
-        let body = adapter.chat_body("claude-x", "sys", "usr", 0.2);
+        let body = body_for(adapter.as_ref(), &cfg, "claude-x", 0.2);
         assert_eq!(body["system"], "sys");
         assert_eq!(body["messages"][0]["role"], "user");
+        assert_eq!(body["max_tokens"], 1024);
         let delta = json!({
             "type": "content_block_delta",
             "delta": {"type": "text_delta", "text": "Welt"},
         });
-        assert_eq!(adapter.delta_text(&delta).as_deref(), Some("Welt"));
+        assert_eq!(adapter.delta(&delta), StreamDelta::Text("Welt".into()));
+        let thinking = json!({
+            "type": "content_block_delta",
+            "delta": {"type": "thinking_delta", "thinking": "…"},
+        });
+        assert_eq!(adapter.delta(&thinking), StreamDelta::Reasoning);
         let ping = json!({"type": "ping"});
-        assert_eq!(adapter.delta_text(&ping), None);
+        assert_eq!(adapter.delta(&ping), StreamDelta::None);
+        let error = json!({"type": "error", "error": {"type": "overloaded_error"}});
+        assert!(matches!(adapter.delta(&error), StreamDelta::Error(_)));
     }
 
     #[test]
@@ -358,8 +549,14 @@ mod tests {
             adapter.headers(Some("gkey")),
             [("x-goog-api-key".to_owned(), "gkey".to_owned())]
         );
+        let body = body_for(adapter.as_ref(), &cfg, "gemini-x", 0.4);
+        assert_eq!(body["generationConfig"]["maxOutputTokens"], 1024);
+        assert_eq!(body["generationConfig"]["temperature"], 0.4);
         let delta = json!({"candidates": [{"content": {"parts": [{"text": "A"}, {"text": "B"}]}}]});
-        assert_eq!(adapter.delta_text(&delta).as_deref(), Some("AB"));
+        assert_eq!(adapter.delta(&delta), StreamDelta::Text("AB".into()));
+        let thought =
+            json!({"candidates": [{"content": {"parts": [{"text": "…", "thought": true}]}}]});
+        assert_eq!(adapter.delta(&thought), StreamDelta::Reasoning);
         let models = json!({"models": [{"name": "models/gemini-a"}, {"name": "models/gemini-b"}]});
         assert_eq!(adapter.parse_models(&models), ["gemini-a", "gemini-b"]);
     }

@@ -163,8 +163,11 @@ export const commands = {
 	aiProviderStatuses: (options?: InvokeOptions) => __TAURI_INVOKE<AiProviderStatus[]>("ai_provider_statuses", undefined, options),
 	/** Fetches the provider's current model ids. */
 	aiListModels: (providerId: string, options?: InvokeOptions) => __TAURI_INVOKE<string[]>("ai_list_models", { providerId }, options),
-	/** Checks a provider by listing its models (“Verbindung testen”, plan S12). */
-	aiTestConnection: (providerId: string, options?: InvokeOptions) => __TAURI_INVOKE<AiTestResult>("ai_test_connection", { providerId }, options),
+	/**
+	 * Checks a provider (“Verbindung testen”, plan S12/S14d): model list when
+	 * the provider exposes one, otherwise a minimal chat ping.
+	 */
+	aiTestConnection: (providerId: string, options?: InvokeOptions) => __TAURI_INVOKE<AiTestResult_Serialize>("ai_test_connection", { providerId }, options),
 	/**
 	 * Runs one AI task: streams reply text deltas over `channel` and returns the
 	 * locally checked, fit-sorted suggestions.
@@ -475,12 +478,49 @@ export type AiTask =
 /**  Free-form user request. */
 "custom";
 
-/**  Result of `ai_test_connection`: the model list could be fetched. */
-export type AiTestResult = {
+/**
+ *  Result of `ai_test_connection` (S14d): precise outcome instead of a bare
+ *  count – the model list may be unavailable (chat ping fallback) and the
+ *  configured model may be missing from the list.
+ */
+export type AiTestResult = AiTestResult_Serialize | AiTestResult_Deserialize;
+
+/**
+ *  Result of `ai_test_connection` (S14d): precise outcome instead of a bare
+ *  count – the model list may be unavailable (chat ping fallback) and the
+ *  configured model may be missing from the list.
+ */
+export type AiTestResult_Deserialize = {
 	/**  Provider that was tested. */
 	providerId: string,
-	/**  Number of models the provider reported. */
+	/**  Number of models the provider reported (0 when the list is missing). */
 	modelCount: number,
+	/**  Whether the provider exposed a model list at all. */
+	modelListAvailable: boolean,
+	/**
+	 *  Whether the configured model appears in the list (`None` when no
+	 *  model is configured or the list is unavailable).
+	 */
+	configuredModelListed?: boolean | null,
+};
+
+/**
+ *  Result of `ai_test_connection` (S14d): precise outcome instead of a bare
+ *  count – the model list may be unavailable (chat ping fallback) and the
+ *  configured model may be missing from the list.
+ */
+export type AiTestResult_Serialize = {
+	/**  Provider that was tested. */
+	providerId: string,
+	/**  Number of models the provider reported (0 when the list is missing). */
+	modelCount: number,
+	/**  Whether the provider exposed a model list at all. */
+	modelListAvailable: boolean,
+	/**
+	 *  Whether the configured model appears in the list (`None` when no
+	 *  model is configured or the list is unavailable).
+	 */
+	configuredModelListed: boolean | null,
 };
 
 /**  Which analyser produced a grid; selects the cache file (plan S14). */

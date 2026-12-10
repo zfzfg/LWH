@@ -70,7 +70,7 @@ import type {
   Unlisten,
   WindowKind,
 } from './types';
-import { normalizeAiProvider, normalizeAiSuggestion } from './types';
+import { normalizeAiProvider, normalizeAiSuggestion, normalizeAiTestResult } from './types';
 
 /** Event emitted by Rust after every settings change (`SETTINGS_CHANGED_EVENT`). */
 const SETTINGS_CHANGED = 'settings://changed';
@@ -741,7 +741,7 @@ export class TauriBackend implements Backend {
   }
 
   aiTestConnection(providerId: string): Promise<AiTestResult> {
-    return commands.aiTestConnection(providerId);
+    return commands.aiTestConnection(providerId).then(normalizeAiTestResult);
   }
 
   async aiRun(request: AiRunRequest, onDelta?: (delta: string) => void): Promise<AiSuggestion[]> {

@@ -5,10 +5,13 @@
 //! the webview. The frontend only learns whether a key is set.
 
 pub mod check;
+pub mod harness;
 pub mod keys;
 pub mod parse;
+pub mod profiles;
 pub mod prompts;
 pub mod providers;
+pub mod runner;
 pub mod service;
 
 use lwh_core::phonetics::RhymeKind;
@@ -245,12 +248,19 @@ pub struct AiProviderStatus {
     pub has_key: bool,
 }
 
-/// Result of `ai_test_connection`: the model list could be fetched.
+/// Result of `ai_test_connection` (S14d): precise outcome instead of a bare
+/// count – the model list may be unavailable (chat ping fallback) and the
+/// configured model may be missing from the list.
 #[derive(Debug, Clone, PartialEq, Serialize, Type)]
 #[serde(rename_all = "camelCase")]
 pub struct AiTestResult {
     /// Provider that was tested.
     pub provider_id: String,
-    /// Number of models the provider reported.
+    /// Number of models the provider reported (0 when the list is missing).
     pub model_count: u32,
+    /// Whether the provider exposed a model list at all.
+    pub model_list_available: bool,
+    /// Whether the configured model appears in the list (`None` when no
+    /// model is configured or the list is unavailable).
+    pub configured_model_listed: Option<bool>,
 }

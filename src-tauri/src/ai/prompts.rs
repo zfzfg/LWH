@@ -9,7 +9,7 @@ use super::{AiRunRequest, AiTask};
 use lwh_core::project::SongLanguage;
 
 /// Version of the prompt templates below; bump on any wording change.
-pub const PROMPT_VERSION: u32 = 1;
+pub const PROMPT_VERSION: u32 = 2;
 
 /// Default number of alternatives when the request does not say otherwise.
 pub const DEFAULT_COUNT: u32 = 5;
@@ -51,8 +51,11 @@ pub fn build_messages(request: &AiRunRequest) -> (String, String) {
          Always write original lines yourself. Never reproduce existing songs, \
          lyrics or other copyrighted text, and never imitate a named artist's style or voice. \
          Write every suggestion in {language} only. \
-         Reply with JSON only, no commentary, in exactly this shape: \
-         {{\"suggestions\": [\"...\", ...]}} with exactly {count} item(s).",
+         Reply with JSON only, no commentary, no markdown fences, no explanations \
+         before or after the JSON, in exactly this shape: \
+         {{\"suggestions\": [\"...\", ...]}} with exactly {count} item(s). \
+         Example shape (do not copy the example texts): \
+         {{\"suggestions\": [\"first line\", \"second line\"]}}.",
     );
     if let Some(target) = request.target_syllables {
         system.push_str(&format!(" Aim for about {target} syllables per line."));

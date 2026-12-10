@@ -48,7 +48,8 @@ sha2 = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["rt"] }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
+lwh-core = { workspace = true }
 
 [lints]
 workspace = true

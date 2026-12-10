@@ -173,6 +173,9 @@ test('settings window', async ({ page }) => {
   await expect(page.getByRole('combobox').first()).toBeVisible();
   await expect(page.getByRole('combobox', { name: /Eingabegerät|Input device/ })).toBeVisible();
   await page.screenshot(shot('settings-audio'));
+  await page.getByRole('tab').nth(3).click();
+  await expect(page.getByRole('switch', { name: /KI-Assistent|AI Assistant/ })).toBeVisible();
+  await page.screenshot(shot('settings-ai'));
   expect(errors).toEqual([]);
 });
 
