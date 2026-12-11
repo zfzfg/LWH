@@ -67,5 +67,8 @@
       "color": null,
       "barsPerLine": null
     }
-  }
+  },
+  "videoExportDir": null,
+  "videoExportResolution": "p720",
+  "videoExportFps": 30
 }

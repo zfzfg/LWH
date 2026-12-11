@@ -567,9 +567,9 @@ Lizenzen: MIT OR Apache-2.0 (201) · MIT (118) · Apache-2.0 OR MIT (52) · MPL-
 
 ## JavaScript-Abhängigkeiten (vollständig, generiert)
 
-Alle 105 npm-Pakete, deren Code im Frontend-Bundle landen kann (Laufzeit-`dependencies` aus `package.json` und deren Abhängigkeiten; reine Build-Werkzeuge wie Tailwind ausgenommen).
+Alle 108 npm-Pakete, deren Code im Frontend-Bundle landen kann (Laufzeit-`dependencies` aus `package.json` und deren Abhängigkeiten; reine Build-Werkzeuge wie Tailwind ausgenommen).
 
-Lizenzen: MIT (95) · 0BSD (2) · MIT OR Apache-2.0 (2) · OFL-1.1 (2) · (MIT AND Zlib) (1) · Apache-2.0 (1) · Apache-2.0 OR MIT (1) · ISC (1)
+Lizenzen: MIT (98) · 0BSD (2) · MIT OR Apache-2.0 (2) · OFL-1.1 (2) · (MIT AND Zlib) (1) · Apache-2.0 (1) · Apache-2.0 OR MIT (1) · ISC (1)
 
 | Paket | Version | Lizenz | Quelle |
 | --- | --- | --- | --- |
@@ -651,6 +651,8 @@ Lizenzen: MIT (95) · 0BSD (2) · MIT OR Apache-2.0 (2) · OFL-1.1 (2) · (MIT A
 | `@tauri-apps/api` | 2.13.0 | Apache-2.0 OR MIT | <https://github.com/tauri-apps/tauri> |
 | `@tauri-apps/plugin-dialog` | 2.9.0 | MIT OR Apache-2.0 | <https://github.com/tauri-apps/plugins-workspace> |
 | `@tauri-apps/plugin-log` | 2.10.2 | MIT OR Apache-2.0 | <https://github.com/tauri-apps/plugins-workspace> |
+| `@types/dom-webcodecs` | 0.1.19 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
+| `@types/wicg-file-system-access` | 2020.9.8 | MIT | <https://github.com/DefinitelyTyped/DefinitelyTyped> |
 | `class-variance-authority` | 0.7.1 | Apache-2.0 | <https://github.com/joe-bell/cva> |
 | `clsx` | 2.1.1 | MIT | <lukeed/clsx> |
 | `crelt` | 1.0.7 | MIT | <https://code.haverbeke.berlin/marijn/crelt> |
@@ -659,6 +661,7 @@ Lizenzen: MIT (95) · 0BSD (2) · MIT OR Apache-2.0 (2) · OFL-1.1 (2) · (MIT A
 | `html-parse-stringify` | 4.0.1 | MIT | <https://github.com/i18next/html-parse-stringify> |
 | `i18next` | 27.2.11 | MIT | <https://github.com/i18next/i18next> |
 | `lucide-react` | 1.89.0 | ISC | <https://github.com/lucide-icons/lucide> |
+| `mp4-muxer` | 5.2.2 | MIT | <https://github.com/Vanilagy/mp4-muxer> |
 | `pako` | 1.0.11 | (MIT AND Zlib) | <nodeca/pako> |
 | `pdf-lib` | 1.17.1 | MIT | <https://github.com/Hopding/pdf-lib> |
 | `radix-ui` | 1.8.4 | MIT | <https://github.com/radix-ui/primitives> |

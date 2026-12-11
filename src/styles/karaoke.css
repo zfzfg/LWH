@@ -45,6 +45,29 @@
   color: var(--k-unsung);
 }
 
+/* Song progress under the header (DOM-driven during playback). */
+.lwh-k-progress {
+  height: 3px;
+  margin: 0 12px 8px;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--k-unsung) 14%, transparent);
+  overflow: hidden;
+}
+
+.lwh-karaoke[data-variant='stage'] .lwh-k-progress {
+  height: 5px;
+  margin: 0 40px 12px;
+}
+
+.lwh-k-progress-fill {
+  height: 100%;
+  width: 100%;
+  border-radius: inherit;
+  background: var(--k-sung);
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+
 .lwh-k-dot {
   width: 8px;
   height: 8px;
@@ -114,6 +137,28 @@
   color: var(--k-unsung);
   font-size: var(--k-size-current);
   font-weight: 600;
+}
+
+/* Preview: clicking a line jumps the playhead to its start. */
+.lwh-k-line-button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lwh-k-line-button:focus-visible {
+  outline: 2px solid var(--k-sung);
+  outline-offset: 2px;
+}
+
+.lwh-k-item[data-k-clickable='true']:hover {
+  background: color-mix(in srgb, var(--k-unsung) 6%, transparent);
 }
 
 /* Tap-to-sync: the line the next J will start (with text in the banner). */

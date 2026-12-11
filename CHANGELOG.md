@@ -9,6 +9,22 @@ wird beim Release zu den Release-Notes auf GitHub und im Update-Hinweis der App
 
 ## [Unreleased]
 
+### Neu
+
+- **Karaoke-Video-Export (MP4):** Die Karaoke-Vorschau exportiert jetzt den
+  ganzen Song als kleines, standardisiertes MP4-Video (H.264 + AAC mit
+  bis zu 320 kbit/s – unter Windows deckelt der System-Encoder bei
+  192 kbit/s) über den Button in der Vorschau.
+  Auflösung (360p bis 1080p) und Bildrate (24–60 fps) sind wählbar, der
+  Fortschritt wird angezeigt und der Export ist abbrechbar. Als Zielordner
+  dient ein in den Einstellungen hinterlegbarer Standardordner (oder
+  standardmäßig der Ordner der Projektdatei); im Exportdialog lässt sich
+  der Ordner jederzeit ändern und wird dann als neuer Standard gespeichert.
+- **Karaoke-Vorschau & Bühne:** Fortschrittsbalken unter der Kopfzeile,
+  Klick auf eine Zeile in der Vorschau springt zur Zeile. Das abgelöste
+  Bühnenfenster bekommt „Zum Liedanfang“ (auch per Home-Taste), „Vorherige
+  Zeile“ und „Nächste Zeile“ direkt in seine Steuerleiste.
+
 ### Geändert
 
 - **Einstellungen: KI-Anbieter und Fenster:** Die Basis-URL eines

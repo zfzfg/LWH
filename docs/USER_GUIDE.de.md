@@ -98,9 +98,23 @@ Oberflächensprache.
 
 - **Vorschau-Tab:** Zeigt den Text groß zum laufenden Beat, mit Wort-Wipe
   (das gesungene Wort füllt sich). Ideal zum Singen und Prüfen des Flows.
+  Ein Fortschrittsbalken zeigt die Position im Song; ein Klick auf eine
+  Zeile springt zur Zeile.
 - **Bühnenfenster:** Umschalt+Strg+K (macOS: ⇧⌘K) öffnet ein immer dunkles
   Fenster für den zweiten Bildschirm in der Booth. Es folgt der Wiedergabe
-  und zeigt Einzähler und große Zeilen.
+  und zeigt Einzähler und große Zeilen. Seine Steuerleiste hat „Zum
+  Liedanfang“ (auch Taste **Pos1**), „Vorherige Zeile“ und „Nächste Zeile“
+  (auch **←** / **→**) – so lässt sich die Anzeige vom Bühnenfenster aus
+  steuern.
+- **Karaoke-Video exportieren:** Der Video-Button in der Vorschau rendert
+  den ganzen Song als MP4 (H.264-Bild, Ton als AAC mit bis zu 320 kbit/s –
+  unter Windows ist der System-Encoder bei 192 kbit/s gedeckelt, was der
+  Dialog anzeigt). Auflösung (360p–1080p) und Bildrate (24–60 fps) wählst du im
+  Dialog; der Zielordner ist standardmäßig der in den Einstellungen
+  hinterlegte Standardordner – ohne einen solchen der Ordner der
+  Projektdatei – und lässt sich für jeden Export ändern (die Wahl wird
+  zum neuen Standard). Dafür muss der Beat geladen sein; auf Systemen
+  ohne H.264-Encoder (WebCodecs) erklärt der Dialog das.
 - **Zeilenzeiten aufnehmen:** Aktiviere „Timing aufnehmen“ und tippe bei
   jeder Zeile **J** genau dann, wenn die Zeile beginnt. LWH setzt den
   Zeilenstart – danach kannst du im Karaoke-Modus prüfen und von Hand

@@ -48,6 +48,30 @@ afterEach(() => {
 });
 
 describe('StageApp (S08)', () => {
+  it('jumps a line with the toolbar buttons and to the loop start with Home while looping', async () => {
+    const user = userEvent.setup();
+    const { backend, project } = await renderStage(true);
+    if (!project?.grid) throw new Error('demo has a grid');
+    const loopStart = barStartSec(project.grid, 8);
+    const loopEnd = barStartSec(project.grid, 16);
+    useAudioStore.getState().applyPlaybackStatus({
+      state: 'paused',
+      positionSec: barStartSec(project.grid, 12),
+      durationSec: project.audio.durationSec,
+      loop: { startSec: loopStart, endSec: loopEnd, enabled: true },
+    });
+
+    // Home goes to the loop start (same target as the transport's to-start).
+    fireEvent.keyDown(window, { key: 'Home' });
+    expect(backend.calls.at(-1)).toBe(`playbackSeek:${String(loopStart)}`);
+
+    // Previous/Next Line buttons jump by karaoke line.
+    await user.click(screen.getByRole('button', { name: 'Previous Line' }));
+    expect(backend.calls.some((call) => call.startsWith('playbackSeek:'))).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Next Line' }));
+    expect(backend.calls.at(-1)?.startsWith('playbackSeek:')).toBe(true);
+  });
+
   it('stays always dark, updates the title and shows a fallback without a project', async () => {
     await renderStage(false);
     expect(document.documentElement.hasAttribute('data-stage')).toBe(true);
@@ -90,6 +114,13 @@ describe('StageApp (S08)', () => {
     // F11 toggles fullscreen; Escape exits fullscreen first instead of closing.
     await user.click(screen.getByRole('button', { name: 'Toggle Full Screen' }));
     expect(backend.calls).toContain('toggleFullscreen');
+
+    // „Back to Song Start“ button and Home key seek to 0 without a loop.
+    const callsBefore = backend.calls.length;
+    await user.click(screen.getByRole('button', { name: 'Back to Song Start' }));
+    expect(backend.calls.slice(callsBefore)).toContain('playbackSeek:0');
+    fireEvent.keyDown(window, { key: 'Home' });
+    expect(backend.calls.at(-1)).toBe('playbackSeek:0');
 
     // Escape closes the stage window when not fullscreen.
     act(() => {

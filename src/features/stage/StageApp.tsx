@@ -1,4 +1,14 @@
-import { AArrowDown, AArrowUp, Maximize, Pause, Play, X } from 'lucide-react';
+import {
+  AArrowDown,
+  AArrowUp,
+  ChevronLeft,
+  ChevronRight,
+  Maximize,
+  Pause,
+  Play,
+  SkipBack,
+  X,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconButton } from '@/components/ui/IconButton';
@@ -8,7 +18,13 @@ import { useBackend } from '@/lib/backend';
 import { errorForLog } from '@/lib/errors';
 import { usePlatform } from '@/lib/platform';
 import { timingMapFor } from '@/lib/timing/timing-engine';
-import { getPlaybackPosition, seekAudio, togglePlayback, useAudioStore } from '@/store/audioStore';
+import {
+  getPlaybackPosition,
+  jumpToStart,
+  seekAudio,
+  togglePlayback,
+  useAudioStore,
+} from '@/store/audioStore';
 import { startLoopPassTracker } from '@/store/loop-passes';
 import { useProjectStore } from '@/store/projectStore';
 import { updateSettings, useSetting, useSettingsStore } from '@/store/settingsStore';
@@ -21,8 +37,9 @@ const TEXT_SCALE_STEP = 10;
  * Stage window (plan D23, S08): the karaoke view full size, always dark, for a
  * second screen in the booth. It follows the playhead through its own status
  * subscription and shows the project the main window publishes. Controls
- * appear on pointer movement; Space plays/pauses, ←/→ jump a line, Esc leaves
- * full screen or closes the window.
+ * appear on pointer movement; Space plays/pauses, ←/→ jump a line, Home goes
+ * back to the song start (or the loop start), Esc leaves full screen or
+ * closes the window.
  */
 export function StageApp() {
   const { t } = useTranslation();
@@ -137,6 +154,11 @@ export function StageApp() {
     if (target) void seekAudio(backend, target.startSec);
   };
 
+  /** Back to the song start (or the loop start while looping) – same target as the transport's „Zum Anfang“. */
+  const toStart = () => {
+    void jumpToStart(backend);
+  };
+
   const close = async () => {
     if (await backend.isFullscreen().catch(() => false)) {
       await backend.toggleFullscreen();
@@ -146,9 +168,9 @@ export function StageApp() {
   };
 
   // Keyboard: the stage window has no menu, so it handles its keys itself.
-  const keyActions = useRef({ jumpLine, changeScale, close });
+  const keyActions = useRef({ jumpLine, changeScale, close, toStart });
   useEffect(() => {
-    keyActions.current = { jumpLine, changeScale, close };
+    keyActions.current = { jumpLine, changeScale, close, toStart };
   });
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -165,6 +187,9 @@ export function StageApp() {
       } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
         event.preventDefault();
         actions.jumpLine(event.key === 'ArrowLeft' ? -1 : 1);
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        actions.toStart();
       } else if (
         event.key === 'F11' ||
         (platform === 'macos' && event.metaKey && event.ctrlKey && event.code === 'KeyF')
@@ -215,11 +240,36 @@ export function StageApp() {
       >
         <div className="flex items-center gap-2 rounded-[14px] border border-line bg-overlay px-3 py-2 shadow-overlay">
           <IconButton
+            label={t('stage.toStart')}
+            icon={<SkipBack />}
+            disabled={playbackState === 'stopped'}
+            tooltipSide="top"
+            onClick={toStart}
+          />
+          <IconButton
+            label={t('stage.previousLine')}
+            icon={<ChevronLeft />}
+            disabled={playbackState === 'stopped' || !project}
+            tooltipSide="top"
+            onClick={() => {
+              jumpLine(-1);
+            }}
+          />
+          <IconButton
             label={playing ? t('shell.transport.pause') : t('shell.transport.play')}
             icon={playing ? <Pause /> : <Play />}
             disabled={playbackState === 'stopped'}
             tooltipSide="top"
             onClick={() => void togglePlayback(backend)}
+          />
+          <IconButton
+            label={t('stage.nextLine')}
+            icon={<ChevronRight />}
+            disabled={playbackState === 'stopped' || !project}
+            tooltipSide="top"
+            onClick={() => {
+              jumpLine(1);
+            }}
           />
           <IconButton
             label={t('stage.textSmaller')}

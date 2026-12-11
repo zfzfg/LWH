@@ -155,6 +155,19 @@ export const commands = {
 	/** Atomically writes raw `bytes` (e.g. a generated PDF) to `path`. */
 	exportWriteBinary: (path: string, bytes: number[], options?: InvokeOptions) => __TAURI_INVOKE<null>("export_write_binary", { path, bytes }, options),
 	/**
+	 * Prepares (once, then cached per beat hash) the stereo 48 kHz PCM of the
+	 * imported audio and returns its format.
+	 */
+	audioExportPrepare: (options?: InvokeOptions) => __TAURI_INVOKE<VideoAudioInfo>("audio_export_prepare", undefined, options),
+	/** Starts a chunked file export to `path`; returns the export token. */
+	exportFileBegin: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("export_file_begin", { path }, options),
+	/** Appends one chunk (the frontend sends ≤ 256 KiB slices) to a chunked export. */
+	exportFileAppend: (token: string, bytes: number[], options?: InvokeOptions) => __TAURI_INVOKE<null>("export_file_append", { token, bytes }, options),
+	/** Finishes a chunked export, renaming the temp file onto the destination. */
+	exportFileFinish: (token: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("export_file_finish", { token }, options),
+	/** Aborts a chunked export and removes its temp file. */
+	exportFileAbort: (token: string, options?: InvokeOptions) => __TAURI_INVOKE<void>("export_file_abort", { token }, options),
+	/**
 	 * Stores (or, for `None`/empty, removes) the API key of a provider.
 	 * Returns whether a key is set afterwards.
 	 */
@@ -2103,6 +2116,12 @@ export type SettingsPatch_Deserialize = {
 	dismissedTips?: string[] | null,
 	/**  Replaces all section-type adjustments (S15; sanitized in `normalized`). */
 	sectionTypes?: SectionTypes_Deserialize | null,
+	/**  New default folder for karaoke video exports (`null` = beside the project file). */
+	videoExportDir?: string | null,
+	/**  New karaoke video resolution. */
+	videoExportResolution?: VideoExportResolution | null,
+	/**  New karaoke video frame rate (snapped to the offered rates in `normalized`). */
+	videoExportFps?: number | null,
 };
 
 /**  A partial update from the frontend; `None` fields stay unchanged. */
@@ -2157,6 +2176,12 @@ export type SettingsPatch_Serialize = {
 	dismissedTips?: string[] | null,
 	/**  Replaces all section-type adjustments (S15; sanitized in `normalized`). */
 	sectionTypes?: SectionTypes_Serialize | null,
+	/**  New default folder for karaoke video exports (`null` = beside the project file). */
+	videoExportDir?: string | null,
+	/**  New karaoke video resolution. */
+	videoExportResolution?: VideoExportResolution | null,
+	/**  New karaoke video frame rate (snapped to the offered rates in `normalized`). */
+	videoExportFps?: number | null,
 };
 
 /**  All persisted settings. */
@@ -2223,6 +2248,12 @@ export type Settings_Deserialize = {
 	 *  values fall back to the defaults instead of discarding the file.
 	 */
 	sectionTypes?: SectionTypes_Deserialize,
+	/**  Default folder for karaoke video exports (`None` = beside the project file). */
+	videoExportDir?: string | null,
+	/**  Resolution of the karaoke video export (720p default). */
+	videoExportResolution?: VideoExportResolution,
+	/**  Frame rate of the karaoke video export (30 fps default). */
+	videoExportFps?: number,
 };
 
 /**  All persisted settings. */
@@ -2289,6 +2320,12 @@ export type Settings_Serialize = {
 	 *  values fall back to the defaults instead of discarding the file.
 	 */
 	sectionTypes: SectionTypes_Serialize,
+	/**  Default folder for karaoke video exports (`None` = beside the project file). */
+	videoExportDir: string | null,
+	/**  Resolution of the karaoke video export (720p default). */
+	videoExportResolution: VideoExportResolution,
+	/**  Frame rate of the karaoke video export (30 fps default). */
+	videoExportFps: number,
 };
 
 /**  Song language used for phonetics and spell checking (plan §2.5). */
@@ -2548,6 +2585,27 @@ export type UserLexiconEntry_Serialize = {
 	/**  Syllable count override. */
 	syllables?: number | null,
 };
+
+/**  Format of the prepared export audio. */
+export type VideoAudioInfo = {
+	/**  Sample rate in Hz (48 000). */
+	sampleRate: number,
+	/**  Channel count (2). */
+	channels: number,
+	/**  Total frame count (at most ~24 h of audio fits the `u32`). */
+	frames: number,
+};
+
+/**  Resolution of the karaoke video export (16:9 ladder). */
+export type VideoExportResolution = 
+/**  640 × 360. */
+"p360" | 
+/**  854 × 480. */
+"p480" | 
+/**  1280 × 720 (default: small, sharp enough for lyrics). */
+"p720" | 
+/**  1920 × 1080. */
+"p1080";
 
 /**  One vowel-letter group inside a word (editor vowel mode). */
 export type VowelSpan = {

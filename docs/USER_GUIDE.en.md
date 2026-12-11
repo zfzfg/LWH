@@ -96,9 +96,22 @@ It drives syllables, rhymes and synonyms – independent of the UI language.
 
 - **Preview tab:** Shows the text large over the running beat, with a word
   wipe (the sung word fills up). Ideal for singing along and checking flow.
+  A progress bar shows the position within the song; clicking a line jumps
+  to that line.
 - **Stage window:** Shift+Ctrl+K (macOS: Shift+Cmd+K) opens an always-dark
   window for the second screen in the booth. It follows playback and shows
-  the count-in and large lines.
+  the count-in and large lines. Its toolbar has “Back to Song Start” (also
+  the **Home** key), “Previous Line” and “Next Line” (also **←** / **→**) –
+  so the display can be driven from the stage window itself.
+- **Export karaoke video:** The video button in the preview renders the
+  whole song as MP4 (H.264 picture, sound as AAC at up to 320 kbit/s –
+  under Windows the system encoder caps at 192 kbit/s, which the dialog
+  shows). You pick the resolution (360p–1080p) and frame rate (24–60 fps)
+  in the dialog; the destination folder defaults to the standard folder
+  stored in Settings – or the project file's folder when none is set –
+  and can be changed for every export (the choice becomes the new
+  default). The beat must be loaded; on systems without an H.264 encoder
+  (WebCodecs) the dialog explains that.
 - **Record timing:** Enable “Record Timing” and tap **J** at the start of
   every line. LWH sets the line start – then you can check in karaoke mode
   and nudge by hand.

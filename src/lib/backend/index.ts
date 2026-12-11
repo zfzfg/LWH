@@ -1,5 +1,10 @@
 export { BackendContext, useBackend, useOptionalBackend } from './context';
-export { DEFAULT_SETTINGS, SETTINGS_LIMITS, applySettingsPatch } from './defaults';
+export {
+  DEFAULT_SETTINGS,
+  SETTINGS_LIMITS,
+  VIDEO_EXPORT_FPS_OPTIONS,
+  applySettingsPatch,
+} from './defaults';
 // NOTE (S14b/B18): `MockBackend` is deliberately NOT re-exported here. The
 // barrel is part of the production graph; a static re-export pulled the
 // mock (and the demo data behind it) into the Tauri bundle. Production code
@@ -78,5 +83,7 @@ export type {
   TempoSegment,
   UiLanguageSetting,
   Unlisten,
+  VideoAudioInfo,
+  VideoExportResolution,
   WindowKind,
 } from './types';

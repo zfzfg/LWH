@@ -779,6 +779,31 @@ export class TauriBackend implements Backend {
     await commands.exportWriteBinary(path, Array.from(bytes));
   }
 
+  audioExportPrepare() {
+    return commands.audioExportPrepare();
+  }
+
+  async audioExportChunk(startFrame: number, frameCount: number): Promise<Float32Array> {
+    const buffer = await invoke<ArrayBuffer>('audio_export_chunk', { startFrame, frameCount });
+    return new Float32Array(buffer);
+  }
+
+  exportFileBegin(path: string): Promise<string> {
+    return commands.exportFileBegin(path);
+  }
+
+  async exportFileAppend(token: string, bytes: Uint8Array): Promise<void> {
+    await commands.exportFileAppend(token, Array.from(bytes));
+  }
+
+  async exportFileFinish(token: string): Promise<void> {
+    await commands.exportFileFinish(token);
+  }
+
+  async exportFileAbort(token: string): Promise<void> {
+    await commands.exportFileAbort(token);
+  }
+
   aiSetKey(providerId: string, key: string | null): Promise<boolean> {
     return commands.aiSetKey(providerId, key);
   }

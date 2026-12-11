@@ -109,6 +109,7 @@ function GeneralPane() {
   const language = useSetting('uiLanguage');
   const scale = useSetting('uiScale');
   const tipsEnabled = useSetting('tipsEnabled');
+  const videoExportDir = useSetting('videoExportDir');
   // Value while the thumb moves; the zoom is applied on release only.
   const [dragScale, setDragScale] = useState<number | null>(null);
   const liveScale = dragScale ?? scale;
@@ -176,6 +177,40 @@ function GeneralPane() {
           <Button onClick={() => void backend.openFolder('logs')}>
             {t('settings.general.openLogs')}
           </Button>
+        </div>
+      </Row>
+
+      <Row label={t('settings.general.videoFolder')}>
+        <p className="max-w-80 text-footnote text-fg-2">{t('settings.general.videoFolderHint')}</p>
+        {videoExportDir ? (
+          <p className="lwh-selectable max-w-80 font-mono text-caption break-all">
+            {videoExportDir}
+          </p>
+        ) : (
+          <p className="max-w-80 text-footnote text-fg-2">
+            {t('settings.general.videoFolderDefault')}
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            onClick={() => {
+              void backend.pickDirectory(t('settings.general.videoFolder')).then((picked) => {
+                if (picked) save({ videoExportDir: picked });
+              });
+            }}
+          >
+            {t('settings.general.chooseVideoFolder')}
+          </Button>
+          {videoExportDir && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                save({ videoExportDir: null });
+              }}
+            >
+              {t('settings.general.clearVideoFolder')}
+            </Button>
+          )}
         </div>
       </Row>
 

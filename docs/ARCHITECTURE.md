@@ -69,6 +69,18 @@ sees API keys, file-system paths beyond dialog results, or audio samples.
 - **i18n (D25):** every UI string via i18next (DE + EN, parity-tested);
   platform wording via `_mac` key variants. Song language (phonetics) is a
   project property, independent of UI language.
+- **Karaoke video export:** the preview renders the whole song offline onto
+  a canvas (`features/karaoke/video-render.ts`, stage look incl. word wipe
+  and progress) and encodes it in the webview with WebCodecs (H.264 +
+  AAC-LC at the best rate the platform encoder supports, 320 kbit/s target;
+  the Windows Media Foundation encoder behind WebView2 caps at 192 kbit/s,
+  probed live at runtime) muxed by `mp4-muxer` to a standard MP4 – no
+  bundled ffmpeg. Rust supplies the beat as cached stereo 48 kHz PCM chunks
+  (`audio_export_prepare`/`audio_export_chunk`, resampled once from the
+  decoded source) and writes the file in chunks via a temp sibling that
+  is renamed on finish (`export_file_*`), so cancelled exports never
+  leave half-written videos. Resolution (360p–1080p), fps (24–60) and the
+  default export folder persist in settings (`videoExport*`).
 - **Design system (§3):** dark-first token palette in `src/styles/tokens.css`
   (light overrides via `prefers-color-scheme`, stage window always dark,
   `prefers-contrast`/`prefers-reduced-motion`/`forced-colors` honored).
@@ -172,6 +184,10 @@ from the embedded public key.
   CI-verified, not locally exercised on those platforms.
 - Canvas artwork (waveform) does not adapt to Windows forced-colors mode;
   text, focus and controls do (S16).
+- The karaoke video export needs platform H.264/AAC encoders via WebCodecs;
+  environments without them (notably some Linux WebKitGTK builds) get an
+  explanation in the dialog instead of a file. Windows (WebView2) and macOS
+  are the supported targets.
 - Screen-reader verification in S16 was structural (live regions, labels,
   keyboard walkthrough in the demo); NVDA is not installed on the
   development machine, so spoken output remains to be confirmed by ear.

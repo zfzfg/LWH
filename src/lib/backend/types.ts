@@ -43,6 +43,7 @@ import type {
   SettingsPatch_Deserialize,
   SystemAppearance_Serialize,
   UserLexiconEntry,
+  VideoAudioInfo,
   WordPhonetics,
 } from './bindings';
 
@@ -91,6 +92,8 @@ export type {
   VowelSpan,
   SettingsPane,
   SectionColor,
+  VideoAudioInfo,
+  VideoExportResolution,
   Stress,
   UiLanguageSetting,
   UserLexiconEntry,
@@ -600,6 +603,19 @@ export interface Backend {
   renderExportText(project: Project, options: ExportTextOptions): Promise<string>;
   writeExportText(path: string, content: string): Promise<void>;
   writeExportBinary(path: string, bytes: Uint8Array): Promise<void>;
+
+  /** Karaoke video export: prepares the beat as stereo 48 kHz PCM (cached per beat). */
+  audioExportPrepare(): Promise<VideoAudioInfo>;
+  /** Interleaved stereo `f32` frames of the prepared export audio. */
+  audioExportChunk(startFrame: number, frameCount: number): Promise<Float32Array>;
+  /** Starts a chunked file export (temp sibling, renamed on finish); returns its token. */
+  exportFileBegin(path: string): Promise<string>;
+  /** Appends one chunk to a chunked export. */
+  exportFileAppend(token: string, bytes: Uint8Array): Promise<void>;
+  /** Finishes a chunked export, replacing the destination file. */
+  exportFileFinish(token: string): Promise<void>;
+  /** Aborts a chunked export and removes its temp file. */
+  exportFileAbort(token: string): Promise<void>;
 
   /** Stores (or with `null`/empty removes) a provider API key; returns whether one is set (S12). */
   aiSetKey(providerId: string, key: string | null): Promise<boolean>;

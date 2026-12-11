@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use crate::audio::AudioEngine;
-use crate::state::{AnalysisStore, AppState, AudioStore};
+use crate::state::{AnalysisStore, AppState, AudioStore, VideoExportFiles};
 use crate::storage::paths::{AppPaths, OsDirs};
 use crate::storage::recent::RecentStore;
 use crate::storage::settings::{self, LoadOutcome, SettingsStore};
@@ -129,6 +129,7 @@ fn setup<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error
         settings: SettingsStore::new(settings_path, settings),
         recents,
         audio: AudioStore::default(),
+        video_exports: VideoExportFiles::default(),
         analysis: AnalysisStore::default(),
         engine: std::sync::Arc::new(engine),
         recorder: audio::Recorder::default(),
@@ -217,9 +218,14 @@ pub fn run() {
     let builder = ipc::specta_builder();
     let specta_handler = builder.invoke_handler();
     let invoke_handler = move |invoke: tauri::ipc::Invoke<tauri::Wry>| -> bool {
-        if invoke.message.command() == "audio_peaks" {
+        if invoke.message.command() == "audio_peaks"
+            || invoke.message.command() == "audio_export_chunk"
+        {
             dispatch_invoke(
-                tauri::generate_handler![commands::audio::audio_peaks],
+                tauri::generate_handler![
+                    commands::audio::audio_peaks,
+                    commands::video_export::audio_export_chunk
+                ],
                 invoke,
             )
         } else {

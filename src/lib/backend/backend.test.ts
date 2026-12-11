@@ -261,6 +261,23 @@ describe('applySettingsPatch', () => {
     expect(next.panelLayout.sidebarWidth).toBe(180);
     expect(next.uiLanguage).toBe('system');
   });
+
+  it('sanitizes the karaoke video export settings like Rust', () => {
+    expect(DEFAULT_SETTINGS.videoExportDir).toBeNull();
+    expect(DEFAULT_SETTINGS.videoExportResolution).toBe('p720');
+    expect(DEFAULT_SETTINGS.videoExportFps).toBe(30);
+    const next = applySettingsPatch(DEFAULT_SETTINGS, {
+      videoExportDir: '  C:\\Videos  ',
+      videoExportResolution: 'p1080',
+      videoExportFps: 17,
+    });
+    expect(next.videoExportDir).toBe('C:\\Videos');
+    expect(next.videoExportResolution).toBe('p1080');
+    expect(next.videoExportFps).toBe(30);
+    const cleared = applySettingsPatch(next, { videoExportDir: null, videoExportFps: 60 });
+    expect(cleared.videoExportDir).toBeNull();
+    expect(cleared.videoExportFps).toBe(60);
+  });
 });
 
 describe('audio format helpers and project builder', () => {

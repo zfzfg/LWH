@@ -1,10 +1,13 @@
-import { CircleDot, MonitorPlay } from 'lucide-react';
-import { useDeferredValue } from 'react';
+import { CircleDot, Clapperboard, MonitorPlay } from 'lucide-react';
+import { useDeferredValue, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconButton } from '@/components/ui/IconButton';
 import { KaraokeView } from '@/features/karaoke/KaraokeView';
+import { VideoExportDialog } from '@/features/karaoke/VideoExportDialog';
 import { executeCommand, isCommandAvailable, useCommandBus } from '@/lib/shortcuts/command-bus';
 import { useShortcutText } from '@/lib/shortcuts/format';
+import { useBackend } from '@/lib/backend';
+import { seekAudio } from '@/store/audioStore';
 import { useProjectStore } from '@/store/projectStore';
 import { useTimingSyncStore } from '@/store/timing-actions';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/Tabs';
@@ -20,10 +23,12 @@ import { TakesTab } from '@/features/takes/TakesTab';
  */
 function PreviewTab() {
   const { t } = useTranslation();
+  const backend = useBackend();
   useCommandBus((s) => s.handlers);
   const project = useDeferredValue(useProjectStore((s) => s.project));
   const syncActive = useTimingSyncStore((s) => s.active);
   const stageShortcut = useShortcutText('view.stageWindow');
+  const [videoExportOpen, setVideoExportOpen] = useState(false);
   if (!project) return null;
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -38,6 +43,14 @@ function PreviewTab() {
         />
         <IconButton
           size="sm"
+          label={t('karaoke.exportVideo')}
+          icon={<Clapperboard />}
+          onClick={() => {
+            setVideoExportOpen(true);
+          }}
+        />
+        <IconButton
+          size="sm"
           label={t('commands.view.stageWindow')}
           shortcut={stageShortcut}
           icon={<MonitorPlay />}
@@ -45,7 +58,16 @@ function PreviewTab() {
           onClick={() => executeCommand('view.stageWindow', 'ui')}
         />
       </div>
-      <KaraokeView variant="preview" project={project} />
+      <KaraokeView
+        variant="preview"
+        project={project}
+        onSeekToLine={(sec) => {
+          void seekAudio(backend, sec);
+        }}
+      />
+      {videoExportOpen && (
+        <VideoExportDialog open onOpenChange={setVideoExportOpen} project={project} />
+      )}
     </div>
   );
 }

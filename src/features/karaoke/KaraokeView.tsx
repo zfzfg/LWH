@@ -22,7 +22,7 @@ import {
   buildKaraokeItems,
   karaokeFocusAt,
   sectionAtBar,
-  wipeSegments,
+  segmentsForItems,
   type WipeSegment,
 } from './karaoke-model';
 
@@ -33,10 +33,12 @@ type KaraokeVariant = 'preview' | 'stage';
 
 interface KaraokeViewProps {
   variant: KaraokeVariant;
-  project: Pick<Project, 'grid' | 'sections' | 'meta'>;
+  project: Pick<Project, 'grid' | 'sections' | 'meta' | 'audio'>;
   /** Stage text size in percent (60–160). */
   textScale?: number;
   className?: string;
+  /** Preview only: clicking a line jumps the playhead to its start. */
+  onSeekToLine?: (sec: number) => void;
 }
 
 const HIDDEN_CLIP = 'inset(0 100% 0 0)';
@@ -53,7 +55,13 @@ const HIDDEN_CLIP = 'inset(0 100% 0 0)';
  * stacked copies), bar/beat display, count-in countdown and loop pass – is
  * written straight to the DOM from the central rAF loop (§3.7 rule 11).
  */
-export function KaraokeView({ variant, project, textScale = 100, className }: KaraokeViewProps) {
+export function KaraokeView({
+  variant,
+  project,
+  textScale = 100,
+  className,
+  onSeekToLine,
+}: KaraokeViewProps) {
   const { t, i18n } = useTranslation();
   const backend = useOptionalBackend();
   const language = project.meta.songLanguage;
@@ -82,12 +90,7 @@ export function KaraokeView({ variant, project, textScale = 100, className }: Ka
     const service = backend && syllableVersion >= 0 ? syllableServiceFor(backend) : null;
     const wordsOf = (text: string): readonly WordSpan[] =>
       service?.peek(language, text)?.words ?? analyzeLineHeuristic(language, text).words;
-    return new Map(
-      items.map((item) => [
-        item.key,
-        item.kind === 'line' ? wipeSegments(item.text, wordsOf(item.text)) : [],
-      ]),
-    );
+    return segmentsForItems(items, wordsOf);
   }, [items, backend, language, syllableVersion]);
 
   const rootRef = useRef<HTMLDivElement>(null);
@@ -96,6 +99,12 @@ export function KaraokeView({ variant, project, textScale = 100, className }: Ka
   const sectionRef = useRef<HTMLSpanElement>(null);
   const barRef = useRef<HTMLSpanElement>(null);
   const passRef = useRef<HTMLSpanElement>(null);
+  const progressRef = useRef<HTMLDivElement>(null);
+  const progressFillRef = useRef<HTMLDivElement>(null);
+  const durationRef = useRef(project.audio.durationSec);
+  useEffect(() => {
+    durationRef.current = project.audio.durationSec;
+  }, [project.audio.durationSec]);
   const countInRef = useRef<HTMLDivElement>(null);
   const dotsRef = useRef<(HTMLSpanElement | null)[]>([]);
   const translateRef = useRef(t);
@@ -120,6 +129,7 @@ export function KaraokeView({ variant, project, textScale = 100, className }: Ka
     let shown: number[] = [];
     let headerKey = '';
     let countIn = -1;
+    let lastPercent = -1;
 
     const place = () => {
       const target = elements[focus];
@@ -164,6 +174,17 @@ export function KaraokeView({ variant, project, textScale = 100, className }: Ka
 
     const updateHeader = (sec: number) => {
       const tr = translateRef.current;
+      // Song progress bar straight on the DOM (no React re-render per frame).
+      const duration = durationRef.current;
+      if (progressFillRef.current && duration > 0) {
+        const pct = Math.min(100, Math.max(0, (sec / duration) * 100));
+        progressFillRef.current.style.transform = `scaleX(${String(pct / 100)})`;
+        const whole = Math.round(pct);
+        if (whole !== lastPercent) {
+          lastPercent = whole;
+          progressRef.current?.setAttribute('aria-valuenow', String(whole));
+        }
+      }
       if (!grid) return;
       const pos = positionAt(grid, sec);
       const section = pos.preRoll ? null : sectionAtBar(sections, pos.barIndex);
@@ -286,6 +307,17 @@ export function KaraokeView({ variant, project, textScale = 100, className }: Ka
           ))}
         </span>
       </div>
+      <div
+        ref={progressRef}
+        className="lwh-k-progress"
+        role="progressbar"
+        aria-label={t('karaoke.progress')}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={0}
+      >
+        <div ref={progressFillRef} className="lwh-k-progress-fill" />
+      </div>
       {syncActive && (
         <p className="lwh-k-sync" role="status">
           {targetText !== null ? t('timing.syncHint', { line: targetText }) : t('timing.syncDone')}
@@ -299,9 +331,31 @@ export function KaraokeView({ variant, project, textScale = 100, className }: Ka
               data-k-item
               data-k-state="hidden"
               data-k-target={item.key === targetKey ? 'true' : undefined}
+              data-k-clickable={onSeekToLine ? 'true' : undefined}
               className="lwh-k-item"
             >
-              {item.kind === 'pause' ? (
+              {onSeekToLine ? (
+                <button
+                  type="button"
+                  className="lwh-k-line-button"
+                  title={t('karaoke.seekToLine')}
+                  onClick={() => {
+                    onSeekToLine(item.startSec);
+                  }}
+                >
+                  {item.kind === 'pause' ? (
+                    <span className="lwh-k-pause">
+                      <span aria-hidden>{t('karaoke.pauseDots')}</span>
+                      {t('karaoke.pause', {
+                        count: item.bars,
+                        value: numberFormat.format(item.bars),
+                      })}
+                    </span>
+                  ) : (
+                    <KaraokeLine segments={segments.get(item.key) ?? []} />
+                  )}
+                </button>
+              ) : item.kind === 'pause' ? (
                 <p className="lwh-k-pause">
                   <span aria-hidden>{t('karaoke.pauseDots')}</span>
                   {t('karaoke.pause', { count: item.bars, value: numberFormat.format(item.bars) })}

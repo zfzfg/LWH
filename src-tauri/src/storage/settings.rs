@@ -47,6 +47,48 @@ pub const DISMISSED_TIP_MAX_CHARS: usize = 48;
 pub const DISMISSED_TIPS_MAX: usize = 64;
 /// Maximum length of a custom section-type name in characters (S15).
 pub const SECTION_LABEL_MAX_CHARS: usize = 32;
+/// Frame rates offered for the karaoke video export.
+pub const VIDEO_EXPORT_FPS_OPTIONS: [u32; 5] = [24, 25, 30, 50, 60];
+/// Default frame rate of the karaoke video export.
+pub const VIDEO_EXPORT_FPS_DEFAULT: u32 = 30;
+/// Maximum length of the default karaoke video export folder path.
+pub const VIDEO_EXPORT_DIR_MAX_CHARS: usize = 1024;
+
+/// Resolution of the karaoke video export (16:9 ladder).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub enum VideoExportResolution {
+    /// 640 × 360.
+    P360,
+    /// 854 × 480.
+    P480,
+    /// 1280 × 720 (default: small, sharp enough for lyrics).
+    #[default]
+    P720,
+    /// 1920 × 1080.
+    P1080,
+}
+
+impl VideoExportResolution {
+    /// Frame size in pixels.
+    pub fn dimensions(self) -> (u32, u32) {
+        match self {
+            Self::P360 => (640, 360),
+            Self::P480 => (854, 480),
+            Self::P720 => (1280, 720),
+            Self::P1080 => (1920, 1080),
+        }
+    }
+}
+
+/// Snaps `fps` to the offered frame rates (unknown values become the default).
+fn sanitized_video_fps(fps: u32) -> u32 {
+    if VIDEO_EXPORT_FPS_OPTIONS.contains(&fps) {
+        fps
+    } else {
+        VIDEO_EXPORT_FPS_DEFAULT
+    }
+}
 
 /// UI language preference.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
@@ -330,6 +372,16 @@ pub struct Settings {
     #[serde(deserialize_with = "deserialize_lenient_default")]
     #[specta(type = SectionTypes)]
     pub section_types: SectionTypes,
+    /// Default folder for karaoke video exports (`None` = beside the project file).
+    #[serde(default, deserialize_with = "deserialize_lenient_option")]
+    #[specta(type = Option<String>)]
+    pub video_export_dir: Option<String>,
+    /// Resolution of the karaoke video export (720p default).
+    #[serde(deserialize_with = "deserialize_lenient_variant")]
+    #[specta(type = VideoExportResolution)]
+    pub video_export_resolution: VideoExportResolution,
+    /// Frame rate of the karaoke video export (30 fps default).
+    pub video_export_fps: u32,
     /// Main window bounds; managed by Rust only (not part of the IPC type).
     #[specta(skip)]
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -373,6 +425,9 @@ impl Default for Settings {
             tips_enabled: true,
             dismissed_tips: Vec::new(),
             section_types: SectionTypes::default(),
+            video_export_dir: None,
+            video_export_resolution: VideoExportResolution::default(),
+            video_export_fps: VIDEO_EXPORT_FPS_DEFAULT,
             window_state: None,
             stage_window_state: None,
             settings_window_state: None,
@@ -462,6 +517,16 @@ pub struct SettingsPatch {
     /// Replaces all section-type adjustments (S15; sanitized in `normalized`).
     #[specta(optional)]
     pub section_types: Option<SectionTypes>,
+    /// New default folder for karaoke video exports (`null` = beside the project file).
+    #[specta(optional, type = Option<String>)]
+    #[serde(default, deserialize_with = "deserialize_double_option")]
+    pub video_export_dir: Option<Option<String>>,
+    /// New karaoke video resolution.
+    #[specta(optional)]
+    pub video_export_resolution: Option<VideoExportResolution>,
+    /// New karaoke video frame rate (snapped to the offered rates in `normalized`).
+    #[specta(optional)]
+    pub video_export_fps: Option<u32>,
 }
 
 fn deserialize_double_option<'de, T, D>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
@@ -472,8 +537,9 @@ where
     Option::<T>::deserialize(deserializer).map(Some)
 }
 
-fn deserialize_lenient_variant<'de, D>(deserializer: D) -> Result<MlModelVariant, D::Error>
+fn deserialize_lenient_variant<'de, T, D>(deserializer: D) -> Result<T, D::Error>
 where
+    T: serde::de::DeserializeOwned + Default,
     D: Deserializer<'de>,
 {
     let value = serde_json::Value::deserialize(deserializer)?;
@@ -587,6 +653,21 @@ impl Settings {
             ai_default_provider_id: default_provider_id,
             dismissed_tips: sanitize_dismissed_tips(&self.dismissed_tips),
             section_types: self.section_types.sanitized(),
+            video_export_dir: self.video_export_dir.as_ref().and_then(|dir| {
+                let cleaned: String = dir
+                    .trim()
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .take(VIDEO_EXPORT_DIR_MAX_CHARS)
+                    .collect();
+                let cleaned = cleaned.trim().to_owned();
+                if cleaned.is_empty() {
+                    None
+                } else {
+                    Some(cleaned)
+                }
+            }),
+            video_export_fps: sanitized_video_fps(self.video_export_fps),
             panel_layout: self.panel_layout.clamped(),
             window_state: self.window_state.filter(valid_window_state),
             stage_window_state: self.stage_window_state.filter(valid_window_state),
@@ -672,6 +753,15 @@ impl Settings {
         }
         if let Some(v) = patch.section_types {
             next.section_types = v;
+        }
+        if let Some(v) = patch.video_export_dir {
+            next.video_export_dir = v;
+        }
+        if let Some(v) = patch.video_export_resolution {
+            next.video_export_resolution = v;
+        }
+        if let Some(v) = patch.video_export_fps {
+            next.video_export_fps = v;
         }
         next.normalized()
     }
@@ -988,6 +1078,58 @@ mod tests {
         let settings = load(&path).settings().clone();
         assert!(!settings.tips_enabled);
         assert!(settings.dismissed_tips.is_empty());
+    }
+
+    #[test]
+    fn video_export_settings_default_sanitize_and_patch() {
+        let defaults = Settings::default();
+        assert_eq!(defaults.video_export_dir, None);
+        assert_eq!(
+            defaults.video_export_resolution,
+            VideoExportResolution::P720
+        );
+        assert_eq!(defaults.video_export_fps, VIDEO_EXPORT_FPS_DEFAULT);
+        assert_eq!(VideoExportResolution::P720.dimensions(), (1280, 720));
+        assert_eq!(VideoExportResolution::P480.dimensions(), (854, 480));
+
+        // Unknown fps snaps to the default; whitespace-only dir clears.
+        let next = defaults.apply(SettingsPatch {
+            video_export_dir: Some(Some("  C:\\Videos  ".into())),
+            video_export_resolution: Some(VideoExportResolution::P1080),
+            video_export_fps: Some(17),
+            ..SettingsPatch::default()
+        });
+        assert_eq!(next.video_export_dir.as_deref(), Some("C:\\Videos"));
+        assert_eq!(next.video_export_resolution, VideoExportResolution::P1080);
+        assert_eq!(next.video_export_fps, VIDEO_EXPORT_FPS_DEFAULT);
+
+        // An omitted patch field leaves the values untouched; explicit null clears the dir.
+        let untouched = next.apply(SettingsPatch::default());
+        assert_eq!(untouched.video_export_dir, next.video_export_dir);
+        let cleared = next.apply(SettingsPatch {
+            video_export_dir: Some(None),
+            video_export_fps: Some(60),
+            ..SettingsPatch::default()
+        });
+        assert_eq!(cleared.video_export_dir, None);
+        assert_eq!(cleared.video_export_fps, 60);
+    }
+
+    #[test]
+    fn video_export_fields_load_from_partial_file_and_tolerate_unknown_resolution() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        std::fs::write(
+            &path,
+            r#"{ "videoExportDir": "D:\\Clips", "videoExportResolution": "p4k", "videoExportFps": 25 }"#,
+        )
+        .unwrap();
+        let LoadOutcome::Loaded(loaded) = load(&path) else {
+            panic!("an unknown resolution must not discard the file");
+        };
+        assert_eq!(loaded.video_export_dir.as_deref(), Some("D:\\Clips"));
+        assert_eq!(loaded.video_export_resolution, VideoExportResolution::P720);
+        assert_eq!(loaded.video_export_fps, 25);
     }
 
     #[test]

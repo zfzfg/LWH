@@ -798,6 +798,9 @@ export class MockBackend implements Backend {
     });
   }
 
+  private fileExportSeq = 0;
+  private readonly fileExports = new Map<string, { path: string; chunks: Uint8Array[] }>();
+
   async updateCheck(): Promise<UpdateCheckResult> {
     this.calls.push('updateCheck');
     const currentVersion = this.info.version;
@@ -1842,6 +1845,68 @@ export class MockBackend implements Backend {
       link.click();
       URL.revokeObjectURL(url);
     }
+    return Promise.resolve();
+  }
+
+  audioExportPrepare(): Promise<{ sampleRate: number; channels: number; frames: number }> {
+    this.calls.push('audioExportPrepare');
+    const durationSec = this.clock?.durationSec ?? 0;
+    if (durationSec <= 0) {
+      return Promise.reject(commandError('invalidArgument', 'no audio imported'));
+    }
+    return Promise.resolve({
+      sampleRate: 48_000,
+      channels: 2,
+      frames: Math.round(durationSec * 48_000),
+    });
+  }
+
+  audioExportChunk(startFrame: number, frameCount: number): Promise<Float32Array> {
+    this.calls.push(`audioExportChunk:${String(startFrame)}:${String(frameCount)}`);
+    const total = Math.round((this.clock?.durationSec ?? 0) * 48_000);
+    const count = Math.max(0, Math.min(frameCount, total - startFrame));
+    // Demo/test audio is silent; the real backend streams the decoded beat.
+    return Promise.resolve(new Float32Array(count * 2));
+  }
+
+  exportFileBegin(path: string): Promise<string> {
+    this.calls.push(`exportFileBegin:${path}`);
+    const token = `mock-export-${String(++this.fileExportSeq)}`;
+    this.fileExports.set(token, { path, chunks: [] });
+    return Promise.resolve(token);
+  }
+
+  exportFileAppend(token: string, bytes: Uint8Array): Promise<void> {
+    this.calls.push(`exportFileAppend:${token}:${String(bytes.byteLength)}`);
+    const pending = this.fileExports.get(token);
+    if (!pending) {
+      return Promise.reject(commandError('invalidArgument', 'unknown export token'));
+    }
+    pending.chunks.push(new Uint8Array(bytes));
+    return Promise.resolve();
+  }
+
+  exportFileFinish(token: string): Promise<void> {
+    const pending = this.fileExports.get(token);
+    if (!pending) {
+      return Promise.reject(commandError('invalidArgument', 'unknown export token'));
+    }
+    this.fileExports.delete(token);
+    this.calls.push(`exportFileFinish:${pending.path}`);
+    const total = pending.chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of pending.chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    this.exportedFiles.set(pending.path, bytes);
+    return Promise.resolve();
+  }
+
+  exportFileAbort(token: string): Promise<void> {
+    this.calls.push(`exportFileAbort:${token}`);
+    this.fileExports.delete(token);
     return Promise.resolve();
   }
 

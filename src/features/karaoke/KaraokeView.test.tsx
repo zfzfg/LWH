@@ -1,5 +1,5 @@
 import { Profiler } from 'react';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BackendContext, DEFAULT_SETTINGS } from '@/lib/backend';
 import { MockBackend } from '@/lib/backend/mock-backend';
@@ -123,6 +123,42 @@ describe('KaraokeView (S08)', () => {
 
     // Time updates wrote straight to the DOM without triggering React renders.
     expect(onRender).not.toHaveBeenCalled();
+  });
+
+  it('shows the song progress and seeks when a line is clicked (preview)', () => {
+    const grid = project.grid;
+    if (!grid) throw new Error('demo has a grid');
+    const onSeekToLine = vi.fn();
+    const backend = new MockBackend();
+    render(
+      <BackendContext value={backend}>
+        <KaraokeView variant="preview" project={project} onSeekToLine={onSeekToLine} />
+      </BackendContext>,
+    );
+    act(() => {
+      useAudioStore.getState().applyPlaybackStatus({
+        state: 'paused',
+        positionSec: 0,
+        durationSec: project.audio.durationSec,
+        loop: { startSec: 0, endSec: 0, enabled: false },
+      });
+    });
+    const midSong = barStartSec(grid, 20);
+    act(() => {
+      seekAudioPreview(midSong);
+    });
+    const bar = screen.getByRole('progressbar', { name: 'Song progress' });
+    const expected = Math.round((midSong / project.audio.durationSec) * 100);
+    expect(bar.getAttribute('aria-valuenow')).toBe(String(expected));
+    expect(expected).toBeGreaterThan(0);
+
+    const verseItem = Array.from(document.querySelectorAll<HTMLElement>('[data-k-item]')).find(
+      (el) => el.textContent.includes('Neonlicht im Regen'),
+    );
+    const verseButton = verseItem?.querySelector('button');
+    if (!verseButton) throw new Error('verse line has no seek button');
+    fireEvent.click(verseButton);
+    expect(onSeekToLine).toHaveBeenCalledWith(barStartSec(grid, 4));
   });
 
   it('shows count-in countdown and loop pass counter', () => {

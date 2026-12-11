@@ -1,0 +1,205 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BackendContext, DEFAULT_SETTINGS } from '@/lib/backend';
+import { MockBackend } from '@/lib/backend/mock-backend';
+import { createDemoProject } from '@/lib/demo/demo-project';
+import type { Project } from '@/lib/project/types';
+import { useProjectStore } from '@/store/projectStore';
+import { bindSettings, useSettingsStore } from '@/store/settingsStore';
+import { VideoExportDialog, videoExportFileName, joinExportPath } from './VideoExportDialog';
+import type { AudioEncoderLike, MuxerLike, VideoEncoderLike } from './video-export';
+
+class FakeVideoFrame {
+  constructor(
+    readonly source: unknown,
+    readonly init: { timestamp: number; duration?: number },
+  ) {}
+  close = (): void => undefined;
+}
+
+class FakeAudioData {
+  constructor(readonly init: Record<string, unknown>) {}
+  close = (): void => undefined;
+}
+
+const noop = (): void => undefined;
+
+function stubCanvasContext(): void {
+  const ctx = {
+    canvas: { width: 640, height: 360 },
+    font: '',
+    fillStyle: '',
+    strokeStyle: '',
+    lineWidth: 1,
+    globalAlpha: 1,
+    textAlign: 'left',
+    measureText: (text: string) => ({ width: text.length * 8 }),
+    fillText: noop,
+    fillRect: noop,
+    beginPath: noop,
+    arc: noop,
+    stroke: noop,
+    fill: noop,
+    save: noop,
+    restore: noop,
+    clip: noop,
+    rect: noop,
+  };
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
+    ctx as unknown as CanvasRenderingContext2D,
+  );
+  Object.defineProperty(document, 'fonts', {
+    configurable: true,
+    value: { load: () => Promise.resolve([]) },
+  });
+}
+
+function stubWebCodecs(): void {
+  vi.stubGlobal('VideoEncoder', {
+    isConfigSupported: () => Promise.resolve({ supported: true }),
+  });
+  vi.stubGlobal('AudioEncoder', {
+    isConfigSupported: () => Promise.resolve({ supported: true }),
+  });
+  vi.stubGlobal('VideoFrame', FakeVideoFrame);
+  vi.stubGlobal('AudioData', FakeAudioData);
+}
+
+function fakeEncodeDeps() {
+  const muxer: MuxerLike & { videoChunks: number; audioChunks: number; finalized: boolean } = {
+    videoChunks: 0,
+    audioChunks: 0,
+    finalized: false,
+    target: { buffer: new Uint8Array([0, 1, 2, 3]).buffer },
+    addVideoChunk() {
+      this.videoChunks += 1;
+    },
+    addAudioChunk() {
+      this.audioChunks += 1;
+    },
+    finalize() {
+      this.finalized = true;
+    },
+  };
+  const deps = {
+    createVideoEncoder: (
+      _config: VideoEncoderConfig,
+      output: (chunk: EncodedVideoChunk, meta?: EncodedVideoChunkMetadata) => void,
+    ): VideoEncoderLike => ({
+      encodeQueueSize: 0,
+      configure: () => undefined,
+      encode: () => {
+        output({} as EncodedVideoChunk);
+      },
+      flush: () => Promise.resolve(),
+      close: () => undefined,
+    }),
+    createAudioEncoder: (
+      _config: AudioEncoderConfig,
+      output: (chunk: EncodedAudioChunk, meta?: EncodedAudioChunkMetadata) => void,
+    ): AudioEncoderLike => ({
+      encodeQueueSize: 0,
+      configure: () => undefined,
+      encode: () => {
+        output({} as EncodedAudioChunk);
+      },
+      flush: () => Promise.resolve(),
+      close: () => undefined,
+    }),
+    createMuxer: () => muxer,
+  };
+  return { deps, muxer };
+}
+
+async function renderDialog(project: Project) {
+  const backend = new MockBackend();
+  backend.seedLoadedAudio(project.audio.durationSec);
+  await bindSettings(backend, await backend.getSettings());
+  useProjectStore.getState().open(project, { filePath: '/songs/Nachtlicht.lwh' });
+  const onOpenChange = vi.fn();
+  render(
+    <BackendContext value={backend}>
+      <VideoExportDialog open onOpenChange={onOpenChange} project={project} />
+    </BackendContext>,
+  );
+  return { backend, onOpenChange };
+}
+
+beforeEach(() => {
+  useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
+  useProjectStore.getState().close();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('videoExportFileName / joinExportPath', () => {
+  it('builds the default file name and joins paths with the folder separator', () => {
+    expect(videoExportFileName('Mein Song')).toBe('Mein Song Karaoke.mp4');
+    expect(videoExportFileName('a/b:c')).toBe('a_b_c Karaoke.mp4');
+    expect(joinExportPath('C:\\Videos', 'x.mp4')).toBe('C:\\Videos\\x.mp4');
+    expect(joinExportPath('/videos/', 'x.mp4')).toBe('/videos/x.mp4');
+    expect(joinExportPath('', 'x.mp4')).toBe('x.mp4');
+  });
+});
+
+describe('VideoExportDialog', () => {
+  it('shows the unsupported hint and disables export without WebCodecs', async () => {
+    const project = createDemoProject();
+    await renderDialog(project);
+    expect(await screen.findByText(/WebCodecs/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Export Video' })).toBeDisabled();
+  });
+
+  it('exports an MP4 to the default folder beside the project and remembers settings', async () => {
+    stubWebCodecs();
+    stubCanvasContext();
+    const { deps, muxer } = fakeEncodeDeps();
+    const user = userEvent.setup();
+    const base = createDemoProject();
+    // Keep the offline render short (4 s of frames) for the test.
+    const project: Project = { ...base, audio: { ...base.audio, durationSec: 4 } };
+    const backend = new MockBackend();
+    backend.seedLoadedAudio(4);
+    await bindSettings(backend, await backend.getSettings());
+    useProjectStore.getState().open(project, { filePath: '/songs/Nachtlicht.lwh' });
+    const onOpenChange = vi.fn();
+    render(
+      <BackendContext value={backend}>
+        <VideoExportDialog
+          open
+          onOpenChange={onOpenChange}
+          project={project}
+          encodeDepsOverride={deps}
+        />
+      </BackendContext>,
+    );
+
+    const exportButton = await screen.findByRole('button', { name: 'Export Video' });
+    await waitFor(() => {
+      expect(exportButton).not.toBeDisabled();
+    });
+    expect(screen.getByText('Sound: AAC at 320 kbit/s (very good)')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: '480p' }));
+    await user.click(screen.getByRole('radio', { name: '25' }));
+    await user.click(exportButton);
+
+    await waitFor(() => {
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+    const dest = '/songs/Nachtlicht Karaoke.mp4';
+    const written = backend.getMockExportedFile(dest);
+    expect(written).toBeInstanceOf(Uint8Array);
+    expect((written as Uint8Array).byteLength).toBe(4);
+    expect(muxer.finalized).toBe(true);
+    expect(muxer.videoChunks).toBe(100); // 4 s at 25 fps
+    expect(muxer.audioChunks).toBeGreaterThan(0);
+    expect(backend.calls).toContain('audioExportPrepare');
+    expect(useSettingsStore.getState().settings.videoExportResolution).toBe('p480');
+    expect(useSettingsStore.getState().settings.videoExportFps).toBe(25);
+  });
+});

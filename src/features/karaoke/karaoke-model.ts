@@ -91,6 +91,19 @@ export function karaokeFocusAt(
   return { current: -1, focus: upcoming };
 }
 
+/** Wipe segments per item key (lines only), from a word-span lookup. */
+export function segmentsForItems(
+  items: readonly KaraokeItem[],
+  wordsOf: (text: string) => readonly WordSpan[],
+): Map<string, WipeSegment[]> {
+  return new Map(
+    items.map((item) => [
+      item.key,
+      item.kind === 'line' ? wipeSegments(item.text, wordsOf(item.text)) : [],
+    ]),
+  );
+}
+
 /** The section at a bar (sections partition the song, D10). */
 export function sectionAtBar(sections: readonly Section[], bar: number): Section | null {
   return sections.find((s) => bar >= s.startBar && bar < s.startBar + s.barCount) ?? null;

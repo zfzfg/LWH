@@ -31,6 +31,28 @@ export function clamp(value: number, [min, max]: readonly [number, number]): num
   return Math.min(max, Math.max(min, Math.round(value)));
 }
 
+/** Frame rates offered for the karaoke video export, mirroring Rust. */
+export const VIDEO_EXPORT_FPS_OPTIONS = [24, 25, 30, 50, 60] as const;
+export const VIDEO_EXPORT_FPS_DEFAULT = 30;
+
+/** Snaps to the offered frame rates, mirroring Rust `sanitized_video_fps`. */
+export function sanitizeVideoExportFps(fps: number): number {
+  return (VIDEO_EXPORT_FPS_OPTIONS as readonly number[]).includes(fps)
+    ? fps
+    : VIDEO_EXPORT_FPS_DEFAULT;
+}
+
+/** Trims, caps and clears an empty video-export folder, mirroring Rust `normalized`. */
+export function sanitizeVideoExportDir(dir: string | null | undefined): string | null {
+  if (!dir) return null;
+  // eslint-disable-next-line no-control-regex -- strips control characters on purpose
+  const cleaned = Array.from(dir.trim().replace(/[\u0000-\u001f\u007f-\u009f]/g, ''))
+    .slice(0, 1024)
+    .join('')
+    .trim();
+  return cleaned.length > 0 ? cleaned : null;
+}
+
 /** Dismissed-tip limits, mirroring Rust `sanitize_dismissed_tips` (S14e2). */
 export const DISMISSED_TIP_MAX_CHARS = 48;
 export const DISMISSED_TIPS_MAX = 64;
@@ -147,6 +169,12 @@ export function applySettingsPatch(settings: Settings, patch: SettingsPatch): Se
     aiPortableKeys: patch.aiPortableKeys ?? settings.aiPortableKeys,
     mlAnalysisEnabled: patch.mlAnalysisEnabled ?? settings.mlAnalysisEnabled,
     mlModelVariant: patch.mlModelVariant ?? settings.mlModelVariant,
+    videoExportDir:
+      patch.videoExportDir !== undefined
+        ? sanitizeVideoExportDir(patch.videoExportDir)
+        : sanitizeVideoExportDir(settings.videoExportDir),
+    videoExportResolution: patch.videoExportResolution ?? settings.videoExportResolution,
+    videoExportFps: sanitizeVideoExportFps(patch.videoExportFps ?? settings.videoExportFps),
     tipsEnabled: patch.tipsEnabled ?? settings.tipsEnabled,
     dismissedTips: sanitizeDismissedTips(patch.dismissedTips ?? settings.dismissedTips),
     sectionTypes: sanitizeSectionTypes(patch.sectionTypes ?? settings.sectionTypes),
