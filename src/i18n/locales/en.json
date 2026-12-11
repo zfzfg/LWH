@@ -244,7 +244,7 @@
     "needCursor": "Place the cursor in a line.",
     "needWord": "For rhymes in context, the cursor must be on a word.",
     "syllableRange": "{{target}} ±{{tolerance}}",
-    "insertNoEditor": "The editor is not ready yet. Click into the text, then try again.",
+    "insertWaiting": "The editor is not ready yet – the suggestion will be inserted as soon as it is ready.",
     "insertFailed": "The suggestion could not be inserted. Place the cursor in a line and try again."
   },
   "units": {

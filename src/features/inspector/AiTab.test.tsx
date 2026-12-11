@@ -1,3 +1,5 @@
+import { EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
@@ -7,7 +9,7 @@ import { BackendContext, DEFAULT_SETTINGS, type AiProviderConfig } from '@/lib/b
 import { MockBackend } from '@/lib/backend/mock-backend';
 import { createDemoProject } from '@/lib/demo/demo-project';
 import { LyricsEditor } from '@/features/editor/LyricsEditor';
-import { editorFor } from '@/features/editor/cm/editor-registry';
+import { editorFor, registerEditor } from '@/features/editor/cm/editor-registry';
 import { useAiStore } from '@/store/aiStore';
 import { useProjectStore } from '@/store/projectStore';
 import { useRhymeStore } from '@/store/rhymeStore';
@@ -35,13 +37,39 @@ function Harness({ showEditor = true }: { showEditor?: boolean }): ReactNode {
 
 async function renderTab(backend: MockBackend, showEditor = true) {
   await bindSettings(backend, await backend.getSettings());
-  render(
+  return render(
     <BackendContext value={backend}>
       <TooltipProvider>
         <Harness showEditor={showEditor} />
       </TooltipProvider>
     </BackendContext>,
   );
+}
+
+/** A real CodeMirror view that registers like the lazy editor chunk would. */
+function mountStandaloneEditor(sectionId: string, doc: string) {
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const view = new EditorView({
+    parent: host,
+    state: EditorState.create({ doc }),
+  });
+  let unregister: (() => void) | null = null;
+  return {
+    view,
+    register: () => {
+      unregister = registerEditor(sectionId, view);
+    },
+    dispose: () => {
+      unregister?.();
+      view.destroy();
+      host.remove();
+    },
+  };
+}
+
+function countOccurrences(text: string, needle: string): number {
+  return needle === '' ? 0 : text.split(needle).length - 1;
 }
 
 beforeEach(() => {
@@ -168,6 +196,169 @@ describe('AiTab (S12)', () => {
     await user.click(first);
     expect(screen.getByText(/editor is not ready yet/i)).toBeInTheDocument();
     expect(screen.queryByText(/Suggestion inserted|Vorschlag eingefügt/)).not.toBeInTheDocument();
+  });
+
+  it('applies a pending insert when the editor registers later (regression)', async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({
+      settings: {
+        aiEnabled: true,
+        aiProviders: [PROVIDER],
+        aiDefaultProviderId: 'p1',
+      },
+      aiKeys: { p1: 'demo-key' },
+    });
+    // No LyricsEditor yet: the click must stay pending instead of being lost.
+    await renderTab(backend, false);
+    const firstSection = useProjectStore.getState().project?.sections[0];
+    if (!firstSection) throw new Error('demo project has no first section');
+    expect(editorFor(firstSection.id)).toBeUndefined();
+    await user.click(screen.getByRole('button', { name: 'Next Line' }));
+    const first = (await screen.findAllByRole('button', { name: /Insert:/ }))[0];
+    if (!first) throw new Error('no insert button rendered');
+    const suggestion = useAiStore.getState().suggestions[0];
+    if (!suggestion) throw new Error('no suggestion in store');
+    const needle = suggestion.text.trim();
+    await user.click(first);
+    expect(screen.getByText(/inserted as soon as|eingefügt, sobald/)).toBeInTheDocument();
+    expect(screen.queryByText(/Suggestion inserted|Vorschlag eingefügt/)).not.toBeInTheDocument();
+
+    // The lazy editor chunk finally mounts and registers its view.
+    const editor = mountStandaloneEditor(firstSection.id, firstSection.lyrics);
+    try {
+      const before = countOccurrences(editor.view.state.doc.toString(), needle);
+      act(() => {
+        editor.register();
+      });
+      expect(screen.getByText(/Suggestion inserted|Vorschlag eingefügt/)).toBeInTheDocument();
+      expect(screen.queryByText(/inserted as soon as|eingefügt, sobald/)).not.toBeInTheDocument();
+      expect(countOccurrences(editor.view.state.doc.toString(), needle)).toBe(before + 1);
+      // The registry firing again must not insert a second time.
+      act(() => {
+        editor.register();
+      });
+      expect(countOccurrences(editor.view.state.doc.toString(), needle)).toBe(before + 1);
+    } finally {
+      editor.dispose();
+    }
+  });
+
+  it('drops a pending insert on unmount', async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({
+      settings: {
+        aiEnabled: true,
+        aiProviders: [PROVIDER],
+        aiDefaultProviderId: 'p1',
+      },
+      aiKeys: { p1: 'demo-key' },
+    });
+    const { unmount } = await renderTab(backend, false);
+    const firstSection = useProjectStore.getState().project?.sections[0];
+    if (!firstSection) throw new Error('demo project has no first section');
+    await user.click(screen.getByRole('button', { name: 'Next Line' }));
+    const first = (await screen.findAllByRole('button', { name: /Insert:/ }))[0];
+    if (!first) throw new Error('no insert button rendered');
+    const suggestion = useAiStore.getState().suggestions[0];
+    if (!suggestion) throw new Error('no suggestion in store');
+    await user.click(first);
+    expect(screen.getByText(/inserted as soon as|eingefügt, sobald/)).toBeInTheDocument();
+
+    unmount();
+    const editor = mountStandaloneEditor(firstSection.id, firstSection.lyrics);
+    try {
+      const before = countOccurrences(editor.view.state.doc.toString(), suggestion.text.trim());
+      act(() => {
+        editor.register();
+      });
+      expect(countOccurrences(editor.view.state.doc.toString(), suggestion.text.trim())).toBe(
+        before,
+      );
+      expect(screen.queryByText(/Suggestion inserted|Vorschlag eingefügt/)).not.toBeInTheDocument();
+    } finally {
+      editor.dispose();
+    }
+  });
+
+  it('drops a pending insert when a new run starts', async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({
+      settings: {
+        aiEnabled: true,
+        aiProviders: [PROVIDER],
+        aiDefaultProviderId: 'p1',
+      },
+      aiKeys: { p1: 'demo-key' },
+    });
+    await renderTab(backend, false);
+    const firstSection = useProjectStore.getState().project?.sections[0];
+    if (!firstSection) throw new Error('demo project has no first section');
+    await user.click(screen.getByRole('button', { name: 'Next Line' }));
+    const first = (await screen.findAllByRole('button', { name: /Insert:/ }))[0];
+    if (!first) throw new Error('no insert button rendered');
+    const suggestion = useAiStore.getState().suggestions[0];
+    if (!suggestion) throw new Error('no suggestion in store');
+    const needle = suggestion.text.trim();
+    await user.click(first);
+    expect(screen.getByText(/inserted as soon as|eingefügt, sobald/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Next Line' }));
+    await waitFor(() => {
+      expect(useAiStore.getState().status).toBe('done');
+    });
+    expect(screen.queryByText(/inserted as soon as|eingefügt, sobald/)).not.toBeInTheDocument();
+
+    const editor = mountStandaloneEditor(firstSection.id, firstSection.lyrics);
+    try {
+      const before = countOccurrences(editor.view.state.doc.toString(), needle);
+      act(() => {
+        editor.register();
+      });
+      expect(countOccurrences(editor.view.state.doc.toString(), needle)).toBe(before);
+      expect(screen.queryByText(/Suggestion inserted|Vorschlag eingefügt/)).not.toBeInTheDocument();
+    } finally {
+      editor.dispose();
+    }
+  });
+
+  it('drops a pending insert when the project changes', async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({
+      settings: {
+        aiEnabled: true,
+        aiProviders: [PROVIDER],
+        aiDefaultProviderId: 'p1',
+      },
+      aiKeys: { p1: 'demo-key' },
+    });
+    await renderTab(backend, false);
+    const firstSection = useProjectStore.getState().project?.sections[0];
+    if (!firstSection) throw new Error('demo project has no first section');
+    await user.click(screen.getByRole('button', { name: 'Next Line' }));
+    const first = (await screen.findAllByRole('button', { name: /Insert:/ }))[0];
+    if (!first) throw new Error('no insert button rendered');
+    const suggestion = useAiStore.getState().suggestions[0];
+    if (!suggestion) throw new Error('no suggestion in store');
+    const needle = suggestion.text.trim();
+    await user.click(first);
+    expect(screen.getByText(/inserted as soon as|eingefügt, sobald/)).toBeInTheDocument();
+
+    act(() => {
+      useProjectStore.getState().open({ ...createDemoProject(), id: 'other-project' });
+    });
+    expect(screen.queryByText(/inserted as soon as|eingefügt, sobald/)).not.toBeInTheDocument();
+
+    const editor = mountStandaloneEditor(firstSection.id, firstSection.lyrics);
+    try {
+      const before = countOccurrences(editor.view.state.doc.toString(), needle);
+      act(() => {
+        editor.register();
+      });
+      expect(countOccurrences(editor.view.state.doc.toString(), needle)).toBe(before);
+      expect(screen.queryByText(/Suggestion inserted|Vorschlag eingefügt/)).not.toBeInTheDocument();
+    } finally {
+      editor.dispose();
+    }
   });
 
   it('cancels on a free Esc but not on one a popover or editor claimed (S13b)', async () => {
