@@ -1,14 +1,16 @@
-import { Check, CornerDownLeft, RefreshCw, Shuffle, Sparkles, X } from 'lucide-react';
+import { Check, Copy, CornerDownLeft, RefreshCw, Shuffle, Sparkles, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
+import { IconButton } from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
 import { ScrollArea } from '@/components/ui/ScrollArea';
 import { Select } from '@/components/ui/Select';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { toast } from '@/components/ui/Toaster';
 import { useBackend } from '@/lib/backend';
 import type { AiSuggestion, AiTask } from '@/lib/backend/types';
-import { describeError } from '@/lib/errors';
+import { describeError, errorForLog } from '@/lib/errors';
 import { editorFor, focusedEditor, onEditorsChanged } from '@/features/editor/cm/editor-registry';
 import { displayCandidate } from './RhymesTab';
 import { buildAiRequest, type AiCursor } from '@/lib/ai/context';
@@ -64,10 +66,12 @@ function SuggestionRow({
   suggestion,
   rhymeTarget,
   onInsert,
+  onCopy,
 }: {
   suggestion: AiSuggestion;
   rhymeTarget: string | null;
   onInsert: (suggestion: AiSuggestion) => void;
+  onCopy: (suggestion: AiSuggestion) => Promise<void>;
 }) {
   const { t } = useTranslation();
   // The insert button's aria-label replaces its content for screen readers,
@@ -115,14 +119,14 @@ function SuggestionRow({
       </span>
     ) : null;
   return (
-    <li>
+    <li className="flex items-start gap-1">
       <button
         type="button"
         aria-label={`${t('aiTab.insert')}: ${suggestion.text}${syllableVerdict ? ` · ${syllableVerdict}` : ''}`}
         onClick={() => {
           onInsert(suggestion);
         }}
-        className="lwh-press flex w-full items-start gap-2 rounded-control px-2 py-1.5 text-left hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-ink"
+        className="lwh-press flex min-w-0 flex-1 items-start gap-2 rounded-control px-2 py-1.5 text-left hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-ink"
       >
         <span className="min-w-0 flex-1">
           <span className="block truncate font-lyrics text-body text-fg-1">{suggestion.text}</span>
@@ -141,6 +145,15 @@ function SuggestionRow({
           aria-hidden
         />
       </button>
+      <IconButton
+        size="sm"
+        label={t('aiTab.copySuggestion', { text: suggestion.text })}
+        icon={<Copy aria-hidden />}
+        className="shrink-0 text-fg-3 hover:text-fg-1 focus-visible:outline-2 focus-visible:outline-ink"
+        onClick={() => {
+          void onCopy(suggestion);
+        }}
+      />
     </li>
   );
 }
@@ -381,6 +394,16 @@ export function AiTab() {
     }
   };
 
+  const copySuggestion = async (suggestion: AiSuggestion) => {
+    try {
+      await globalThis.navigator.clipboard.writeText(suggestion.text);
+      toast.success(t('aiTab.copied'));
+    } catch (error) {
+      backend.log('error', `clipboard copy failed: ${errorForLog(error)}`);
+      toast.error(t('aiTab.copyFailed'));
+    }
+  };
+
   if (!project) {
     return <p className="px-4 pt-6 text-footnote text-fg-2">{t('aiTab.needProject')}</p>;
   }
@@ -534,12 +557,13 @@ export function AiTab() {
 
           {suggestions.length > 0 && (
             <ul className="flex flex-col">
-              {suggestions.map((suggestion) => (
+              {suggestions.map((suggestion, index) => (
                 <SuggestionRow
-                  key={suggestion.text}
+                  key={`${index}-${suggestion.text}`}
                   suggestion={suggestion}
                   rhymeTarget={lastRequest?.rhymeTarget ?? null}
                   onInsert={insertSuggestion}
+                  onCopy={copySuggestion}
                 />
               ))}
             </ul>

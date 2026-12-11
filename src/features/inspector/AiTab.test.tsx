@@ -4,6 +4,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Toaster } from '@/components/ui/Toaster';
 import { TooltipProvider } from '@/components/ui/Tooltip';
 import { BackendContext, DEFAULT_SETTINGS, type AiProviderConfig } from '@/lib/backend';
 import { MockBackend } from '@/lib/backend/mock-backend';
@@ -421,5 +422,142 @@ describe('AiTab (S12)', () => {
     useAiStore.setState({ nextLineRequestAt: 1000 });
     expect(useAiStore.getState().consumeNextLineRequest(1000 + 60_000)).toBe(false);
     expect(useAiStore.getState().nextLineRequestAt).toBeNull();
+  });
+
+  it('copies a suggestion without inserting it', async () => {
+    const user = userEvent.setup();
+    // After setup(): userEvent installs its own clipboard stub (RhymesTab.test pattern).
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    const backend = new MockBackend({
+      settings: {
+        aiEnabled: true,
+        aiProviders: [PROVIDER],
+        aiDefaultProviderId: 'p1',
+      },
+      aiKeys: { p1: 'demo-key' },
+    });
+    await renderTab(backend);
+    render(<Toaster />);
+    await user.click(screen.getByRole('button', { name: 'Next Line' }));
+    await screen.findAllByRole('button', { name: /Insert:/ });
+    const suggestion = useAiStore.getState().suggestions[0];
+    if (!suggestion) throw new Error('no suggestion in store');
+    const firstSection = useProjectStore.getState().project?.sections[0];
+    if (!firstSection) throw new Error('demo project has no first section');
+    const view = editorFor(firstSection.id);
+    if (!view) throw new Error('editor missing');
+    const before = view.state.doc.toString();
+    const copy = screen.getAllByRole('button', {
+      name: /to the clipboard|in Zwischenablage kopieren/,
+    })[0];
+    if (!copy) throw new Error('no copy button rendered');
+    await user.click(copy);
+
+    // The display shows suggestion.text verbatim, so the copy must too.
+    expect(writeText).toHaveBeenCalledWith(suggestion.text);
+    // findAll: sonner's store keeps earlier tests' success toasts mounted.
+    expect(
+      (await screen.findAllByText(/Copied to clipboard|In Zwischenablage kopiert/)).length,
+    ).toBeGreaterThan(0);
+    // Copying must not run the insert path of the sibling row button.
+    expect(view.state.doc.toString()).toBe(before);
+    expect(screen.queryByText(/Suggestion inserted|Vorschlag eingefügt/)).not.toBeInTheDocument();
+  });
+
+  it('logs and shows an error toast when copying a suggestion fails', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockRejectedValue(new Error('clipboard down'));
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    const backend = new MockBackend({
+      settings: {
+        aiEnabled: true,
+        aiProviders: [PROVIDER],
+        aiDefaultProviderId: 'p1',
+      },
+      aiKeys: { p1: 'demo-key' },
+    });
+    await renderTab(backend);
+    render(<Toaster />);
+    const log = vi.spyOn(backend, 'log');
+    await user.click(screen.getByRole('button', { name: 'Next Line' }));
+    await screen.findAllByRole('button', { name: /Insert:/ });
+    const suggestion = useAiStore.getState().suggestions[0];
+    if (!suggestion) throw new Error('no suggestion in store');
+    const copy = screen.getAllByRole('button', {
+      name: /to the clipboard|in Zwischenablage kopieren/,
+    })[0];
+    if (!copy) throw new Error('no copy button rendered');
+    await user.click(copy);
+
+    expect(writeText).toHaveBeenCalledWith(suggestion.text);
+    expect(
+      await screen.findByText(
+        /Copying to the clipboard failed|Kopieren in Zwischenablage fehlgeschlagen/,
+      ),
+    ).toBeTruthy();
+    expect(log).toHaveBeenCalledWith('error', expect.stringContaining('clipboard copy failed'));
+  });
+
+  it('renders identical suggestions twice and inserts the second one', async () => {
+    const user = userEvent.setup();
+    await renderTab(
+      new MockBackend({
+        settings: {
+          aiEnabled: true,
+          aiProviders: [PROVIDER],
+          aiDefaultProviderId: 'p1',
+        },
+        aiKeys: { p1: 'demo-key' },
+      }),
+    );
+    const text = 'Doppelter Vorschlag Zeile';
+    const duplicate = {
+      text,
+      syllables: 5,
+      targetSyllables: null,
+      syllableTolerance: 0,
+      matchesSyllables: false,
+      rhymeTarget: null,
+      rhymeKind: null,
+      rhymeScore: null,
+    };
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      act(() => {
+        useAiStore.setState({ status: 'done', suggestions: [duplicate, duplicate] });
+      });
+      const inserts = await screen.findAllByRole('button', { name: /Insert:/ });
+      expect(inserts).toHaveLength(2);
+      expect(
+        screen.getAllByRole('button', { name: /to the clipboard|in Zwischenablage kopieren/ }),
+      ).toHaveLength(2);
+      // Identical texts must not collide as React keys.
+      const keyWarnings = consoleError.mock.calls.filter((call) =>
+        String(call[0]).includes('same key'),
+      );
+      expect(keyWarnings).toHaveLength(0);
+
+      const sections = useProjectStore.getState().project?.sections ?? [];
+      const views = sections
+        .map((section) => editorFor(section.id))
+        .filter((view) => view !== undefined);
+      const total = () =>
+        views.reduce((sum, view) => sum + countOccurrences(view.state.doc.toString(), text), 0);
+      const second = inserts[1];
+      if (!second) throw new Error('second insert button missing');
+      const before = total();
+      await user.click(second);
+      expect(total()).toBe(before + 1);
+      expect(screen.getByText(/Suggestion inserted|Vorschlag eingefügt/)).toBeInTheDocument();
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 });
