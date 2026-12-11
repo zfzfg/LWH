@@ -289,6 +289,62 @@ describe('settings window', () => {
     });
   });
 
+  it('keeps focus in provider draft fields on Enter and reverts on Escape instead of closing', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({
+        window: 'settings',
+        settings: {
+          settingsPane: 'ai',
+          aiEnabled: true,
+          aiProviders: [
+            {
+              id: 'p1',
+              kind: 'openaiCompatible',
+              name: 'Local',
+              baseUrl: 'http://localhost:11434/v1',
+              model: '',
+              temperature: 0.7,
+            },
+          ],
+          aiDefaultProviderId: 'p1',
+        },
+      }),
+    );
+    const urlInput = await screen.findByLabelText('Base URL');
+    await user.clear(urlInput);
+    await user.type(urlInput, 'http://localhost:1234/v1');
+    await user.keyboard('{Enter}');
+    // Enter commits but must not drop keyboard focus to the document body.
+    expect(urlInput).toHaveFocus();
+    await waitFor(async () => {
+      expect((await backend.getSettings()).aiProviders[0]?.baseUrl).toBe(
+        'http://localhost:1234/v1',
+      );
+    });
+    // Escape while editing restores the saved value instead of closing the
+    // whole settings window (like the combobox and number field do).
+    await user.clear(urlInput);
+    await user.type(urlInput, 'http://localhost:9999/v1');
+    await user.keyboard('{Escape}');
+    expect(urlInput).toHaveValue('http://localhost:1234/v1');
+    expect(urlInput).toHaveFocus();
+    expect(backend.calls).not.toContain('closeWindow');
+  });
+
+  it('keeps focus in a section name field on Enter', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({ window: 'settings', settings: { settingsPane: 'editor' } }),
+    );
+    const name = screen.getByRole('textbox', { name: 'Name for Hook' });
+    await user.type(name, 'Refrain{Enter}');
+    expect(name).toHaveFocus();
+    await waitFor(async () => {
+      expect((await backend.getSettings()).sectionTypes.hook.label).toBe('Refrain');
+    });
+  });
+
   it('removing a provider also deletes its stored key (S13b)', async () => {
     // Regression: the keyring entry outlived the provider (orphaned secret).
     const user = userEvent.setup();

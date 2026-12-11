@@ -122,7 +122,13 @@ function NameInput({
         setDraft(null);
       }}
       onKeyDown={(event) => {
-        if (event.key === 'Enter') event.currentTarget.blur();
+        if (event.key === 'Enter') {
+          // Commit in place: blurring here would drop keyboard focus to the
+          // document body.
+          event.preventDefault();
+          if (draft !== null && draft !== value) onCommit(draft);
+          setDraft(null);
+        }
         if (event.key === 'Escape' && draft !== null) {
           // Esc restores the stored name instead of closing the window.
           event.preventDefault();

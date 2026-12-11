@@ -861,9 +861,14 @@ function DraftInput({
       }}
       onKeyDown={(event) => {
         if (event.key === 'Enter') {
+          // Commit in place: blurring here would drop keyboard focus to the
+          // document body, so the field keeps focus like the number field.
           event.preventDefault();
           if (draft !== value) onCommit(draft);
-          (event.target as HTMLInputElement).blur();
+        } else if (event.key === 'Escape' && draft !== value) {
+          // Esc restores the saved value instead of closing the window.
+          event.preventDefault();
+          setDraft(value);
         }
       }}
     />
