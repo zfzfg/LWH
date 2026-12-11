@@ -11,6 +11,7 @@ import {
   AlertDialogFooter,
   AlertDialogTitle,
 } from '@/components/ui/AlertDialog';
+import { Button } from '@/components/ui/Button';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -99,17 +100,21 @@ function SectionRow({
     .filter(Boolean)
     .join(' · ');
 
-  const focusSibling = (delta: number) => {
+  const focusRow = (targetIndex: number) => {
     const list = buttonRef.current?.closest('ul');
     const items = list
       ? Array.from(list.querySelectorAll<HTMLButtonElement>('[data-section-row]'))
       : [];
-    const next = items[index + delta];
+    const next = items[targetIndex];
     next?.focus();
     if (next) {
       const id = next.dataset.sectionId;
       if (id) useProjectStore.getState().setSelectedSection(id);
     }
+  };
+
+  const focusSibling = (delta: number) => {
+    focusRow(index + delta);
   };
 
   // Guards against a late blur (field unmounting) committing a cancelled or
@@ -143,6 +148,12 @@ function SectionRow({
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
       focusSibling(-1);
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      focusRow(0);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      focusRow(sectionsCount - 1);
     } else if (event.key === 'Enter') {
       event.preventDefault();
       jumpToSection();
@@ -327,7 +338,7 @@ function NotesField() {
 
 /**
  * Structure sidebar (plan §3.3, S06): section list with colour dot, type,
- * bars and time range; keyboard ↑/↓ + Enter/F2/Entf, inline rename,
+ * bars and time range; keyboard ↑/↓/Home/End + Enter/F2/Entf, inline rename,
  * context menu, and structure re-analysis (with confirmation when the
  * structure was edited manually). Notes stay below.
  */
@@ -368,6 +379,9 @@ export function StructureSidebar({ project }: { project: Project }) {
                 }}
               />
             </div>
+            {project.sections.length > 0 && !project.grid && (
+              <p className="px-2 pb-1 text-footnote text-fg-3">{t('structureUi.needsGrid')}</p>
+            )}
             {project.sections.length > 0 && (
               <ContextTip id="structure-edit" className="mx-2 mb-2">
                 {t('tips.structure')}
@@ -385,7 +399,25 @@ export function StructureSidebar({ project }: { project: Project }) {
               </div>
             )}
             {project.sections.length === 0 ? (
-              <p className="px-2 text-footnote text-fg-3">{t('shell.sidebar.empty')}</p>
+              <div className="px-2">
+                <p className="text-footnote text-fg-3">{t('shell.sidebar.empty')}</p>
+                {!project.grid ? (
+                  <p className="pt-1 text-footnote text-fg-3">{t('structureUi.needsGrid')}</p>
+                ) : backend ? (
+                  <div className="pt-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={analyzing}
+                      onClick={() => {
+                        runReanalyze(false);
+                      }}
+                    >
+                      {t('structureUi.reanalyze')}
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
             ) : (
               <ul className="flex flex-col gap-px">
                 {project.sections.map((section, index) => (
