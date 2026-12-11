@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -147,11 +148,74 @@ describe('videoExportFileName / joinExportPath', () => {
 });
 
 describe('VideoExportDialog', () => {
+  it('returns focus to the opener when the dialog closes', async () => {
+    const user = userEvent.setup();
+    const project = createDemoProject();
+    const backend = new MockBackend();
+    backend.seedLoadedAudio(project.audio.durationSec);
+    await bindSettings(backend, await backend.getSettings());
+    useProjectStore.getState().open(project, { filePath: '/songs/Nachtlicht.lwh' });
+    // Same conditional mount as the Inspector: the dialog exists only while open.
+    function Harness() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(true);
+            }}
+          >
+            Open Export
+          </button>
+          {open && <VideoExportDialog open onOpenChange={setOpen} project={project} />}
+        </>
+      );
+    }
+    render(
+      <BackendContext value={backend}>
+        <Harness />
+      </BackendContext>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Open Export' });
+    await user.click(trigger);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(trigger).toHaveFocus();
+  });
+
   it('shows the unsupported hint and disables export without WebCodecs', async () => {
     const project = createDemoProject();
     await renderDialog(project);
     expect(await screen.findByText(/WebCodecs/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Export Video' })).toBeDisabled();
+  });
+
+  it('tells the user to lower the resolution when the chosen size has no encoder', async () => {
+    // The probe size (720p) encodes fine, the chosen 1080p does not.
+    vi.stubGlobal('VideoEncoder', {
+      isConfigSupported: (config: VideoEncoderConfig) =>
+        Promise.resolve({ supported: config.width <= 1280 }),
+    });
+    vi.stubGlobal('AudioEncoder', {
+      isConfigSupported: () => Promise.resolve({ supported: true }),
+    });
+    vi.stubGlobal('VideoFrame', FakeVideoFrame);
+    vi.stubGlobal('AudioData', FakeAudioData);
+    stubCanvasContext();
+    const user = userEvent.setup();
+    const project = createDemoProject();
+    await renderDialog(project);
+    const exportButton = await screen.findByRole('button', { name: 'Export Video' });
+    await waitFor(() => {
+      expect(exportButton).not.toBeDisabled();
+    });
+    await user.click(screen.getByRole('radio', { name: '1080p' }));
+    await user.click(exportButton);
+    expect(await screen.findByText(/lower resolution/i)).toBeInTheDocument();
   });
 
   it('exports an MP4 to the default folder beside the project and remembers settings', async () => {

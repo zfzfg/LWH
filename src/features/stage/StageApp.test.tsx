@@ -65,11 +65,18 @@ describe('StageApp (S08)', () => {
     fireEvent.keyDown(window, { key: 'Home' });
     expect(backend.calls.at(-1)).toBe(`playbackSeek:${String(loopStart)}`);
 
-    // Previous/Next Line buttons jump by karaoke line.
+    // Previous/Next Line buttons jump by karaoke line. Unrelated async backend
+    // calls (e.g. the syllable analysis) may land after the seek, so assert on
+    // the calls since the click instead of on the very last one.
     await user.click(screen.getByRole('button', { name: 'Previous Line' }));
     expect(backend.calls.some((call) => call.startsWith('playbackSeek:'))).toBe(true);
+    const callsBeforeNext = backend.calls.length;
     await user.click(screen.getByRole('button', { name: 'Next Line' }));
-    expect(backend.calls.at(-1)?.startsWith('playbackSeek:')).toBe(true);
+    await waitFor(() => {
+      expect(
+        backend.calls.slice(callsBeforeNext).some((call) => call.startsWith('playbackSeek:')),
+      ).toBe(true);
+    });
   });
 
   it('stays always dark, updates the title and shows a fallback without a project', async () => {
@@ -129,5 +136,49 @@ describe('StageApp (S08)', () => {
     await waitFor(() => {
       expect(backend.calls).toContain('closeWindow');
     });
+  });
+
+  it('ignores key repeat for discrete shortcuts and advertises them on the buttons', async () => {
+    const { backend, project } = await renderStage(true);
+    if (!project?.grid) throw new Error('demo has a grid');
+    useAudioStore.getState().applyPlaybackStatus({
+      state: 'paused',
+      positionSec: barStartSec(project.grid, 12),
+      durationSec: project.audio.durationSec,
+      loop: { startSec: 0, endSec: 0, enabled: false },
+    });
+
+    // A held Space key (repeat events) must not toggle playback again and again.
+    fireEvent.keyDown(window, { key: ' ', repeat: true });
+    expect(backend.calls.filter((call) => call === 'playbackPlay')).toHaveLength(0);
+    fireEvent.keyDown(window, { key: ' ' });
+    fireEvent.keyDown(window, { key: ' ', repeat: true });
+    fireEvent.keyDown(window, { key: ' ', repeat: true });
+    expect(backend.calls.filter((call) => call === 'playbackPlay')).toHaveLength(1);
+
+    // Same for Home: repeats do not seek.
+    const seeks = () => backend.calls.filter((call) => call.startsWith('playbackSeek:')).length;
+    const seeksBefore = seeks();
+    fireEvent.keyDown(window, { key: 'Home', repeat: true });
+    expect(seeks()).toBe(seeksBefore);
+
+    // The stage window has no menu or shortcuts dialog, so the toolbar
+    // buttons themselves carry their shortcuts for assistive tech.
+    expect(screen.getByRole('button', { name: 'Back to Song Start' })).toHaveAttribute(
+      'aria-keyshortcuts',
+      'Home',
+    );
+    expect(screen.getByRole('button', { name: 'Previous Line' })).toHaveAttribute(
+      'aria-keyshortcuts',
+      'ArrowLeft',
+    );
+    expect(screen.getByRole('button', { name: 'Play' })).toHaveAttribute(
+      'aria-keyshortcuts',
+      'Space',
+    );
+    expect(screen.getByRole('button', { name: 'Next Line' })).toHaveAttribute(
+      'aria-keyshortcuts',
+      'ArrowRight',
+    );
   });
 });

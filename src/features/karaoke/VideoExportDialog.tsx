@@ -104,6 +104,18 @@ export function VideoExportDialog({
   const [progress, setProgress] = useState(0);
   const [errorText, setErrorText] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  // The Inspector mounts this dialog only while open, so the content unmounts
+  // together with the close and Radix cannot hand focus back by itself –
+  // remember the opener at mount and restore focus when the dialog goes away.
+  const [returnFocusTo] = useState<HTMLElement | null>(() =>
+    document.activeElement instanceof HTMLElement ? document.activeElement : null,
+  );
+  useEffect(() => {
+    const target = returnFocusTo;
+    return () => {
+      if (target && target !== document.body && target.isConnected) target.focus();
+    };
+  }, [returnFocusTo]);
   const busy = phase !== 'idle';
 
   const numberFormat = useMemo(() => new Intl.NumberFormat(i18n.language), [i18n.language]);
@@ -234,7 +246,9 @@ export function VideoExportDialog({
       if (error instanceof DOMException && error.name === 'AbortError') {
         backend.log('info', 'karaoke video export cancelled by user');
       } else if (error instanceof VideoExportUnsupportedError) {
-        setErrorText(t('videoExport.unsupported'));
+        // The probe at open passed, so this failure is about the chosen
+        // configuration (resolution or audio) – say what to try next.
+        setErrorText(t('videoExport.unsupportedLower'));
       } else if (isCommandError(error) && error.code === 'invalidArgument') {
         backend.log('error', `karaoke video export failed: ${errorForLog(error)}`);
         setErrorText(t('videoExport.needsAudio'));
