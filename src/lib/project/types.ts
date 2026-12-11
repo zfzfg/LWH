@@ -163,8 +163,25 @@ export function createProjectFromAudioImport(
  * `beatsPerBar` counts at least 1 and `bpm` is floored at 1e-9 (a NaN bpm
  * also lands on the floor, like Rust `f64::max`).
  */
-function barSecondsForBpm(beatsPerBar: number, bpm: number): number {
-  return Math.max(1, beatsPerBar) * (60 / (bpm > 1e-9 ? bpm : 1e-9));
+export function barSecondsForBpm(beatsPerBar: number, bpm: number): number {
+  const beats = Number.isFinite(beatsPerBar) && beatsPerBar > 1 ? beatsPerBar : 1;
+  return beats * (60 / (bpm > 1e-9 ? bpm : 1e-9));
+}
+
+/**
+ * Saturation bounds for bar/beat indices, mirroring Rust `i64` casts and
+ * saturating arithmetic (`bar_index_at_sec`, `bar_position_*`): a JS number
+ * is not bounded by `i64`, so out-of-range indices saturate at ±2^63
+ * (`i64::MIN as f64` is exactly -2^63; `i64::MAX as f64` rounds to 2^63).
+ * NaN maps to 0, like Rust's `NaN as i64 == 0`. Finite indices inside the
+ * `i64` range pass through unchanged.
+ */
+export const BAR_INDEX_MAX = 2 ** 63;
+export const BAR_INDEX_MIN = -(2 ** 63);
+
+/** Saturates a bar/beat index into the Rust `i64` range (NaN → 0). */
+export function saturateBarIndex(barIndex: number): number {
+  return Number.isNaN(barIndex) ? 0 : Math.min(BAR_INDEX_MAX, Math.max(BAR_INDEX_MIN, barIndex));
 }
 
 export function barSeconds(grid: Pick<Grid, 'bpm' | 'beatsPerBar' | 'beatUnit'>): number {
@@ -202,10 +219,14 @@ export function barSecondsAt(grid: Grid, barIndex: number): number {
  * Piecewise under a tempo map (S06b); negative bars extrapolate segment 0.
  */
 export function barStartSec(grid: Grid, barIndex: number): number {
-  if (barIndex < 0) {
+  // Rust takes an `i64` bar here; saturating the JS number to the same
+  // range keeps extrapolation finite instead of overflowing to ±Infinity
+  // (and maps a NaN index to bar 0, like Rust's float-to-int cast).
+  const bar = saturateBarIndex(barIndex);
+  if (bar < 0) {
     const seg = tempoSegmentAtBar(grid, 0);
-    return seg.startSec + barIndex * barSecondsAt(grid, 0);
+    return seg.startSec + bar * barSecondsAt(grid, 0);
   }
-  const seg = tempoSegmentAtBar(grid, barIndex);
-  return seg.startSec + (barIndex - seg.startBar) * barSecondsAt(grid, barIndex);
+  const seg = tempoSegmentAtBar(grid, bar);
+  return seg.startSec + (bar - seg.startBar) * barSecondsAt(grid, bar);
 }

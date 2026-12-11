@@ -10,9 +10,11 @@ import {
   beatUnitSeconds,
   countInBeatsLeft,
   countInSeconds,
+  nearestBarIndex,
   nextBarSec,
   positionAt,
   previousBarSec,
+  totalBarsFor,
   resetTempoSegment,
   scaleGridTempo,
   segmentIndexAtSec,
@@ -34,6 +36,10 @@ const grid: Grid = {
   locked: false,
   tempoSegments: [],
 };
+
+// Rust `i64::MAX as f64` rounds to 2^63; `i64::MIN as f64` is exactly -2^63.
+const BAR_INDEX_MAX = 2 ** 63;
+const BAR_INDEX_MIN = -(2 ** 63);
 
 describe('grid-math', () => {
   it('computes beat and bar seconds incl. 6/8', () => {
@@ -187,6 +193,100 @@ describe('grid-math', () => {
     }
     const odd: Grid = { ...grid, bpm: 31, beatsPerBar: 2, firstDownbeatSec: 0 };
     expect(beatIndexAtSec(odd, beatTimeSec(odd, 15))).toBe(15);
+  });
+
+  it('uses the guarded bar duration for invalid segment bpm (Rust parity)', () => {
+    // Rust `bar_duration_for_bpm` floors bpm at 1e-9 (NaN lands there too);
+    // barIndexAtSec must use that effective duration, not Inf/NaN.
+    for (const bpm of [0, -120, Number.NaN]) {
+      const g: Grid = { ...grid, bpm, tempoSegments: [{ startBar: 0, bpm, startSec: 0.5 }] };
+      expect(barIndexAtSec(g, 0.5)).toBe(0);
+      expect(barIndexAtSec(g, barStartSec(g, 1))).toBe(1);
+      // Mid-bar before the line (1 s before it would fall inside LINE_EPSILON).
+      expect(barIndexAtSec(g, 0.5 + (barStartSec(g, 1) - 0.5) / 2)).toBe(0);
+    }
+    const segmentedInvalid: Grid = {
+      ...grid,
+      tempoSegments: [
+        { startBar: 0, bpm: 120, startSec: 0.5 },
+        { startBar: 4, bpm: 0, startSec: 8.5 },
+      ],
+    };
+    expect(barIndexAtSec(segmentedInvalid, barStartSec(segmentedInvalid, 5))).toBe(5);
+    // BPM +Inf keeps the zero-length-bar rule: stay at the segment start.
+    const infinite: Grid = { ...grid, bpm: Number.POSITIVE_INFINITY };
+    expect(barIndexAtSec(infinite, 10)).toBe(0);
+  });
+
+  it('treats beatsPerBar 0 as one beat per bar in bar and beat lookups', () => {
+    const zeroBeats: Grid = { ...grid, beatsPerBar: 0 };
+    // Effective bar = 1 beat at 120 BPM = 0.5 s from the 0.5 s downbeat.
+    expect(barIndexAtSec(zeroBeats, 0.5)).toBe(0);
+    expect(barIndexAtSec(zeroBeats, 1.0)).toBe(1);
+    expect(barIndexAtSec(zeroBeats, 1.49)).toBe(1);
+    expect(beatIndexAtSec(zeroBeats, 1.0)).toBe(1);
+    expect(beatIndexAtSec(zeroBeats, 1.49)).toBe(1);
+  });
+
+  it('saturates bar, beat and position lookups on non-finite sec (Rust parity)', () => {
+    // Rust casts saturate to i64::MAX/MIN (project.rs tests); `NaN as i64`
+    // is 0, so NaN lands on the first segment's start bar.
+    expect(barIndexAtSec(grid, Number.POSITIVE_INFINITY)).toBe(BAR_INDEX_MAX);
+    expect(barIndexAtSec(grid, Number.NEGATIVE_INFINITY)).toBe(BAR_INDEX_MIN);
+    expect(barIndexAtSec(grid, Number.NaN)).toBe(0);
+    const segmented: Grid = {
+      ...grid,
+      tempoSegments: [
+        { startBar: 0, bpm: 120, startSec: 0.5 },
+        { startBar: 4, bpm: 60, startSec: 8.5 },
+      ],
+    };
+    expect(barIndexAtSec(segmented, Number.POSITIVE_INFINITY)).toBe(BAR_INDEX_MAX);
+    expect(barIndexAtSec(segmented, Number.NEGATIVE_INFINITY)).toBe(BAR_INDEX_MIN);
+    expect(barIndexAtSec(segmented, Number.NaN)).toBe(0);
+
+    expect(beatIndexAtSec(grid, Number.POSITIVE_INFINITY)).toBe(BAR_INDEX_MAX);
+    expect(beatIndexAtSec(grid, Number.NEGATIVE_INFINITY)).toBe(BAR_INDEX_MIN);
+    expect(beatIndexAtSec(grid, Number.NaN)).toBe(0);
+
+    const atInf = positionAt(grid, Number.POSITIVE_INFINITY);
+    expect(atInf).toMatchObject({
+      barIndex: BAR_INDEX_MAX,
+      bar: BAR_INDEX_MAX,
+      beat: 4,
+      preRoll: false,
+    });
+    expect(atInf.barPhase).toBe(0);
+    expect(atInf.beatPhase).toBe(0);
+    const atNegInf = positionAt(grid, Number.NEGATIVE_INFINITY);
+    expect(atNegInf).toMatchObject({ barIndex: BAR_INDEX_MIN, bar: 1, beat: 1, preRoll: true });
+    expect(atNegInf.barPhase).toBe(0);
+    expect(atNegInf.beatPhase).toBe(0);
+    const atNaN = positionAt(grid, Number.NaN);
+    expect(atNaN).toMatchObject({ barIndex: 0, bar: 1, beat: 1, preRoll: false });
+    expect(atNaN.barPhase).toBe(0);
+    expect(atNaN.beatPhase).toBe(0);
+  });
+
+  it('saturates beat times and keeps bar helpers finite on non-finite sec', () => {
+    expect(beatTimeSec(grid, Number.POSITIVE_INFINITY)).toBe(barStartSec(grid, BAR_INDEX_MAX / 4));
+    expect(beatTimeSec(grid, Number.NEGATIVE_INFINITY)).toBe(barStartSec(grid, BAR_INDEX_MIN / 4));
+    expect(beatTimeSec(grid, Number.NaN)).toBe(barStartSec(grid, 0));
+
+    expect(nearestBarIndex(grid, Number.POSITIVE_INFINITY)).toBe(BAR_INDEX_MAX);
+    expect(nearestBarIndex(grid, Number.NEGATIVE_INFINITY)).toBe(BAR_INDEX_MIN);
+    expect(nearestBarIndex(grid, Number.NaN)).toBe(0);
+    expect(totalBarsFor(grid, Number.NaN)).toBe(1);
+    expect(totalBarsFor(grid, Number.NEGATIVE_INFINITY)).toBe(1);
+    expect(totalBarsFor(grid, Number.POSITIVE_INFINITY)).toBe(BAR_INDEX_MAX);
+
+    for (const sec of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+      expect(Number.isFinite(snapToBar(grid, sec))).toBe(true);
+      expect(Number.isFinite(snapToBeat(grid, sec))).toBe(true);
+      expect(Number.isFinite(previousBarSec(grid, sec))).toBe(true);
+      expect(Number.isFinite(nextBarSec(grid, sec))).toBe(true);
+      expect(Number.isFinite(barIndexStartSec(grid, sec))).toBe(true);
+    }
   });
 
   it('property: exact bar and beat lines round-trip for any tempo and meter', () => {

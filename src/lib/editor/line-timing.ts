@@ -1,5 +1,11 @@
 import { barIndexAtSec } from '@/lib/grid/grid-math';
-import { barStartSec, type Grid, type Project, type Section } from '@/lib/project/types';
+import {
+  barStartSec,
+  saturateBarIndex,
+  type Grid,
+  type Project,
+  type Section,
+} from '@/lib/project/types';
 import { activeLineAtSec } from '@/lib/timing/timing-engine';
 
 /**
@@ -90,11 +96,17 @@ export function sectionCoverage(
 
 /** Time of a fractional 0-based bar position (piecewise within the bar). */
 export function barPositionSec(grid: Grid, bar: number): number {
-  const whole = Math.floor(bar);
+  // Saturate like Rust's `bar.floor() as i64`: ±Inf bars land on the
+  // saturated ±2^63 bar, whose zero span returns its start. A NaN bar
+  // casts to 0 in Rust but then propagates NaN through the fraction
+  // (`timing.rs`); here the `!(fraction > 0)` guard returns bar 0's start
+  // instead, so no NaN result escapes. Finite bars are unchanged.
+  const whole = saturateBarIndex(Math.floor(bar));
   const start = barStartSec(grid, whole);
   const fraction = bar - whole;
-  if (fraction <= 0) return start;
-  return start + fraction * (barStartSec(grid, whole + 1) - start);
+  if (!(fraction > 0)) return start;
+  const span = barStartSec(grid, whole + 1) - start;
+  return span > 0 ? start + fraction * span : start;
 }
 
 /** Fractional 0-based bar position of `sec` (inverse of {@link barPositionSec}). */
@@ -102,7 +114,12 @@ export function barPositionAt(grid: Grid, sec: number): number {
   const bar = barIndexAtSec(grid, sec);
   const start = barStartSec(grid, bar);
   const span = barStartSec(grid, bar + 1) - start;
-  return span > 0 ? bar + (sec - start) / span : bar;
+  // Rust returns the saturated bar for ±Inf sec (zero span there); a NaN
+  // sec propagates NaN in Rust, while TS returns the saturated bar itself
+  // (the first segment's start bar for NaN, see barIndexAtSec).
+  if (!(span > 0) || !Number.isFinite(sec)) return bar;
+  const position = bar + (sec - start) / span;
+  return Number.isNaN(position) ? bar : saturateBarIndex(position);
 }
 
 /** Start of line `index`: a timing override (S08) wins over the grid position. */
