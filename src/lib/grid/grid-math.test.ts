@@ -20,6 +20,7 @@ import {
   shiftTempoSegment,
   snapToBar,
   snapToBeat,
+  withBpm,
   withMeter,
   withSegmentBpm,
 } from './grid-math';
@@ -123,6 +124,18 @@ describe('grid-math', () => {
     const shifted = shiftGrid(segmented, 0.25);
     expect(shifted.tempoSegments[1]?.startSec).toBeCloseTo(8.75, 6);
     expect(barIndexStartSec(shifted, 4)).toBeCloseTo(8.75, 6);
+  });
+
+  it('rejects invalid bpm in withBpm like withSegmentBpm', () => {
+    for (const bpm of [0, -120, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(withBpm(grid, bpm)).toBe(grid);
+    }
+    const manual = withBpm(
+      { ...grid, tempoSegments: [{ startBar: 0, bpm: 120, startSec: 0.5 }] },
+      90,
+    );
+    expect(manual).toMatchObject({ bpm: 90, source: 'manual' });
+    expect(manual.tempoSegments).toEqual([]);
   });
 
   it('estimates BPM from taps with outlier rejection', () => {

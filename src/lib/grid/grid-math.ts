@@ -275,9 +275,11 @@ export function bpmFromTaps(tapTimesMs: readonly number[]): number | null {
 /**
  * Grid with a new tempo; the downbeat position is kept. A manual tempo
  * replaces the whole map with a constant tempo (S06b): detected segments
- * are discarded rather than silently rescaled.
+ * are discarded rather than silently rescaled. Non-finite or non-positive
+ * values leave the grid unchanged (like {@link withSegmentBpm}).
  */
 export function withBpm(grid: Grid, bpm: number): Grid {
+  if (!Number.isFinite(bpm) || bpm <= 0) return grid;
   return { ...grid, bpm, tempoSegments: [], source: 'manual' };
 }
 
