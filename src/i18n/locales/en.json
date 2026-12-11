@@ -913,6 +913,7 @@
     "failed": "Video export failed.",
     "unsupported": "This export needs an H.264/AAC encoder via WebCodecs, which this environment does not provide. The export stays disabled – try a device with a supported encoder.",
     "unsupportedLower": "The encoder does not support this resolution. Choose a lower resolution and try again – if that does not help, this device lacks a matching H.264/AAC encoder.",
+    "cappedAt": "This device supports at most {{resolution}} – the export uses that size.",
     "needsGrid": "The video needs a bar grid with timed lyrics.",
     "needsAudio": "Load a beat into the project first.",
     "filterName": "MP4 Video",

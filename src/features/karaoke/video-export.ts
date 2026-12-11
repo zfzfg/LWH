@@ -17,6 +17,30 @@ export const VIDEO_DIMENSIONS: Record<VideoExportResolution, { width: number; he
   p1080: { width: 1920, height: 1080 },
 };
 
+/** The offered resolutions, largest first (the probe/cap order). */
+export const VIDEO_EXPORT_RESOLUTION_LADDER: readonly VideoExportResolution[] = (
+  Object.keys(VIDEO_DIMENSIONS) as VideoExportResolution[]
+).sort((a, b) => VIDEO_DIMENSIONS[b].height - VIDEO_DIMENSIONS[a].height);
+
+/**
+ * Caps a requested resolution at the highest supported one: a selection
+ * above `maxResolution` exports at `maxResolution`, anything at or below
+ * it (and an unknown maximum) keeps the requested resolution.
+ */
+export function capVideoExportResolution(
+  requested: VideoExportResolution,
+  maxResolution: VideoExportResolution | null,
+): VideoExportResolution {
+  if (
+    maxResolution === null ||
+    VIDEO_EXPORT_RESOLUTION_LADDER.indexOf(requested) >=
+      VIDEO_EXPORT_RESOLUTION_LADDER.indexOf(maxResolution)
+  ) {
+    return requested;
+  }
+  return maxResolution;
+}
+
 /** Best audio bitrate of the export: AAC-LC at up to 320 kbit/s („sehr gut“). */
 export const VIDEO_AUDIO_BITRATE = 320_000;
 /**
@@ -226,28 +250,59 @@ export interface VideoExportSupport {
   supported: boolean;
   /** Best supported AAC bitrate in kbit/s (`null` when unsupported). */
   audioBitrateKbps: number | null;
+  /**
+   * Highest offered resolution this environment can encode, or `null` when
+   * the export is unsupported overall (no video size, or no AAC encoder).
+   */
+  maxResolution: VideoExportResolution | null;
 }
 
-/** Probes WebCodecs video + audio encode support (globals must exist). */
+/**
+ * Probes WebCodecs video + audio encode support (globals must exist). The
+ * offered sizes are tried largest first; the first size with a supported
+ * H.264 configuration is the export maximum, so an encoder that only
+ * handles sub-720p sizes still enables a capped export instead of locking
+ * the export out entirely.
+ */
 export async function probeVideoExportSupport(): Promise<VideoExportSupport> {
+  const unsupported: VideoExportSupport = {
+    supported: false,
+    audioBitrateKbps: null,
+    maxResolution: null,
+  };
   if (
     typeof globalThis.VideoEncoder === 'undefined' ||
     typeof globalThis.AudioEncoder === 'undefined' ||
     typeof globalThis.VideoFrame === 'undefined' ||
     typeof globalThis.AudioData === 'undefined'
   ) {
-    return { supported: false, audioBitrateKbps: null };
+    return unsupported;
   }
+  let maxResolution: VideoExportResolution | null = null;
+  for (const candidate of VIDEO_EXPORT_RESOLUTION_LADDER) {
+    const { width, height } = VIDEO_DIMENSIONS[candidate];
+    try {
+      await pickVideoConfig(width, height, 30, videoBitrate(width, height, 30), (config) =>
+        VideoEncoder.isConfigSupported(config),
+      );
+      maxResolution = candidate;
+      break;
+    } catch {
+      // No encoder configuration for this size – try the next smaller one.
+    }
+  }
+  if (maxResolution === null) return unsupported;
   try {
-    await pickVideoConfig(1280, 720, 30, videoBitrate(1280, 720, 30), (config) =>
-      VideoEncoder.isConfigSupported(config),
-    );
     const audioConfig = await pickAudioConfig(48_000, 2, (config) =>
       AudioEncoder.isConfigSupported(config),
     );
-    return { supported: true, audioBitrateKbps: Math.round((audioConfig.bitrate ?? 0) / 1000) };
+    return {
+      supported: true,
+      audioBitrateKbps: Math.round((audioConfig.bitrate ?? 0) / 1000),
+      maxResolution,
+    };
   } catch {
-    return { supported: false, audioBitrateKbps: null };
+    return unsupported;
   }
 }
 
@@ -259,7 +314,17 @@ export async function videoExportSupported(): Promise<boolean> {
 export async function exportKaraokeVideo(deps: KaraokeVideoEncodeDeps): Promise<Blob> {
   const { signal } = deps;
   throwIfAborted(signal);
-  if (!(await videoExportSupported())) {
+  // No blanket probe at one fixed size here: the requested size (already
+  // capped by the caller against the ladder probe) is checked by the
+  // pickVideoConfig/pickAudioConfig calls below, so an encoder that only
+  // handles sub-720p sizes can still encode a capped export. Only the
+  // missing-globals case needs this explicit guard.
+  if (
+    typeof globalThis.VideoEncoder === 'undefined' ||
+    typeof globalThis.AudioEncoder === 'undefined' ||
+    typeof globalThis.VideoFrame === 'undefined' ||
+    typeof globalThis.AudioData === 'undefined'
+  ) {
     throw new VideoExportUnsupportedError();
   }
   const bitrate = videoBitrate(deps.width, deps.height, deps.fps);
