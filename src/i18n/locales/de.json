@@ -1108,6 +1108,7 @@
     "description": "Anleitung zu LWH: Einstieg, Raster, Schreiben, Karaoke, Aufnahme, KI, Export, Portable und Updates.",
     "loading": "Anleitung wird geladen…",
     "failed": "Die Anleitung konnte nicht geladen werden. Sie liegt auch als USER_GUIDE im Programmordner.",
+    "retry": "Erneut",
     "close": "Schließen"
   }
 }
