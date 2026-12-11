@@ -153,6 +153,54 @@ describe('grid-math', () => {
     }
   });
 
+  it('maps exact bar and beat lines to themselves (floating-point lines)', () => {
+    // Regression: quotients at these lines land a few ulp below the integer,
+    // so the plain floor reported the previous bar/beat at the line itself.
+    const cases: { bpm: number; beatsPerBar: number; first: number; bar: number }[] = [
+      { bpm: 30, beatsPerBar: 2, first: 0.37, bar: 2 },
+      { bpm: 33, beatsPerBar: 2, first: 0, bar: 333 },
+      { bpm: 33, beatsPerBar: 2, first: 0, bar: 1000 },
+    ];
+    for (const c of cases) {
+      const g: Grid = {
+        ...grid,
+        bpm: c.bpm,
+        beatsPerBar: c.beatsPerBar,
+        firstDownbeatSec: c.first,
+      };
+      const at = barStartSec(g, c.bar);
+      expect(barIndexAtSec(g, at)).toBe(c.bar);
+      expect(positionAt(g, at)).toMatchObject({ barIndex: c.bar, beat: 1 });
+    }
+    const odd: Grid = { ...grid, bpm: 31, beatsPerBar: 2, firstDownbeatSec: 0 };
+    expect(beatIndexAtSec(odd, beatTimeSec(odd, 15))).toBe(15);
+  });
+
+  it('property: exact bar and beat lines round-trip for any tempo and meter', () => {
+    fc.assert(
+      fc.property(
+        fc.double({ min: 30, max: 320, noNaN: true }),
+        fc.constantFrom(2, 3, 4, 5, 6, 7, 12),
+        fc.double({ min: 0, max: 2, noNaN: true }),
+        fc.integer({ min: 0, max: 2000 }),
+        fc.nat(11),
+        (bpm, beatsPerBar, firstDownbeatSec, bar, beatInBarRaw) => {
+          const g: Grid = { ...grid, bpm, beatsPerBar, firstDownbeatSec, tempoSegments: [] };
+          const start = barStartSec(g, bar);
+          expect(barIndexAtSec(g, start)).toBe(bar);
+          const pos = positionAt(g, start);
+          expect(pos.barIndex).toBe(bar);
+          expect(pos.beat).toBe(1);
+          expect(pos.beatPhase).toBeCloseTo(0, 6);
+          expect(pos.barPhase).toBeCloseTo(0, 6);
+          const beat = bar * beatsPerBar + (beatInBarRaw % beatsPerBar);
+          expect(beatIndexAtSec(g, beatTimeSec(g, beat))).toBe(beat);
+        },
+      ),
+      { numRuns: 300 },
+    );
+  });
+
   it('estimates count-in length and clamps remaining beat display (S08)', () => {
     expect(countInSeconds(grid, 0.5, 1)).toBeCloseTo(2, 6);
     expect(countInSeconds(grid, 0.5, 2)).toBeCloseTo(4, 6);

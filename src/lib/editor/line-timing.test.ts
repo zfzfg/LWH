@@ -140,6 +140,19 @@ describe('line times', () => {
     );
   });
 
+  it('maps exact bar starts to their bar position (floating-point lines)', () => {
+    const cases: { bpm: number; firstDownbeatSec: number; bar: number }[] = [
+      { bpm: 30, firstDownbeatSec: 0.37, bar: 2 },
+      { bpm: 33, firstDownbeatSec: 0, bar: 333 },
+      { bpm: 33, firstDownbeatSec: 0, bar: 1000 },
+    ];
+    for (const c of cases) {
+      const odd: Grid = { ...constantGrid, beatsPerBar: 2, ...c };
+      expect(barPositionAt(odd, barStartSec(odd, c.bar))).toBe(c.bar);
+      expect(barPositionAt(odd, barPositionSec(odd, c.bar + 0.5))).toBeCloseTo(c.bar + 0.5, 9);
+    }
+  });
+
   it('barPositionSec interpolates within a bar', () => {
     expect(barPositionSec(constantGrid, 2.5)).toBeCloseTo(
       (barStartSec(constantGrid, 2) + barStartSec(constantGrid, 3)) / 2,

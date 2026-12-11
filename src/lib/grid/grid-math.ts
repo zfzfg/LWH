@@ -11,6 +11,10 @@ import {
 export const MIN_BPM = 30;
 export const MAX_BPM = 320;
 const MIN_SEGMENT_GAP_SEC = 0.05;
+// Quotients at exact bar/beat lines can land a few ulp below the integer
+// (e.g. bar 2 at 30 BPM in 2/4 from 0.37 s), so floors gain this tolerance
+// in bar/beat units (~ns) to keep time↔bar↔beat round-trips exact there.
+const LINE_EPSILON = 1e-9;
 
 function clampBpm(bpm: number): number {
   const clamped = Math.min(MAX_BPM, Math.max(MIN_BPM, bpm));
@@ -102,7 +106,7 @@ export function barIndexAtSec(grid: Grid, sec: number): number {
   const seg = segments[index] ?? { startBar: 0, bpm: grid.bpm, startSec: grid.firstDownbeatSec };
   const barDur = grid.beatsPerBar * (60 / seg.bpm);
   if (!(barDur > 0)) return seg.startBar;
-  const bar = seg.startBar + Math.floor((sec - seg.startSec) / barDur);
+  const bar = seg.startBar + Math.floor((sec - seg.startSec) / barDur + LINE_EPSILON);
   const next = segments[index + 1];
   return next && sec < next.startSec ? Math.min(bar, next.startBar - 1) : bar;
 }
@@ -125,7 +129,7 @@ export function beatIndexAtSec(grid: Grid, sec: number): number {
   const bar = barIndexAtSec(grid, sec);
   const unit = barSpanSec(grid, bar) / grid.beatsPerBar;
   if (!(unit > 0)) return bar * grid.beatsPerBar;
-  const inBar = Math.floor((sec - barStartSec(grid, bar)) / unit);
+  const inBar = Math.floor((sec - barStartSec(grid, bar)) / unit + LINE_EPSILON);
   const clamped = Math.min(grid.beatsPerBar - 1, Math.max(0, inBar));
   return bar * grid.beatsPerBar + clamped;
 }
@@ -137,7 +141,10 @@ export function positionAt(grid: Grid, sec: number): GridPosition {
   const barDur = barSpanSec(grid, barIndex);
   const unit = barDur / grid.beatsPerBar;
   const inBar = sec - barStart;
-  const beatIndex = Math.min(grid.beatsPerBar - 1, Math.max(0, Math.floor(inBar / unit)));
+  const beatIndex = Math.min(
+    grid.beatsPerBar - 1,
+    Math.max(0, Math.floor(inBar / unit + LINE_EPSILON)),
+  );
   const seg = tempoSegmentAtBar(grid, barIndex);
   return {
     preRoll: sec < grid.firstDownbeatSec,
