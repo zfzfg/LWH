@@ -607,6 +607,16 @@ function PreciseAnalysisSection() {
   const [status, setStatus] = useState<MlStatus | null>(null);
   const [progress, setProgress] = useState<Partial<Record<MlModelVariant, number>>>({});
   const [feedback, setFeedback] = useState<Partial<Record<MlModelVariant, MlFeedback>>>({});
+  // Focus restoration for the model cards: the action button (Download /
+  // Cancel / Remove) is replaced whenever the card state flips, and the
+  // focused button unmounting drops keyboard focus to the body. Remember the
+  // card whose action button last had focus; when its state flips and focus
+  // was actually lost, move it to the replacement action button of the same
+  // card (or to the model name when there is no available action button).
+  const cardRefs = useRef<Partial<Record<MlModelVariant, HTMLLIElement | null>>>({});
+  const modelNameRefs = useRef<Partial<Record<MlModelVariant, HTMLSpanElement | null>>>({});
+  const focusedVariantRef = useRef<MlModelVariant | null>(null);
+  const previousBranchRef = useRef<Partial<Record<MlModelVariant, string>>>({});
 
   useEffect(() => {
     let active = true;
@@ -620,6 +630,43 @@ function PreciseAnalysisSection() {
       active = false;
     };
   }, [backend]);
+
+  useEffect(() => {
+    if (!status) return;
+    let restoreVariant: MlModelVariant | null = null;
+    for (const model of status.models) {
+      const branch =
+        model.downloading || progress[model.variant] !== undefined
+          ? 'downloading'
+          : model.installed
+            ? 'installed'
+            : 'idle';
+      const previous = previousBranchRef.current[model.variant];
+      previousBranchRef.current[model.variant] = branch;
+      if (
+        previous !== undefined &&
+        previous !== branch &&
+        focusedVariantRef.current === model.variant
+      ) {
+        restoreVariant = model.variant;
+      }
+    }
+    if (restoreVariant === null) return;
+    focusedVariantRef.current = null;
+    // Only move focus when it was actually lost with the unmounted button –
+    // never steal it from wherever the user went in the meantime.
+    const activeElement = document.activeElement;
+    if (activeElement !== null && activeElement !== document.body && activeElement.isConnected) {
+      return;
+    }
+    const button = cardRefs.current[restoreVariant]?.querySelector('button');
+    if (button instanceof HTMLButtonElement && !button.disabled) {
+      focusedVariantRef.current = restoreVariant;
+      button.focus();
+    } else {
+      modelNameRefs.current[restoreVariant]?.focus();
+    }
+  }, [progress, status]);
 
   const megabytes = (bytes: number) =>
     t('units.megabytes', {
@@ -744,10 +791,21 @@ function PreciseAnalysisSection() {
             return (
               <li
                 key={model.variant}
+                ref={(element) => {
+                  cardRefs.current[model.variant] = element;
+                }}
                 className="flex flex-col gap-2 rounded-panel border border-line bg-raised p-3"
               >
                 <div className="flex items-baseline justify-between gap-3">
-                  <span className="text-body font-semibold text-fg-1">{name}</span>
+                  <span
+                    ref={(element) => {
+                      modelNameRefs.current[model.variant] = element;
+                    }}
+                    tabIndex={-1}
+                    className="text-body font-semibold text-fg-1"
+                  >
+                    {name}
+                  </span>
                   <span
                     aria-live="polite"
                     className={cn(
@@ -787,6 +845,9 @@ function PreciseAnalysisSection() {
                     <Button
                       size="sm"
                       aria-label={t('settings.audio.ml.cancelNamed', { name })}
+                      onFocus={() => {
+                        focusedVariantRef.current = model.variant;
+                      }}
                       onClick={() => {
                         void backend.mlCancelInstall(model.variant);
                       }}
@@ -801,6 +862,9 @@ function PreciseAnalysisSection() {
                         size="sm"
                         variant="destructive"
                         aria-label={t('settings.audio.ml.removeNamed', { name })}
+                        onFocus={() => {
+                          focusedVariantRef.current = model.variant;
+                        }}
                         onClick={() => {
                           void backend
                             .mlRemoveModel(model.variant)
@@ -820,6 +884,9 @@ function PreciseAnalysisSection() {
                       <Button
                         size="sm"
                         disabled={!supported}
+                        onFocus={() => {
+                          focusedVariantRef.current = model.variant;
+                        }}
                         aria-label={t('settings.audio.ml.installNamed', {
                           name,
                           size: megabytes(model.bytes),
@@ -973,6 +1040,11 @@ function ProviderRow({
   const [dragTemperature, setDragTemperature] = useState<number | null>(null);
   const temperature = dragTemperature ?? provider.temperature;
   const needsKey = AI_PROVIDER_PRESETS[provider.kind].needsKey;
+  // Accessible names only: every provider card repeats the same field labels,
+  // so qualify them with the provider name (the kind when unnamed) to keep
+  // screen-reader form/navigation lists unambiguous. Visible labels stay put.
+  const providerName = provider.name.trim() || t(`settings.ai.kinds.${provider.kind}`);
+  const fieldLabel = (field: string) => t('settings.ai.fieldNamed', { field, name: providerName });
   const modelHint = AI_PROVIDER_TEMPLATES.find(
     (template) => template.kind === provider.kind && template.baseUrl === provider.baseUrl,
   )?.modelHint;
@@ -1049,6 +1121,7 @@ function ProviderRow({
         <span className="flex min-w-0 flex-col gap-1">
           <DraftInput
             id={`ai-base-${provider.id}`}
+            aria-label={fieldLabel(t('settings.ai.baseUrl'))}
             value={provider.baseUrl}
             onCommit={(baseUrl) => {
               onUpdate({ baseUrl });
@@ -1067,7 +1140,7 @@ function ProviderRow({
         <span className="flex min-w-0 flex-col gap-1.5">
           <span className="flex items-center gap-1.5">
             <Combobox
-              label={t('settings.ai.model')}
+              label={fieldLabel(t('settings.ai.model'))}
               value={provider.model}
               onValueChange={(model) => {
                 onUpdate({ model });
@@ -1206,6 +1279,7 @@ function ProviderRow({
           <span className="flex items-center gap-1">
             <Input
               id={`ai-key-${provider.id}`}
+              aria-label={fieldLabel(t('settings.ai.apiKey'))}
               type="password"
               autoComplete="off"
               value={keyDraft}
