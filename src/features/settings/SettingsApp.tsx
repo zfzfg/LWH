@@ -1597,19 +1597,22 @@ export function SettingsApp() {
         {/* Centered column: wide windows get a readable width instead of a
             narrow strip at the left edge or lines stretched edge to edge. */}
         <div className="mx-auto w-full max-w-4xl px-5 py-6 sm:px-7">
-          <TabsPrimitive.Content value="general" className="outline-none">
+          {/* No `outline-none` here: it sits in the utilities layer and would
+              override the global `:focus-visible` ring (base layer), leaving
+              the Radix tab panel (tabIndex 0) without visible focus. */}
+          <TabsPrimitive.Content value="general">
             <GeneralPane />
           </TabsPrimitive.Content>
-          <TabsPrimitive.Content value="editor" className="outline-none">
+          <TabsPrimitive.Content value="editor">
             <EditorPane />
           </TabsPrimitive.Content>
-          <TabsPrimitive.Content value="audio" className="outline-none">
+          <TabsPrimitive.Content value="audio">
             <AudioPane />
           </TabsPrimitive.Content>
-          <TabsPrimitive.Content value="ai" className="outline-none">
+          <TabsPrimitive.Content value="ai">
             <AiPane />
           </TabsPrimitive.Content>
-          <TabsPrimitive.Content value="updates" className="outline-none">
+          <TabsPrimitive.Content value="updates">
             <UpdatesPane />
           </TabsPrimitive.Content>
         </div>

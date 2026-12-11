@@ -80,6 +80,19 @@ describe('settings window', () => {
     });
   });
 
+  it('shows keyboard focus on the tab panel', async () => {
+    const user = userEvent.setup();
+    await renderSettings();
+    const panel = screen.getByRole('tabpanel');
+    // `outline-none` (utilities layer) would override the global
+    // `:focus-visible` ring from the base layer, leaving the panel stop
+    // invisible to keyboard users.
+    expect(panel).not.toHaveClass('outline-none');
+    screen.getByRole('tab', { name: 'General' }).focus();
+    await user.keyboard('{Tab}');
+    expect(panel).toHaveFocus();
+  });
+
   it('closes with Escape', async () => {
     const user = userEvent.setup();
     const backend = await renderSettings();
