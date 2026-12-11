@@ -7,6 +7,7 @@ import { TooltipProvider } from '@/components/ui/Tooltip';
 import { BackendContext, DEFAULT_SETTINGS } from '@/lib/backend';
 import { MockBackend } from '@/lib/backend/mock-backend';
 import { createDemoProject } from '@/lib/demo/demo-project';
+import { currentPlatform } from '@/lib/platform';
 import type { Project } from '@/lib/project/types';
 import { executeCommand } from '@/lib/shortcuts/command-bus';
 import { resetAudioState, seekAudioPreview, useAudioStore } from '@/store/audioStore';
@@ -51,6 +52,27 @@ const view = (index: number) => {
   if (!v) throw new Error(`no editor for section ${String(index)}`);
   return v;
 };
+
+/** Replaces a section editor's whole text through the normal doc-change path. */
+function setLyrics(v: ReturnType<typeof view>, text: string): void {
+  act(() => {
+    v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: text } });
+  });
+}
+
+/** Focuses the editor and puts the caret at `column` of the 0-based `line`. */
+function placeCursor(v: ReturnType<typeof view>, line: number, column: number): void {
+  act(() => {
+    v.focus();
+    v.dispatch({ selection: { anchor: v.state.doc.line(line + 1).from + column } });
+  });
+}
+
+/** Mod key (Ctrl off macOS, Cmd on macOS) for duplicate-line events. */
+function modKeyEvent(): { ctrlKey: boolean; metaKey: boolean } {
+  const mac = currentPlatform() === 'macos';
+  return { ctrlKey: !mac, metaKey: mac };
+}
 
 beforeEach(() => {
   resetAudioState();
@@ -305,6 +327,146 @@ describe('LyricsEditor (S07)', () => {
     await user.click(screen.getByRole('button', { name: 'Options for Strophe 1' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Reset Line Starts' }));
     expect(project().sections[1]?.timing).toEqual([]);
+  });
+
+  it('moves the cursor line down and up with Alt+Arrow, keeping the column', () => {
+    renderEditor();
+    const verse = view(1);
+    setLyrics(verse, 'eins\nzwei\ndrei');
+    placeCursor(verse, 0, 2);
+    // Handled keys are prevented by the editor (fireEvent reports false).
+    expect(
+      fireEvent.keyDown(verse.contentDOM, { key: 'ArrowDown', code: 'ArrowDown', altKey: true }),
+    ).toBe(false);
+    expect(verse.state.doc.toString()).toBe('zwei\neins\ndrei');
+    expect(project().sections[1]?.lyrics).toBe('zwei\neins\ndrei');
+    expect(verse.state.selection.main.head).toBe(verse.state.doc.line(2).from + 2);
+
+    expect(
+      fireEvent.keyDown(verse.contentDOM, { key: 'ArrowUp', code: 'ArrowUp', altKey: true }),
+    ).toBe(false);
+    expect(verse.state.doc.toString()).toBe('eins\nzwei\ndrei');
+    expect(project().sections[1]?.lyrics).toBe('eins\nzwei\ndrei');
+    expect(verse.state.selection.main.head).toBe(verse.state.doc.line(1).from + 2);
+  });
+
+  it('leaves the text untouched on the first line with Alt+ArrowUp and the last with Alt+ArrowDown', () => {
+    renderEditor();
+    const verse = view(1);
+    setLyrics(verse, 'eins\nzwei\ndrei');
+    placeCursor(verse, 0, 1);
+    // Unhandled: the key stays with the browser/editor defaults.
+    expect(
+      fireEvent.keyDown(verse.contentDOM, { key: 'ArrowUp', code: 'ArrowUp', altKey: true }),
+    ).toBe(true);
+    expect(verse.state.doc.toString()).toBe('eins\nzwei\ndrei');
+
+    placeCursor(verse, 2, 1);
+    expect(
+      fireEvent.keyDown(verse.contentDOM, { key: 'ArrowDown', code: 'ArrowDown', altKey: true }),
+    ).toBe(true);
+    expect(verse.state.doc.toString()).toBe('eins\nzwei\ndrei');
+    expect(project().sections[1]?.lyrics).toBe('eins\nzwei\ndrei');
+  });
+
+  it('duplicates the cursor line with Mod+D and keeps the cursor on the original', () => {
+    renderEditor();
+    const verse = view(1);
+    setLyrics(verse, 'eins\nzwei\ndrei');
+    placeCursor(verse, 1, 2);
+    expect(fireEvent.keyDown(verse.contentDOM, { key: 'd', code: 'KeyD', ...modKeyEvent() })).toBe(
+      false,
+    );
+    expect(verse.state.doc.toString()).toBe('eins\nzwei\nzwei\ndrei');
+    expect(project().sections[1]?.lyrics).toBe('eins\nzwei\nzwei\ndrei');
+    // VS Code behaviour: the caret stays on the original line.
+    expect(verse.state.selection.main.head).toBe(verse.state.doc.line(2).from + 2);
+  });
+
+  it('offers move and duplicate in the line menu with correct disabled states', async () => {
+    const user = userEvent.setup();
+    renderEditor();
+    const verse = view(1);
+    setLyrics(verse, 'eins\nzwei\ndrei');
+    placeCursor(verse, 0, 1);
+    fireEvent.keyDown(verse.contentDOM, { key: 'F10', shiftKey: true });
+    const upItem = await screen.findByRole('menuitem', { name: /Move Line Up/ });
+    expect(upItem).toHaveAttribute('aria-disabled', 'true');
+    const downItem = screen.getByRole('menuitem', { name: /Move Line Down/ });
+    expect(downItem).not.toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitem', { name: /Duplicate Line/ })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await user.click(downItem);
+    expect(verse.state.doc.toString()).toBe('zwei\neins\ndrei');
+    expect(project().sections[1]?.lyrics).toBe('zwei\neins\ndrei');
+
+    // On the last line, moving down is disabled and duplicate still works.
+    placeCursor(verse, 2, 0);
+    fireEvent.keyDown(verse.contentDOM, { key: 'F10', shiftKey: true });
+    const downItem2 = await screen.findByRole('menuitem', { name: /Move Line Down/ });
+    expect(downItem2).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('menuitem', { name: /Move Line Up/ })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    await user.click(screen.getByRole('menuitem', { name: /Duplicate Line/ }));
+    expect(verse.state.doc.toString()).toBe('zwei\neins\ndrei\ndrei');
+    expect(project().sections[1]?.lyrics).toBe('zwei\neins\ndrei\ndrei');
+  });
+
+  it('moves timing overrides with their lines and does not inherit them on duplicate', () => {
+    renderEditor();
+    const verse = view(1);
+    setLyrics(verse, 'eins\nzwei\ndrei');
+    act(() => {
+      useProjectStore.getState().setSectionLyrics(sectionId(1), 'eins\nzwei\ndrei', [
+        { line: 1, startSec: 12.5 },
+        { line: 2, startSec: 20 },
+      ]);
+    });
+    placeCursor(verse, 1, 1);
+    fireEvent.keyDown(verse.contentDOM, { key: 'ArrowDown', code: 'ArrowDown', altKey: true });
+    expect(verse.state.doc.toString()).toBe('eins\ndrei\nzwei');
+    // Both overrides swap along with their lines.
+    expect(project().sections[1]?.timing).toEqual([
+      { line: 1, startSec: 20 },
+      { line: 2, startSec: 12.5 },
+    ]);
+
+    // Duplicating „zwei“ (caret line 2) must not copy its override to the copy.
+    fireEvent.keyDown(verse.contentDOM, { key: 'd', code: 'KeyD', ...modKeyEvent() });
+    expect(verse.state.doc.toString()).toBe('eins\ndrei\nzwei\nzwei');
+    expect(project().sections[1]?.timing).toEqual([
+      { line: 1, startSec: 20 },
+      { line: 2, startSec: 12.5 },
+    ]);
+
+    // Moving the caret line back up swaps the overrides again.
+    fireEvent.keyDown(verse.contentDOM, { key: 'ArrowUp', code: 'ArrowUp', altKey: true });
+    expect(verse.state.doc.toString()).toBe('eins\nzwei\ndrei\nzwei');
+    expect(project().sections[1]?.timing).toEqual([
+      { line: 1, startSec: 12.5 },
+      { line: 2, startSec: 20 },
+    ]);
+  });
+
+  it('undoes a line move in a single step', async () => {
+    renderEditor();
+    const verse = view(1);
+    setLyrics(verse, 'eins\nzwei\ndrei');
+    placeCursor(verse, 0, 0);
+    fireEvent.keyDown(verse.contentDOM, { key: 'ArrowDown', code: 'ArrowDown', altKey: true });
+    expect(verse.state.doc.toString()).toBe('zwei\neins\ndrei');
+    act(() => {
+      verse.focus();
+      executeCommand('edit.undo', 'menu');
+    });
+    await waitFor(() => {
+      expect(verse.state.doc.toString()).toBe('eins\nzwei\ndrei');
+    });
+    expect(project().sections[1]?.lyrics).toBe('eins\nzwei\ndrei');
   });
 
   it('announces bar and syllables of the caret line to screen readers (B19, S13b)', async () => {

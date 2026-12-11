@@ -1,5 +1,11 @@
 import { history } from '@codemirror/commands';
-import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state';
+import {
+  Annotation,
+  Compartment,
+  EditorSelection,
+  EditorState,
+  Transaction,
+} from '@codemirror/state';
 import { EditorView, keymap, placeholder, type KeyBinding } from '@codemirror/view';
 import { memo, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -19,6 +25,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/DropdownMenu';
 import { playFrom, seekAudio } from '@/store/audioStore';
@@ -27,7 +34,9 @@ import { useProjectStore } from '@/store/projectStore';
 import { useRhymeStore } from '@/store/rhymeStore';
 import { useSetting } from '@/store/settingsStore';
 import { nudgeLineTiming, removeLineOverride } from '@/store/timing-actions';
+import { formatAccelerator, parseAccelerator } from '@/lib/shortcuts/accelerator';
 import { useCommand } from '@/lib/shortcuts/command-bus';
+import { keyLabels } from '@/lib/shortcuts/format';
 import { mapTimingThroughChanges } from './cm/timing-follow';
 import { editorKeymap } from './cm/editor-keymap';
 import { focusSectionEditor, registerEditor } from './cm/editor-registry';
@@ -98,6 +107,75 @@ export function minimalChange(
     endTo--;
   }
   return { from: start, to: endFrom, insert: to.slice(start, endTo) };
+}
+
+/**
+ * Swaps the 0-based `lineIndex` with its neighbour above (`direction` -1)
+ * or below (1) in a single dispatch (one undo step). Selection positions on
+ * either line follow their text, keeping their column; positions elsewhere
+ * are untouched because the swap preserves the total length. Returns false
+ * without dispatching on the first/last line. Single-line scope: with a
+ * multi-line selection only the head line moves (positions on the neighbour
+ * line follow that line's text down/up).
+ */
+export function moveLineBy(view: EditorView, lineIndex: number, direction: -1 | 1): boolean {
+  const { state } = view;
+  const doc = state.doc;
+  const targetIndex = lineIndex + direction;
+  if (lineIndex < 0 || lineIndex >= doc.lines || targetIndex < 0 || targetIndex >= doc.lines) {
+    return false;
+  }
+  const upper = doc.line(Math.min(lineIndex, targetIndex) + 1);
+  const lower = doc.line(Math.max(lineIndex, targetIndex) + 1);
+  const swapPos = (pos: number): number => {
+    if (pos >= upper.from && pos <= upper.to) {
+      // Upper text moves below the lower text.
+      return upper.from + lower.length + 1 + (pos - upper.from);
+    }
+    if (pos > upper.to && pos <= lower.to) {
+      // Lower text moves to the top of the swapped range.
+      return upper.from + (pos - lower.from);
+    }
+    return pos;
+  };
+  const selection = EditorSelection.create(
+    state.selection.ranges.map((range) =>
+      EditorSelection.range(swapPos(range.anchor), swapPos(range.head)),
+    ),
+    state.selection.mainIndex,
+  );
+  view.dispatch({
+    changes: {
+      from: upper.from,
+      to: lower.to,
+      insert: `${lower.text}${state.lineBreak}${upper.text}`,
+    },
+    selection,
+    scrollIntoView: true,
+  });
+  return true;
+}
+
+/**
+ * Inserts a copy of the 0-based `lineIndex` directly below it in a single
+ * dispatch. The selection maps through the insert with assoc -1, so the
+ * caret stays on the original line (VS Code behaviour) while later ranges
+ * shift down. Returns false for an out-of-range line.
+ */
+export function duplicateLineAt(view: EditorView, lineIndex: number): boolean {
+  const { state } = view;
+  if (lineIndex < 0 || lineIndex >= state.doc.lines) return false;
+  const line = state.doc.line(lineIndex + 1);
+  const changes = state.changes({
+    from: line.to,
+    insert: `${state.lineBreak}${line.text}`,
+  });
+  view.dispatch({
+    changes,
+    selection: state.selection.map(changes, -1),
+    scrollIntoView: true,
+  });
+  return true;
 }
 
 /** True when the cursor is on the first/last visual row of the editor. */
@@ -388,6 +466,25 @@ export const SectionEditor = memo(function SectionEditor({
       { key: 'ArrowDown', run: (view) => goToNeighbour('next', view) },
       { key: 'ArrowUp', run: (view) => goToNeighbour('previous', view) },
       {
+        // Move/duplicate the cursor line. These run before the CM defaults
+        // (Alt+Arrow there is moveLineUp/Down with block semantics, and
+        // Mod-D is unbound); Ctrl/Meta+Alt+Arrow stays with the app's
+        // section jump because key matching is modifier-exact.
+        key: 'Alt-ArrowUp',
+        run: (view) =>
+          moveLineBy(view, view.state.doc.lineAt(view.state.selection.main.head).number - 1, -1),
+      },
+      {
+        key: 'Alt-ArrowDown',
+        run: (view) =>
+          moveLineBy(view, view.state.doc.lineAt(view.state.selection.main.head).number - 1, 1),
+      },
+      {
+        key: 'Mod-d',
+        run: (view) =>
+          duplicateLineAt(view, view.state.doc.lineAt(view.state.selection.main.head).number - 1),
+      },
+      {
         // Keyboard path to the gutter's timing menu (§3.8: every context action
         // is also reachable without a pointer).
         key: 'Shift-F10',
@@ -660,6 +757,19 @@ export const SectionEditor = memo(function SectionEditor({
 
   const menuLine = lineMenu?.line ?? 0;
   const hasOverride = section.timing.some((x) => x.line === menuLine);
+  const menuLineCount = section.lyrics.split('\n').length;
+  const shortcutLabels = keyLabels();
+  const moveUpShortcut = formatAccelerator(parseAccelerator('Alt+Up'), platform, shortcutLabels);
+  const moveDownShortcut = formatAccelerator(
+    parseAccelerator('Alt+Down'),
+    platform,
+    shortcutLabels,
+  );
+  const duplicateShortcut = formatAccelerator(
+    parseAccelerator(platform === 'macos' ? 'Cmd+D' : 'Ctrl+D'),
+    platform,
+    shortcutLabels,
+  );
   const closeMenu = (open: boolean) => {
     if (open) return;
     setLineMenu(null);
@@ -743,6 +853,36 @@ export const SectionEditor = memo(function SectionEditor({
             }}
           >
             {t('timing.removeOverride')}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            disabled={menuLine <= 0}
+            onSelect={() => {
+              const view = viewRef.current;
+              if (view) moveLineBy(view, menuLine, -1);
+            }}
+          >
+            {t('timing.moveLineUp')}
+            <DropdownMenuShortcut>{moveUpShortcut}</DropdownMenuShortcut>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={menuLine >= menuLineCount - 1}
+            onSelect={() => {
+              const view = viewRef.current;
+              if (view) moveLineBy(view, menuLine, 1);
+            }}
+          >
+            {t('timing.moveLineDown')}
+            <DropdownMenuShortcut>{moveDownShortcut}</DropdownMenuShortcut>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => {
+              const view = viewRef.current;
+              if (view) duplicateLineAt(view, menuLine);
+            }}
+          >
+            {t('timing.duplicateLine')}
+            <DropdownMenuShortcut>{duplicateShortcut}</DropdownMenuShortcut>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
