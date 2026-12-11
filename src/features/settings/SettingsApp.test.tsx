@@ -487,8 +487,13 @@ describe('precise analysis (ML) settings (S14)', () => {
   it('shows a disabled, explained state in builds without the ml feature', async () => {
     await renderSettings(new MockBackend({ ...audioPane, mlSupported: false }));
     expect(await screen.findByText(/does not include the ML analysis/)).toBeInTheDocument();
-    expect(screen.getByRole('switch', { name: 'Use Precise Analysis' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Download (10.6 MB)' })).toBeDisabled();
+    const toggle = screen.getByRole('switch', { name: 'Use Precise Analysis' });
+    expect(toggle).toBeDisabled();
+    // The disabled reason must reach assistive tech, not only sighted users.
+    expect(toggle).toHaveAccessibleDescription(/does not include the ML analysis/);
+    const download = screen.getByRole('button', { name: 'Download (10.6 MB)' });
+    expect(download).toBeDisabled();
+    expect(download).toHaveAccessibleDescription(/does not include the ML analysis/);
     expect(screen.getByRole('radio', { name: 'small0 · Fast' })).toBeDisabled();
   });
 

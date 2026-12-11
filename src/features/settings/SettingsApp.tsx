@@ -667,7 +667,10 @@ function PreciseAnalysisSection() {
       </div>
 
       {status && !supported && (
-        <p className="max-w-xl rounded-panel bg-fill-subtle p-3 text-footnote text-fg-2">
+        <p
+          id="settings-ml-unsupported"
+          className="max-w-xl rounded-panel bg-fill-subtle p-3 text-footnote text-fg-2"
+        >
           {t('settings.audio.ml.unsupported')}
         </p>
       )}
@@ -678,7 +681,7 @@ function PreciseAnalysisSection() {
             id="settings-ml-enabled"
             checked={enabled && supported}
             disabled={!supported}
-            aria-describedby="settings-ml-enabled-hint"
+            aria-describedby={supported ? 'settings-ml-enabled-hint' : 'settings-ml-unsupported'}
             onCheckedChange={(checked) => {
               save({ mlAnalysisEnabled: checked });
             }}
@@ -794,6 +797,7 @@ function PreciseAnalysisSection() {
                       <Button
                         size="sm"
                         disabled={!supported}
+                        aria-describedby={supported ? undefined : 'settings-ml-unsupported'}
                         onClick={() => {
                           install(model.variant, model.bytes);
                         }}
