@@ -274,7 +274,9 @@ impl Grid {
         let seg = &segments[idx];
         let dur = self.bar_duration_for_bpm(seg.bpm);
         if dur <= 0.0 {
-            return 0;
+            // Zero-length bars (infinite BPM only): stay at the governing
+            // segment's first bar, like the frontend `barIndexAtSec`.
+            return i64::from(seg.start_bar);
         }
         let rel = (sec - seg.start_sec) / dur + LINE_EPSILON;
         #[allow(clippy::cast_possible_truncation)]
@@ -1298,6 +1300,20 @@ mod tests {
         assert_eq!(grid.beat_index_at_sec(at - bar_dur * 0.001), 3);
         let beat_at = grid.beat_time_sec(5);
         assert_eq!(grid.beat_index_at_sec(beat_at - bar_dur * 0.001), 4);
+    }
+
+    #[test]
+    fn bar_index_at_sec_with_infinite_segment_bpm_returns_segment_start_bar() {
+        // BPM = infinity makes the bar duration zero (only reachable with
+        // an out-of-contract infinite tempo): like the frontend
+        // (`barIndexAtSec`), the position stays at the governing segment's
+        // first bar instead of jumping back to bar 0.
+        let mut grid = grid_with_segments();
+        grid.tempo_segments[1].bpm = f64::INFINITY;
+        assert_eq!(grid.bar_index_at_sec(15.0), 7);
+        assert_eq!(grid.bar_index_at_sec(20.0), 8);
+        let constant = constant_grid(f64::INFINITY, 4, 0.5);
+        assert_eq!(constant.bar_index_at_sec(10.0), 0);
     }
 
     #[test]

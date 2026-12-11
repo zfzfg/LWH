@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { barIndexAtSec } from '@/lib/grid/grid-math';
 import { barSeconds, barSecondsAt, barStartSec, type Grid } from './types';
 
 const baseGrid: Grid = {
@@ -39,5 +40,23 @@ describe('bar duration guards (mirror of Rust bar_duration_for_bpm)', () => {
     expect(barSecondsAt(baseGrid, 3)).toBeCloseTo(2, 9);
     expect(barStartSec(baseGrid, 2)).toBeCloseTo(4.5, 9);
     expect(barStartSec(baseGrid, -1)).toBeCloseTo(-1.5, 9);
+  });
+});
+
+describe('zero-length bars (BPM infinity)', () => {
+  it('barIndexAtSec stays at the governing segment start bar', () => {
+    // Only reachable with an infinite segment BPM (bar duration 0): the
+    // position stays inside its segment instead of jumping to bar 0.
+    const segmented: Grid = {
+      ...baseGrid,
+      tempoSegments: [
+        { startBar: 0, bpm: 120, startSec: 0.5 },
+        { startBar: 4, bpm: Number.POSITIVE_INFINITY, startSec: 8.5 },
+      ],
+    };
+    expect(barIndexAtSec(segmented, 20)).toBe(4);
+    expect(barIndexAtSec(segmented, 7.0)).toBe(3);
+    const constant: Grid = { ...baseGrid, bpm: Number.POSITIVE_INFINITY };
+    expect(barIndexAtSec(constant, 10)).toBe(0);
   });
 });
