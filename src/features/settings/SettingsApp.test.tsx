@@ -654,6 +654,64 @@ describe('precise analysis (ML) settings (S14)', () => {
     expect((await backend.mlStatus()).models[1]?.installed).toBe(false);
   });
 
+  it('restores focus to the Download button when a download is cancelled', async () => {
+    // Regression: the focused Cancel button unmounts when the download ends,
+    // which dropped keyboard focus to the document body.
+    const user = userEvent.setup();
+    const backend = await renderSettings(new MockBackend({ ...audioPane, mlDownloadStepMs: 40 }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Download (83.2 MB) – Beat This! final0' }),
+    );
+    const cancel = await screen.findByRole('button', { name: 'Cancel – Beat This! final0' });
+    cancel.focus();
+    await user.click(cancel);
+    const download = await screen.findByRole('button', {
+      name: 'Download (83.2 MB) – Beat This! final0',
+    });
+    await waitFor(() => {
+      expect(download).toHaveFocus();
+    });
+    expect(document.activeElement).toBe(download);
+    expect(backend.calls).toContain('mlCancelInstall:final0');
+  });
+
+  it('restores focus to the Download button when an installed model is removed', async () => {
+    // Regression: the focused Remove button unmounts after removal, which
+    // dropped keyboard focus to the document body.
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({ ...audioPane, mlInstalled: ['small0'] }),
+    );
+    const remove = await screen.findByRole('button', { name: 'Remove – Beat This! small0' });
+    remove.focus();
+    await user.click(remove);
+    const download = await screen.findByRole('button', {
+      name: 'Download (10.6 MB) – Beat This! small0',
+    });
+    await waitFor(() => {
+      expect(download).toHaveFocus();
+    });
+    expect(document.activeElement).toBe(download);
+    expect((await backend.mlStatus()).models[0]?.installed).toBe(false);
+  });
+
+  it('restores focus to the Remove button when a download finishes', async () => {
+    // Same regression on the completion swap: the focused Cancel button
+    // unmounts and the Remove button appears in its place.
+    const user = userEvent.setup();
+    await renderSettings(new MockBackend({ ...audioPane, mlDownloadStepMs: 40 }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Download (10.6 MB) – Beat This! small0' }),
+    );
+    const cancel = await screen.findByRole('button', { name: 'Cancel – Beat This! small0' });
+    cancel.focus();
+    const remove = await screen.findByRole('button', { name: 'Remove – Beat This! small0' });
+    await waitFor(() => {
+      expect(remove).toHaveFocus();
+    });
+    expect(document.activeElement).toBe(remove);
+  });
+
   it('reports a checksum failure next to the model', async () => {
     const user = userEvent.setup();
     await renderSettings(
