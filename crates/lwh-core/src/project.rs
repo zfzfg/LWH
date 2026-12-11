@@ -178,10 +178,17 @@ impl Grid {
 
     /// Segment governing `bar` (greatest `start_bar` ≤ `bar`).
     pub fn segment_at_bar(&self, bar: u32) -> TempoSegment {
+        self.segment_at_bar_wide(i64::from(bar))
+    }
+
+    /// Wide variant of [`Grid::segment_at_bar`] for `i64` bars beyond
+    /// `u32::MAX` (section ends near the limit): every segment qualifies,
+    /// so the last segment governs instead of truncating the bar.
+    fn segment_at_bar_wide(&self, bar: i64) -> TempoSegment {
         let segments = self.segments();
         let mut best: Option<&TempoSegment> = None;
         for seg in &segments {
-            if seg.start_bar <= bar {
+            if i64::from(seg.start_bar) <= bar {
                 best = Some(seg);
             }
         }
@@ -210,7 +217,7 @@ impl Grid {
             let dur = self.bar_duration_for_bpm(seg.bpm);
             return seg.start_sec + bar as f64 * dur;
         }
-        let seg = self.segment_at_bar(bar as u32);
+        let seg = self.segment_at_bar_wide(bar);
         let dur = self.bar_duration_for_bpm(seg.bpm);
         seg.start_sec + (bar as f64 - f64::from(seg.start_bar)) * dur
     }
@@ -236,7 +243,7 @@ impl Grid {
         if span > 0.0 {
             span / per_bar
         } else {
-            60.0 / self.segment_at_bar(bar.max(0) as u32).bpm.max(1e-9)
+            60.0 / self.segment_at_bar_wide(bar.max(0)).bpm.max(1e-9)
         }
     }
 
@@ -1314,6 +1321,21 @@ mod tests {
         assert_eq!(grid.bar_index_at_sec(20.0), 8);
         let constant = constant_grid(f64::INFINITY, 4, 0.5);
         assert_eq!(constant.bar_index_at_sec(10.0), 0);
+    }
+
+    #[test]
+    fn bar_start_sec_beyond_u32_max_uses_last_segment() {
+        // Bars beyond u32::MAX (the i64 end of a section near the limit)
+        // must keep the last segment's tempo instead of truncating the
+        // lookup bar via `bar as u32` and landing in an early segment.
+        let grid = grid_with_segments();
+        let beyond = i64::from(u32::MAX) + 2;
+        let expected = 16.5 + (beyond - 8) as f64 * grid.bar_duration_for_bpm(60.0);
+        let actual = grid.bar_start_sec(beyond);
+        assert!(
+            (actual - expected).abs() < 1e-3,
+            "bar_start_sec({beyond}) was {actual}, expected {expected}"
+        );
     }
 
     #[test]

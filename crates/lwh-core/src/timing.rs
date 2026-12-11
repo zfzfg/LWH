@@ -309,6 +309,35 @@ mod tests {
     }
 
     #[test]
+    fn section_span_sec_beyond_u32_max_uses_last_segment_tempo() {
+        // The section end bar passes u32::MAX; it must extrapolate the
+        // last segment (60 BPM, 4 s per bar) instead of truncating to an
+        // early segment's tempo.
+        let mut grid = test_grid();
+        grid.tempo_segments = vec![
+            TempoSegment {
+                start_bar: 0,
+                bpm: 120.0,
+                start_sec: 0.5,
+            },
+            TempoSegment {
+                start_bar: 8,
+                bpm: 60.0,
+                start_sec: 16.5,
+            },
+        ];
+        let mut sec = test_section(4, 1.0, "a");
+        sec.start_bar = u32::MAX - 1;
+        let (start, end) = section_span_sec(&grid, &sec);
+        assert!(end > start, "span must stay positive: {start}..{end}");
+        assert!(
+            (end - start - 16.0).abs() < 1e-3,
+            "span was {}",
+            end - start
+        );
+    }
+
+    #[test]
     fn bar_position_sec_saturates_on_infinite_input() {
         // Out-of-contract input: `bar.floor() as i64` saturates to
         // i64::MAX, so the following bar must saturate instead of
