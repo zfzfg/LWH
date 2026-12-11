@@ -68,7 +68,10 @@
       "selectAll": "Alles auswählen",
       "find": "Suchen…",
       "replace": "Ersetzen…",
-      "wordInfo": "Wortdetails anzeigen"
+      "wordInfo": "Wortdetails anzeigen",
+      "moveLineUp": "Zeile nach oben verschieben",
+      "moveLineDown": "Zeile nach unten verschieben",
+      "duplicateLine": "Zeile duplizieren"
     },
     "view": {
       "toggleSidebar": "Seitenleiste ein/aus",
@@ -331,6 +334,7 @@
       "placeholder": "Schreib die erste Zeile…",
       "sectionText": "Text von {{name}}",
       "sectionMenu": "Optionen für {{name}}",
+      "lineMenu": "Zeile {{line}}",
       "syllables_one": "{{count}} Silbe",
       "syllables_other": "{{count}} Silben",
       "overflowBars_one": "+{{value}} Takt über Sektionsende",
@@ -892,7 +896,6 @@
   "timing": {
     "clearSection": "Gesetzte Zeilenstarts zurücksetzen",
     "overrideMark": "Zeilenstart von Hand gesetzt",
-    "lineMenu": "Timing von Zeile {{line}}",
     "nudgeEarlier": "Zeilenstart ¹⁄₁₆ Takt früher",
     "nudgeLater": "Zeilenstart ¹⁄₁₆ Takt später",
     "removeOverride": "Gesetzten Zeilenstart entfernen",

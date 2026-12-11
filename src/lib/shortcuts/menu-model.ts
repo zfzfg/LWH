@@ -108,6 +108,10 @@ export function buildMenuModel(
     cmd('edit.find'),
     cmd('edit.replace'),
     cmd('edit.wordInfo'),
+    sep,
+    cmd('edit.moveLineUp'),
+    cmd('edit.moveLineDown'),
+    cmd('edit.duplicateLine'),
   ]);
 
   const view = sub('menu.view', [

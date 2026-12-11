@@ -68,7 +68,10 @@
       "selectAll": "Select All",
       "find": "Find…",
       "replace": "Replace…",
-      "wordInfo": "Show Word Details"
+      "wordInfo": "Show Word Details",
+      "moveLineUp": "Move Line Up",
+      "moveLineDown": "Move Line Down",
+      "duplicateLine": "Duplicate Line"
     },
     "view": {
       "toggleSidebar": "Toggle Sidebar",
@@ -331,6 +334,7 @@
       "placeholder": "Write the first line…",
       "sectionText": "Lyrics of {{name}}",
       "sectionMenu": "Options for {{name}}",
+      "lineMenu": "Line {{line}}",
       "syllables_one": "{{count}} syllable",
       "syllables_other": "{{count}} syllables",
       "overflowBars_one": "+{{value}} bar past the section end",
@@ -892,7 +896,6 @@
   "timing": {
     "clearSection": "Reset Line Starts",
     "overrideMark": "Line start set by hand",
-    "lineMenu": "Timing of Line {{line}}",
     "nudgeEarlier": "Start Line 1/16 Bar Earlier",
     "nudgeLater": "Start Line 1/16 Bar Later",
     "removeOverride": "Remove Set Line Start",

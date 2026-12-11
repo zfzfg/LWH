@@ -9,7 +9,8 @@ import { MockBackend } from '@/lib/backend/mock-backend';
 import { createDemoProject } from '@/lib/demo/demo-project';
 import { currentPlatform } from '@/lib/platform';
 import type { Project } from '@/lib/project/types';
-import { executeCommand } from '@/lib/shortcuts/command-bus';
+import { executeCommand, isCommandAvailable } from '@/lib/shortcuts/command-bus';
+import { installKeyboardShortcuts } from '@/lib/shortcuts/keyboard';
 import { resetAudioState, seekAudioPreview, useAudioStore } from '@/store/audioStore';
 import { barStartSec } from '@/lib/project/types';
 import { useEditorUiStore } from '@/store/editorUiStore';
@@ -390,6 +391,8 @@ describe('LyricsEditor (S07)', () => {
     setLyrics(verse, 'eins\nzwei\ndrei');
     placeCursor(verse, 0, 1);
     fireEvent.keyDown(verse.contentDOM, { key: 'F10', shiftKey: true });
+    // The menu also holds line operations, so its label stays neutral (S18).
+    expect(await screen.findByRole('menu')).toHaveAttribute('aria-label', 'Line 1');
     const upItem = await screen.findByRole('menuitem', { name: /Move Line Up/ });
     expect(upItem).toHaveAttribute('aria-disabled', 'true');
     const downItem = screen.getByRole('menuitem', { name: /Move Line Down/ });
@@ -467,6 +470,91 @@ describe('LyricsEditor (S07)', () => {
       expect(verse.state.doc.toString()).toBe('eins\nzwei\ndrei');
     });
     expect(project().sections[1]?.lyrics).toBe('eins\nzwei\ndrei');
+  });
+
+  it('runs Alt+Arrow and Mod+D exactly once with the global shortcuts installed (S18)', () => {
+    renderEditor();
+    const uninstall = installKeyboardShortcuts(() => currentPlatform());
+    try {
+      const verse = view(1);
+      setLyrics(verse, 'eins\nzwei\ndrei');
+      placeCursor(verse, 0, 2);
+      // The CodeMirror keymap handles the key and prevents the default, so
+      // the global handler must stay out: one press, one move.
+      expect(
+        fireEvent.keyDown(verse.contentDOM, { key: 'ArrowDown', code: 'ArrowDown', altKey: true }),
+      ).toBe(false);
+      expect(verse.state.doc.toString()).toBe('zwei\neins\ndrei');
+      expect(project().sections[1]?.lyrics).toBe('zwei\neins\ndrei');
+
+      expect(
+        fireEvent.keyDown(verse.contentDOM, { key: 'd', code: 'KeyD', ...modKeyEvent() }),
+      ).toBe(false);
+      expect(verse.state.doc.toString()).toBe('zwei\neins\neins\ndrei');
+      expect(project().sections[1]?.lyrics).toBe('zwei\neins\neins\ndrei');
+    } finally {
+      uninstall();
+    }
+  });
+
+  it('moves and duplicates the selected section line via commands when no editor is focused (S18)', () => {
+    renderEditor();
+    const verse = view(1);
+    setLyrics(verse, 'eins\nzwei\ndrei');
+    act(() => {
+      useProjectStore.getState().setSelectedSection(sectionId(1));
+      verse.dispatch({ selection: { anchor: verse.state.doc.line(2).from + 1 } });
+      verse.contentDOM.blur();
+    });
+    expect(focusedEditor()).toBeNull();
+
+    act(() => {
+      expect(executeCommand('edit.moveLineDown', 'ui')).toBe(true);
+    });
+    expect(verse.state.doc.toString()).toBe('eins\ndrei\nzwei');
+    expect(project().sections[1]?.lyrics).toBe('eins\ndrei\nzwei');
+
+    act(() => {
+      expect(executeCommand('edit.duplicateLine', 'ui')).toBe(true);
+    });
+    expect(verse.state.doc.toString()).toBe('eins\ndrei\nzwei\nzwei');
+    expect(project().sections[1]?.lyrics).toBe('eins\ndrei\nzwei\nzwei');
+  });
+
+  it('prefers the focused editor over the selected section for the line commands (S18)', () => {
+    renderEditor();
+    const verse = view(1);
+    const hook = view(2);
+    setLyrics(verse, 'eins\nzwei');
+    setLyrics(hook, 'alpha\nbeta');
+    placeCursor(hook, 0, 1);
+    act(() => {
+      useProjectStore.getState().setSelectedSection(sectionId(1));
+    });
+    expect(focusedEditor()?.sectionId).toBe(sectionId(2));
+
+    act(() => {
+      expect(executeCommand('edit.duplicateLine', 'ui')).toBe(true);
+    });
+    expect(hook.state.doc.toString()).toBe('alpha\nalpha\nbeta');
+    expect(verse.state.doc.toString()).toBe('eins\nzwei');
+  });
+
+  it('disables the line commands when no editor exists for the selected section (S18)', async () => {
+    renderEditor();
+    expect(isCommandAvailable('edit.moveLineUp')).toBe(true);
+    expect(isCommandAvailable('edit.moveLineDown')).toBe(true);
+    expect(isCommandAvailable('edit.duplicateLine')).toBe(true);
+
+    act(() => {
+      useProjectStore.getState().close();
+    });
+    await waitFor(() => {
+      expect(isCommandAvailable('edit.moveLineUp')).toBe(false);
+    });
+    expect(isCommandAvailable('edit.moveLineDown')).toBe(false);
+    expect(isCommandAvailable('edit.duplicateLine')).toBe(false);
+    expect(executeCommand('edit.moveLineUp', 'ui')).toBe(false);
   });
 
   it('announces bar and syllables of the caret line to screen readers (B19, S13b)', async () => {
