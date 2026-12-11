@@ -12,6 +12,7 @@ import {
   locateMissingAudio,
   newProjectAction,
   openProjectAtPath,
+  removeRecentProject,
   resolveAudioHashMismatch,
   restoreRecovery,
   runWithUnsavedGuard,
@@ -165,6 +166,84 @@ describe('project-actions', () => {
     expect(useProjectLifecycleStore.getState().recents).toHaveLength(1);
     await clearRecentProjects(backend);
     expect(useProjectLifecycleStore.getState().recents).toHaveLength(0);
+  });
+
+  it('removes a single recent project via the backend and updates the store', async () => {
+    const backend = new MockBackend({
+      recents: [
+        {
+          path: '/songs/Alpha.lwh',
+          title: 'Alpha',
+          modifiedAt: '2026-12-10T08:00:00Z',
+          exists: true,
+        },
+        {
+          path: '/songs/Gone.lwh',
+          title: 'Gone',
+          modifiedAt: '2026-12-10T07:00:00Z',
+          exists: false,
+        },
+      ],
+    });
+    useProjectLifecycleStore.setState({
+      recents: [
+        {
+          path: '/songs/Alpha.lwh',
+          title: 'Alpha',
+          modifiedAt: '2026-12-10T08:00:00Z',
+          exists: true,
+        },
+        {
+          path: '/songs/Gone.lwh',
+          title: 'Gone',
+          modifiedAt: '2026-12-10T07:00:00Z',
+          exists: false,
+        },
+      ],
+    });
+    const removeRecent = vi.spyOn(backend, 'removeRecent');
+
+    await removeRecentProject(backend, '/songs/Alpha.lwh');
+
+    expect(removeRecent).toHaveBeenCalledWith('/songs/Alpha.lwh');
+    expect(useProjectLifecycleStore.getState().recents).toEqual([
+      {
+        path: '/songs/Gone.lwh',
+        title: 'Gone',
+        modifiedAt: '2026-12-10T07:00:00Z',
+        exists: false,
+      },
+    ]);
+    // The backend itself dropped the entry (mock mirrors the Rust store).
+    expect(await backend.listRecents()).toEqual([
+      {
+        path: '/songs/Gone.lwh',
+        title: 'Gone',
+        modifiedAt: '2026-12-10T07:00:00Z',
+        exists: false,
+      },
+    ]);
+  });
+
+  it('keeps the recents store unchanged and logs when removing a recent fails', async () => {
+    const backend = new MockBackend();
+    useProjectLifecycleStore.setState({
+      recents: [
+        {
+          path: '/songs/Alpha.lwh',
+          title: 'Alpha',
+          modifiedAt: '2026-12-10T08:00:00Z',
+          exists: true,
+        },
+      ],
+    });
+    vi.spyOn(backend, 'removeRecent').mockRejectedValue(new Error('boom'));
+    const log = vi.spyOn(backend, 'log');
+
+    await removeRecentProject(backend, '/songs/Alpha.lwh');
+
+    expect(useProjectLifecycleStore.getState().recents).toHaveLength(1);
+    expect(log).toHaveBeenCalledWith('error', expect.stringContaining('remove recent failed'));
   });
 
   it('writes a recovery snapshot during continuous typing without pauses (S13b)', () => {

@@ -9,6 +9,7 @@ import {
   Timer,
   X,
 } from 'lucide-react';
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
@@ -24,6 +25,7 @@ import {
   clearRecentProjects,
   discardRecoveryEntry,
   openRecentProject,
+  removeRecentProject,
   restoreRecovery,
   useProjectLifecycleStore,
 } from '@/store/project-actions';
@@ -60,6 +62,8 @@ export function WelcomeScreen() {
   const dismissedTips = useSetting('dismissedTips');
   const showWelcomeHints = isTipVisible(tipsEnabled, dismissedTips, WELCOME_TIP_ID);
   const latestRecovery = recoveries[0];
+  // Focus target after a per-entry removal unmounts the clicked button.
+  const recentHeadingRef = useRef<HTMLHeadingElement>(null);
   // The demo project is a development aid: browser demo and `tauri dev` only.
   const showDemo = backend.kind === 'mock' || import.meta.env.DEV;
 
@@ -216,6 +220,8 @@ export function WelcomeScreen() {
               <div className="flex items-center justify-between border-b border-line pb-1">
                 <h2
                   id="welcome-recent"
+                  ref={recentHeadingRef}
+                  tabIndex={-1}
                   className="text-left text-caption font-semibold tracking-wide text-fg-2 uppercase"
                 >
                   {t('welcome.recent')}
@@ -279,22 +285,32 @@ export function WelcomeScreen() {
                       </>
                     );
                     return (
-                      <li key={entry.path}>
+                      <li key={entry.path} className="flex items-center gap-1">
                         {entry.exists ? (
                           <button
                             type="button"
                             onClick={() => {
                               openRecentProject(backend, entry.path);
                             }}
-                            className="lwh-press flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left transition-colors hover:bg-fill-hover"
+                            className="lwh-press flex min-w-0 flex-1 items-center gap-2.5 rounded-control px-2.5 py-2 text-left transition-colors hover:bg-fill-hover"
                           >
                             {rowContent}
                           </button>
                         ) : (
-                          <div className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left opacity-60">
+                          <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-control px-2.5 py-2 text-left opacity-60">
                             {rowContent}
                           </div>
                         )}
+                        <IconButton
+                          size="sm"
+                          label={t('welcome.recentRemove', { title: entry.title })}
+                          icon={<X strokeWidth={1.75} aria-hidden />}
+                          onClick={() => {
+                            void removeRecentProject(backend, entry.path).then(() => {
+                              recentHeadingRef.current?.focus();
+                            });
+                          }}
+                        />
                       </li>
                     );
                   })}

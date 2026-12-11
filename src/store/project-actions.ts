@@ -379,6 +379,16 @@ export async function clearRecentProjects(backend: Backend): Promise<void> {
   }
 }
 
+export async function removeRecentProject(backend: Backend, path: string): Promise<void> {
+  try {
+    const list = await backend.removeRecent(path);
+    useProjectLifecycleStore.getState().setRecents(list);
+  } catch (error) {
+    backend.log('error', `remove recent failed (${path}): ${errorForLog(error)}`);
+    toast.error(describeError(error, path));
+  }
+}
+
 /** Writes the recovery snapshot of the open project if it has unsaved changes. */
 function writeRecoverySnapshot(backend: Backend): void {
   const snap = buildProjectForSave();
