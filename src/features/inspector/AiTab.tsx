@@ -412,7 +412,7 @@ export function AiTab() {
         </form>
       </div>
 
-      <ScrollArea className="min-h-0 flex-1">
+      <ScrollArea className="min-h-0 flex-1" viewportClassName="lwh-scroll-gutter">
         <div className="flex flex-col gap-2 px-2 pb-3" aria-live="polite">
           {running && (
             <div className="flex flex-col gap-2 pt-1">

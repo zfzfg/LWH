@@ -206,6 +206,26 @@ describe('AiTab (S12)', () => {
     expect(useAiStore.getState().nextLineRequestAt).toBeNull();
   });
 
+  it('reserves the scrollbar gutter on the suggestions scroll viewport', async () => {
+    await renderTab(
+      new MockBackend({
+        settings: { aiEnabled: true, aiProviders: [PROVIDER], aiDefaultProviderId: 'p1' },
+        aiKeys: { p1: 'demo-key' },
+      }),
+    );
+    // The suggestions list scrolls in the ScrollArea viewport inside the
+    // tab; the Inspector TabsContent around it stays put at normal heights.
+    // Scope the search to the AiTab subtree (the harness editor may mount
+    // scroll areas of its own).
+    let scope: HTMLElement | null = screen.getByRole('button', { name: 'Next Line' });
+    while (scope && !scope.querySelector('[data-radix-scroll-area-viewport]')) {
+      scope = scope.parentElement;
+    }
+    const viewport = scope?.querySelector('[data-radix-scroll-area-viewport]');
+    expect(viewport).toBeInTheDocument();
+    expect(viewport).toHaveClass('lwh-scroll-gutter');
+  });
+
   it('ignores a stale ⌘J request', () => {
     useAiStore.setState({ nextLineRequestAt: 1000 });
     expect(useAiStore.getState().consumeNextLineRequest(1000 + 60_000)).toBe(false);

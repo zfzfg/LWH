@@ -73,7 +73,10 @@ export function WelcomeScreen() {
       <UpdateBanner />
       {/* Auto margins centre the content but, unlike `justify-center`, never push
           it above the scroll origin when it is taller than the window (200 %, S14e). */}
-      <main className="flex min-h-0 flex-1 overflow-auto p-8" data-testid="welcome-scroll">
+      <main
+        className="lwh-scroll-gutter flex min-h-0 flex-1 overflow-auto p-8"
+        data-testid="welcome-scroll"
+      >
         {importStatus === 'error' && importError ? (
           <div className="m-auto flex w-full justify-center">
             <ImportErrorView

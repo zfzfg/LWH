@@ -295,4 +295,12 @@ describe('WelcomeScreen', () => {
       expect(useProjectStore.getState().project).not.toBeNull();
     });
   });
+
+  it('reserves the scrollbar gutter on the main scroll container', () => {
+    renderWelcome(new MockBackend());
+
+    const scroller = screen.getByTestId('welcome-scroll');
+    expect(scroller).toHaveClass('overflow-auto');
+    expect(scroller).toHaveClass('lwh-scroll-gutter');
+  });
 });
