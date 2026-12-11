@@ -90,6 +90,15 @@ wird beim Release zu den Release-Notes auf GitHub und im Update-Hinweis der App
   (z. B. bei 200 % UI-Skala) nicht mehr auf einen Buchstaben gekürzt, sondern
   ausgeblendet; der volle Name steht in der Block-Beschriftung und im
   Tooltip.
+- **Einstellungen:** Schieberegler-Spur und Bildlaufleisten sind jetzt
+  deutlich sichtbar statt kaum erkennbar; die Einstellungsbereiche behalten
+  eine stabile Bildlaufleisten-Rinne, sodass nichts beim Scrollen springt.
+- **Struktur-Sidebar:** Die Taktzahl steht jetzt in der Meta-Zeile unter dem
+  Namen, damit lange Abschnittsnamen die volle erste Zeile für sich haben.
+- **Startbildschirm:** Der Demo-Button wird jetzt als sichtbarer Button mit
+  Rahmen und Hintergrund dargestellt statt als reiner Text.
+- **Wort-Popover:** Das Popover klappt am rechten und unteren Fensterrand
+  zum Wort hin auf, statt Editorzeilen zu verdecken.
 
 ## [1.1.0] - 2026-12-11
 
