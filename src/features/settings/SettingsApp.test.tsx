@@ -283,10 +283,50 @@ describe('settings window', () => {
     );
     await user.click(await screen.findByRole('button', { name: 'Load Models' }));
     expect(await screen.findByText(/models detected/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'demo-model-a' }));
+    await user.click(screen.getByRole('option', { name: 'demo-model-a' }));
     await waitFor(async () => {
       expect((await backend.getSettings()).aiProviders[0]?.model).toBe('demo-model-a');
     });
+  });
+
+  it('operates the detected model list with arrow keys from one tab stop', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({
+        window: 'settings',
+        settings: {
+          settingsPane: 'ai',
+          aiEnabled: true,
+          aiProviders: [
+            {
+              id: 'p1',
+              kind: 'openaiCompatible',
+              name: 'Local',
+              baseUrl: 'http://localhost:11434/v1',
+              model: '',
+              temperature: 0.7,
+            },
+          ],
+          aiDefaultProviderId: 'p1',
+        },
+      }),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Load Models' }));
+    const list = await screen.findByRole('listbox', { name: 'Detected models' });
+    const options = within(list).getAllByRole('option');
+    expect(options).toHaveLength(2);
+    // One tab stop for the whole list; arrow keys move within it.
+    expect(options[0]).toHaveAttribute('tabindex', '0');
+    expect(options[1]).toHaveAttribute('tabindex', '-1');
+    expect(options[0]).toHaveAttribute('aria-selected', 'false');
+    options[0]?.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(options[1]).toHaveFocus();
+    await user.keyboard('{Enter}');
+    await waitFor(async () => {
+      expect((await backend.getSettings()).aiProviders[0]?.model).toBe('demo-model-b');
+    });
+    expect(options[1]).toHaveAttribute('aria-selected', 'true');
   });
 
   it('keeps focus in provider draft fields on Enter and reverts on Escape instead of closing', async () => {

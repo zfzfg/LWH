@@ -1062,14 +1062,59 @@ function ProviderRow({
                 {t('settings.ai.modelsDetected', { count: models.length })}
               </span>
               <ul
+                role="listbox"
                 aria-label={t('settings.ai.detectedModels')}
+                onKeyDown={(event) => {
+                  // One tab stop for the list; arrows move inside it (the
+                  // combobox above follows the same pattern). Enter/Space on
+                  // the focused option picks it through its click handler.
+                  if (
+                    event.key !== 'ArrowDown' &&
+                    event.key !== 'ArrowUp' &&
+                    event.key !== 'Home' &&
+                    event.key !== 'End'
+                  ) {
+                    return;
+                  }
+                  const options = Array.from(
+                    event.currentTarget.querySelectorAll<HTMLElement>('[role="option"]'),
+                  );
+                  const current = options.indexOf(document.activeElement as HTMLElement);
+                  if (current < 0) return;
+                  event.preventDefault();
+                  const next =
+                    event.key === 'ArrowDown'
+                      ? Math.min(options.length - 1, current + 1)
+                      : event.key === 'ArrowUp'
+                        ? Math.max(0, current - 1)
+                        : event.key === 'Home'
+                          ? 0
+                          : options.length - 1;
+                  options[next]?.focus();
+                }}
                 className="flex max-h-36 w-full flex-col gap-0.5 overflow-auto rounded-panel border border-line bg-raised p-1"
               >
-                {models.map((model) => (
-                  <li key={model}>
+                {models.map((model, index) => (
+                  <li key={model} role="presentation">
                     <button
                       type="button"
-                      aria-current={model === provider.model || undefined}
+                      role="option"
+                      aria-selected={model === provider.model}
+                      tabIndex={
+                        index === Math.max(0, models.indexOf(provider.model)) ? 0 : -1
+                      }
+                      onFocus={(event) => {
+                        // Keep the single tab stop on the focused option.
+                        event.currentTarget
+                          .closest('[role="listbox"]')
+                          ?.querySelectorAll('[role="option"]')
+                          .forEach((option) => {
+                            option.setAttribute(
+                              'tabindex',
+                              option === event.currentTarget ? '0' : '-1',
+                            );
+                          });
+                      }}
                       onClick={() => {
                         onUpdate({ model });
                       }}
