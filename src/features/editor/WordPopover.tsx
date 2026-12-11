@@ -81,6 +81,13 @@ export function wordPopoverPlacement(
   return { side, align };
 }
 
+/** Viewport size for the placement heuristic; 1024x768 without `window`. */
+function viewportSize(): { width: number; height: number } {
+  return typeof window === 'undefined'
+    ? { width: 1024, height: 768 }
+    : { width: window.innerWidth, height: window.innerHeight };
+}
+
 /** Stress pattern („●○○“) of a word's syllables. */
 export function stressGlyphs(word: WordPhonetics): string {
   if (word.syllables.length === 0) return '';
@@ -113,6 +120,10 @@ export function WordPopover({
     failed: boolean;
   } | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  // Viewport size feeds the placement heuristic; kept in state so a window
+  // resize while the popover is open recomputes align/side (the fixed anchor
+  // span itself does not move on resize).
+  const [viewport, setViewport] = useState(viewportSize);
   const [editingFor, setEditingFor] = useState<string | null>(null);
   const [ipaDraft, setIpaDraft] = useState('');
   const [syllableDraft, setSyllableDraft] = useState('');
@@ -130,6 +141,22 @@ export function WordPopover({
     setEditingFor(open ? anchor.word : null);
     onPinnedChange?.(open);
   };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => {
+      const next = viewportSize();
+      // Keep the previous object when nothing changed: no re-render loop and
+      // no placement churn on duplicate resize events.
+      setViewport((prev) =>
+        prev.width === next.width && prev.height === next.height ? prev : next,
+      );
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => {
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -193,12 +220,7 @@ export function WordPopover({
   };
 
   const stress = details ? stressGlyphs(details) : '';
-  const placement = wordPopoverPlacement(
-    { x: anchor.x, y: anchor.y },
-    typeof window === 'undefined'
-      ? { width: 1024, height: 768 }
-      : { width: window.innerWidth, height: window.innerHeight },
-  );
+  const placement = wordPopoverPlacement({ x: anchor.x, y: anchor.y }, viewport);
 
   return (
     <>

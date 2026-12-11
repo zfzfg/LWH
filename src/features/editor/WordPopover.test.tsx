@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Toaster } from '@/components/ui/Toaster';
@@ -21,12 +21,15 @@ const REGEN: WordPhonetics = {
   vowels: ['e', 'e'],
 };
 
-function renderPopover(backend: MockBackend) {
-  render(
+function renderPopover(
+  backend: MockBackend,
+  anchor: { word: string; x: number; y: number } = { word: 'Regen', x: 10, y: 10 },
+) {
+  const utils = render(
     <BackendContext value={backend}>
       <TooltipProvider>
         <WordPopover
-          anchor={{ word: 'Regen', x: 10, y: 10 }}
+          anchor={anchor}
           songLanguage="de"
           rhymeGroup={null}
           onClose={() => undefined}
@@ -36,11 +39,22 @@ function renderPopover(backend: MockBackend) {
     </BackendContext>,
   );
   render(<Toaster />);
+  return utils;
+}
+
+const ORIGINAL_INNER_WIDTH = window.innerWidth;
+const ORIGINAL_INNER_HEIGHT = window.innerHeight;
+
+/** Stub `window.innerWidth/innerHeight` (jsdom does not resize on its own). */
+function stubViewportSize(width: number, height: number) {
+  Object.defineProperty(window, 'innerWidth', { value: width, configurable: true });
+  Object.defineProperty(window, 'innerHeight', { value: height, configurable: true });
 }
 
 const adjustButton = () => screen.getByRole('button', { name: /Adjust Pronunciation/ });
 
 afterEach(() => {
+  stubViewportSize(ORIGINAL_INNER_WIDTH, ORIGINAL_INNER_HEIGHT);
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
 });
 
@@ -156,6 +170,97 @@ describe('WordPopover', () => {
     );
     expect(await screen.findByText('/ˈreː.ɡən/')).toBeInTheDocument();
     expect(screen.queryByText(/No pronunciation is available for/)).not.toBeInTheDocument();
+  });
+
+  it('flips placement when the window is resized while the popover is open', async () => {
+    const backend = new MockBackend();
+    vi.spyOn(backend, 'phoneticsWord').mockResolvedValue(REGEN);
+    // Anchor at x=600: at a 1024 px wide viewport the popover (288 px + 8 px
+    // padding) still fits to the right (align start); at 800 px it does not.
+    stubViewportSize(1024, 768);
+    renderPopover(backend, { word: 'Regen', x: 600, y: 10 });
+    expect(await screen.findByText('/ˈreː.ɡən/')).toBeInTheDocument();
+
+    // Radix renders the placed alignment as `data-align` on the content.
+    const content = () => document.querySelector('[data-align]');
+    await waitFor(() => {
+      expect(content()).toHaveAttribute('data-align', 'start');
+    });
+
+    stubViewportSize(800, 768);
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    await waitFor(() => {
+      expect(content()).toHaveAttribute('data-align', 'end');
+    });
+
+    // Growing the window back flips the placement again.
+    stubViewportSize(1024, 768);
+    act(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    await waitFor(() => {
+      expect(content()).toHaveAttribute('data-align', 'start');
+    });
+  });
+
+  it('removes its window resize listeners on unmount', async () => {
+    const backend = new MockBackend();
+    vi.spyOn(backend, 'phoneticsWord').mockResolvedValue(REGEN);
+    const added: EventListener[] = [];
+    const removed: EventListener[] = [];
+    const originalAdd = window.addEventListener.bind(window);
+    const originalRemove = window.removeEventListener.bind(window);
+    const addSpy = vi
+      .spyOn(window, 'addEventListener')
+      .mockImplementation(
+        (
+          type: string,
+          listener: EventListenerOrEventListenerObject | null,
+          options?: boolean | AddEventListenerOptions,
+        ) => {
+          if (type === 'resize' && typeof listener === 'function') {
+            added.push(listener);
+          }
+          originalAdd(type, listener, options);
+        },
+      );
+    const removeSpy = vi
+      .spyOn(window, 'removeEventListener')
+      .mockImplementation(
+        (
+          type: string,
+          listener: EventListenerOrEventListenerObject | null,
+          options?: boolean | EventListenerOptions,
+        ) => {
+          if (type === 'resize' && typeof listener === 'function') {
+            removed.push(listener);
+          }
+          originalRemove(type, listener, options);
+        },
+      );
+
+    try {
+      const { unmount } = renderPopover(backend);
+      expect(await screen.findByText('/ˈreː.ɡən/')).toBeInTheDocument();
+      // Flush pending effects (Radix positioning) so every mount-time resize
+      // listener is registered before the snapshot.
+      await act(async () => {
+        await Promise.resolve();
+      });
+      const addedDuringMount = [...added];
+      expect(addedDuringMount.length).toBeGreaterThan(0);
+
+      unmount();
+
+      for (const listener of addedDuringMount) {
+        expect(removed).toContain(listener);
+      }
+    } finally {
+      addSpy.mockRestore();
+      removeSpy.mockRestore();
+    }
   });
 });
 
