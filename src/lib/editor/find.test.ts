@@ -400,11 +400,52 @@ describe('find canonical equivalence', () => {
     ]);
   });
 
-  it('does not report matches whose slice would split a combining sequence', () => {
-    // No original substring NFC-equals the query here, so nothing is faithful to report.
+  it('canonical reordering across more than one combining unit matches', () => {
+    // The dot-below (class 220) must bubble past both the acute and the
+    // diaeresis (class 230) to reach canonical order.
+    const reordered = `a${acute}${diaeresis}${dotBelow}`;
+    const canonicalOrder = `a${dotBelow}${acute}${diaeresis}`;
+    expect(reordered.normalize('NFD')).toBe(canonicalOrder.normalize('NFD'));
+    expect(matchesIn(reordered, canonicalOrder, plain)).toEqual([[0, 4]]);
+    expect(matchesIn(canonicalOrder, reordered, plain)).toEqual([[0, 4]]);
+  });
+
+  it('partial matches survive in NFD text, but parts of one NFC code point do not match', () => {
+    // In decomposed text e and the combining acute are separate code
+    // points, so each part can be sliced from the original individually.
+    expect(matchesIn(`e${acute}`, 'e', sensitive)).toEqual([[0, 1]]);
+    expect(matchesIn(`e${acute}`, acute, sensitive)).toEqual([[1, 2]]);
+    // No contiguous original substring canonically equals a + dot-below
+    // here (the acute sits between them in the original), so no match.
     expect(matchesIn(`a${acute}${dotBelow}`, '\u1ea1', plain)).toEqual([]);
-    expect(matchesIn(`e${acute}`, 'e', sensitive)).toEqual([]);
-    expect(matchesIn(`e${acute}`, acute, sensitive)).toEqual([]);
+    // Remaining limitation: one NFC code point has no separate code unit
+    // to slice for just its base letter or just its accent.
+    expect(matchesIn('\u00e9', 'e', sensitive)).toEqual([]);
+    expect(matchesIn('\u00e9', acute, sensitive)).toEqual([]);
+    expect(matchesIn('\u00e9', '\u00e9', sensitive)).toEqual([[0, 1]]);
+  });
+
+  it('matches ending before a combining mark in decomposed text', () => {
+    expect(matchesIn(`cafe${acute}`, 'e', sensitive)).toEqual([[3, 4]]);
+    expect(matchesIn(`cafe${acute}`, 'cafe', sensitive)).toEqual([[0, 4]]);
+    expect(matchesIn(`cafe${acute}`, 'e', { ...sensitive, wholeWord: true })).toEqual([]);
+    expect(matchesIn(`cafe${acute}`, 'cafe', { ...sensitive, wholeWord: true })).toEqual([]);
+    // Whole-word "e" does not match inside decomposed é: the following
+    // combining acute is a word character (mark) in NFD space.
+    expect(matchesIn(`e${acute}`, 'e', { ...sensitive, wholeWord: true })).toEqual([]);
+  });
+
+  it('composed and decomposed queries match across forms with canonically equal slices', () => {
+    expect(matchesIn(`cafe${acute}`, 'caf\u00e9', sensitive)).toEqual([[0, 5]]);
+    expect(matchesIn('caf\u00e9', `cafe${acute}`, sensitive)).toEqual([[0, 4]]);
+    const decomposed = matchesIn(`cafe${acute}`, 'caf\u00e9', sensitive);
+    for (const [from, to] of decomposed) {
+      expect(`cafe${acute}`.slice(from, to).normalize('NFD')).toBe('caf\u00e9'.normalize('NFD'));
+    }
+    const composed = matchesIn('caf\u00e9', `cafe${acute}`, sensitive);
+    for (const [from, to] of composed) {
+      expect('caf\u00e9'.slice(from, to).normalize('NFD')).toBe(`cafe${acute}`.normalize('NFD'));
+    }
   });
 
   it('compatibility equivalents do not match (ß, ligatures, full-width)', () => {
@@ -452,6 +493,63 @@ describe('find canonical equivalence', () => {
       text: 'x\u00e1 o',
       count: 1,
     });
+  });
+
+  it('replaceAllIn in NFD text leaves a following combining mark in place', () => {
+    expect(replaceAllIn(`cafe${acute}`, 'e', 'x', sensitive)).toEqual({
+      text: `cafx${acute}`,
+      count: 1,
+    });
+    expect(replaceAllIn(`cafe${acute}`, 'e', '$& $1', sensitive)).toEqual({
+      text: `caf$& $1${acute}`,
+      count: 1,
+    });
+    // Composed query replaces the full decomposed sequence.
+    expect(replaceAllIn(`cafe${acute}`, '\u00e9', 'x', sensitive)).toEqual({
+      text: 'cafx',
+      count: 1,
+    });
+    // Whole-word is evaluated in NFD space: the e inside café is followed
+    // by a combining mark, only the standalone e is a whole word.
+    expect(replaceAllIn(`cafe${acute} e`, 'e', 'x', { ...sensitive, wholeWord: true })).toEqual({
+      text: `cafe${acute} x`,
+      count: 1,
+    });
+    expect(
+      replaceAllIn(`cafe${acute} cafe`, 'cafe', 'x', { ...sensitive, wholeWord: true }),
+    ).toEqual({ text: `cafe${acute} x`, count: 1 });
+  });
+
+  it('every reported match NFD-equals the query and spans stay ordered (property)', () => {
+    const piece = fc.constantFrom(
+      'a',
+      'e',
+      'b',
+      '\u00e4',
+      '\u00e9',
+      '\u00f1',
+      acute,
+      dotBelow,
+      diaeresis,
+      '\u{1F600}',
+      ' ',
+    );
+    const textArb = fc.array(piece, { maxLength: 20 }).map((parts) => parts.join(''));
+    const queryArb = fc.array(piece, { minLength: 1, maxLength: 4 }).map((parts) => parts.join(''));
+    fc.assert(
+      fc.property(textArb, queryArb, (text, query) => {
+        const spans = matchesIn(text, query, sensitive);
+        const queryNfd = query.normalize('NFD');
+        let previousTo = 0;
+        for (const [from, to] of spans) {
+          expect(from).toBeGreaterThanOrEqual(previousTo);
+          expect(to).toBeGreaterThan(from);
+          expect(to).toBeLessThanOrEqual(text.length);
+          expect(text.slice(from, to).normalize('NFD')).toBe(queryNfd);
+          previousTo = to;
+        }
+      }),
+    );
   });
 
   it('every reported match NFC-equals the query and spans stay ordered (property)', () => {

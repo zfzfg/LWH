@@ -7,9 +7,18 @@ import type { Section } from '@/lib/project/types';
  * marks. Compatibility equivalents do NOT match: ß is not ss, the ﬁ ligature
  * is not fi, full-width forms are not ASCII.
  *
- * Searching runs on NFC-normalized text, but every reported offset is a
- * UTF-16 offset into the ORIGINAL text, and `replaceAllIn` leaves
- * non-matching regions byte-identical to the original (decomposed) text.
+ * Searching runs on NFD-normalized text (chosen over NFC so that a match
+ * ending before a combining mark survives: "e" and "cafe" still match in
+ * decomposed "cafe\u0301"), but every reported offset is a UTF-16 offset
+ * into the ORIGINAL text, and `replaceAllIn` leaves non-matching regions
+ * byte-identical to the original text.
+ *
+ * Remaining limitation: a match covering only part of a single original
+ * code point's decomposition is not reported, because the original text
+ * has no separate code unit to slice there. Searching "e" in NFC text
+ * "é" (one code point, U+00E9) finds nothing, and neither does searching
+ * for the combining acute alone. In NFD text (e + U+0301 as two code
+ * points) both parts match individually.
  */
 
 /** Search options of the find bar (S07). */
@@ -31,12 +40,12 @@ function escapeRegExp(text: string): string {
 
 /**
  * Plain-text search pattern (no regex syntax for users), Unicode-aware word
- * bounds. The query is NFC-normalized; the pattern is meant to run against
- * NFC-normalized text (see `normalizeWithMap`).
+ * bounds. The query is NFD-normalized; the pattern is meant to run against
+ * NFD-normalized text (see `normalizeWithMap`).
  */
 export function searchPattern(query: string, options: FindOptions): RegExp | null {
   if (query === '') return null;
-  const body = escapeRegExp(query.normalize('NFC'));
+  const body = escapeRegExp(query.normalize('NFD'));
   const source = options.wholeWord
     ? `(?<![\\p{L}\\p{M}\\p{N}_])${body}(?![\\p{L}\\p{M}\\p{N}_])`
     : body;
@@ -47,19 +56,25 @@ interface NormalizedText {
   normalized: string;
   /**
    * Normalized UTF-16 index -> original UTF-16 offset. Entries strictly
-   * inside a normalization unit stay -1: no original slice ending or
-   * starting there NFC-equals any normalized substring, so matches with
-   * such a boundary are dropped by `matchesIn`.
+   * inside a normalization unit stay -1: a match boundary there would
+   * cover only part of one original code point's decomposition (or part
+   * of a reordered mark group), which cannot be sliced from the original,
+   * so such matches are dropped by `matchesIn`.
    */
   indexMap: number[];
 }
 
 /**
- * NFC-normalizes `text` code point by code point, merging a code point into
- * the previous unit only when it interacts with it (canonical composition
- * or reordering, e.g. Hangul Jamo). Units are therefore as fine-grained as
- * normalization allows, and unit boundaries are exactly the offsets that
- * map faithfully between normalized and original text.
+ * NFD-normalizes `text` code point by code point, keeping units as fine
+ * as possible: a new code point forms its own unit unless renormalizing
+ * the previous unit together with it differs from the concatenation,
+ * which happens when canonical reordering of combining marks crosses the
+ * boundary. Reordering can cross more than one unit (a mark with a low
+ * combining class must bubble past every preceding higher-class mark), so
+ * the merge then expands leftwards over a suffix of units until the
+ * concatenated units again equal the NFD form of the processed prefix.
+ * Unit boundaries are exactly the offsets that map faithfully between
+ * normalized and original text.
  */
 function normalizeWithMap(text: string): NormalizedText {
   interface Unit {
@@ -74,21 +89,32 @@ function normalizeWithMap(text: string): NormalizedText {
     const origStart = offset;
     const origEnd = offset + ch.length;
     offset = origEnd;
-    const norm = ch.normalize('NFC');
+    const norm = ch.normalize('NFD');
     const last = units[units.length - 1];
     if (!last) {
       units.push({ orig: ch, norm, origStart, origEnd });
       continue;
     }
-    const mergedOrig = last.orig + ch;
-    const mergedNorm = mergedOrig.normalize('NFC');
-    if (mergedNorm === last.norm + norm) {
+    if ((last.orig + ch).normalize('NFD') === last.norm + norm) {
       units.push({ orig: ch, norm, origStart, origEnd });
-    } else {
-      last.orig = mergedOrig;
-      last.norm = mergedNorm;
-      last.origEnd = origEnd;
+      continue;
     }
+    let suffixOrig = last.orig + ch;
+    let suffixNorm = suffixOrig.normalize('NFD');
+    let suffixStart = last.origStart;
+    units.pop();
+    const processedNorm = text.slice(0, origEnd).normalize('NFD');
+    while (
+      units.length > 0 &&
+      units.map((unit) => unit.norm).join('') + suffixNorm !== processedNorm
+    ) {
+      const expanded = units.pop();
+      if (!expanded) break;
+      suffixOrig = expanded.orig + suffixOrig;
+      suffixNorm = suffixOrig.normalize('NFD');
+      suffixStart = expanded.origStart;
+    }
+    units.push({ orig: suffixOrig, norm: suffixNorm, origStart: suffixStart, origEnd });
   }
   const normalized = units.map((unit) => unit.norm).join('');
   if (normalized === text) {
@@ -111,9 +137,9 @@ function normalizeWithMap(text: string): NormalizedText {
 export function matchesIn(text: string, query: string, options: FindOptions): [number, number][] {
   const pattern = searchPattern(query, options);
   if (!pattern) return [];
-  // Whole-word lookbehind/lookahead run on the normalized text; at unit
-  // boundaries the neighbouring normalized character has the same
-  // word-character class as the original neighbour it maps to.
+  // Whole-word lookbehind/lookahead run on the NFD text, where combining
+  // marks are \p{M} word characters; matches with a boundary inside a
+  // normalization unit cannot be sliced from the original and are dropped.
   const { normalized, indexMap } = normalizeWithMap(text);
   const result: [number, number][] = [];
   for (const match of normalized.matchAll(pattern)) {
