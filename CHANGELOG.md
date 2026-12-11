@@ -9,6 +9,8 @@ wird beim Release zu den Release-Notes auf GitHub und im Update-Hinweis der App
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-11
+
 ### Neu
 
 - **Karaoke-Video-Export (MP4):** Die Karaoke-Vorschau exportiert jetzt den
