@@ -47,6 +47,31 @@ describe('mapTimingThroughChanges', () => {
     expect(apply({ from: 5, to: 9 })).toEqual([{ line: 3, startSec: 9 }]);
   });
 
+  it('swaps overrides when two neighbouring lines swap places', () => {
+    const both = [
+      { line: 1, startSec: 4 },
+      { line: 2, startSec: 7 },
+    ];
+    // Swap „zwei“ and „drei“ in one whole-line replacement.
+    const changes = ChangeSet.of({ from: 5, to: 14, insert: 'drei\nzwei' }, doc.length);
+    expect(mapTimingThroughChanges(both, doc, changes, changes.apply(doc))).toEqual([
+      { line: 1, startSec: 7 },
+      { line: 2, startSec: 4 },
+    ]);
+  });
+
+  it('keeps an override in place when its line is duplicated below itself', () => {
+    // Insert a copy of „zwei“ right after it; the copy inherits nothing and
+    // the lines below shift down by one.
+    const changes = ChangeSet.of({ from: 9, insert: '\nzwei' }, doc.length);
+    const mapped = mapTimingThroughChanges(timing, doc, changes, changes.apply(doc));
+    expect(mapped).toEqual([
+      { line: 1, startSec: 4 },
+      { line: 4, startSec: 9 },
+    ]);
+    expect(mapped.some((entry) => entry.line === 2)).toBe(false);
+  });
+
   it('keeps the upper override when lines are joined', () => {
     const both = [
       { line: 2, startSec: 6 },

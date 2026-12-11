@@ -16,6 +16,8 @@ export interface SelectProps<T extends string> {
   id?: string;
   /** Accessible name if there is no `<label htmlFor>`. */
   label?: string;
+  /** Id of the hint element describing the trigger (`aria-describedby`). */
+  'aria-describedby'?: string;
   disabled?: boolean;
   className?: string;
 }
@@ -27,6 +29,7 @@ export function Select<T extends string>({
   options,
   id,
   label,
+  'aria-describedby': describedBy,
   disabled,
   className,
 }: SelectProps<T>) {
@@ -44,6 +47,7 @@ export function Select<T extends string>({
       <Primitive.Trigger
         id={id}
         aria-label={label}
+        aria-describedby={describedBy}
         title={current}
         className={cn(
           'lwh-press inline-flex h-7 max-w-full min-w-36 items-center justify-between gap-2 rounded-control border border-line-strong bg-raised pr-1.5 pl-2.5 text-body whitespace-nowrap text-fg-1',

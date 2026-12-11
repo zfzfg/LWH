@@ -11,6 +11,7 @@ import {
   AlertDialogFooter,
   AlertDialogTitle,
 } from '@/components/ui/AlertDialog';
+import { Button } from '@/components/ui/Button';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -95,21 +96,34 @@ function SectionRow({
   const timeLabel = range
     ? `${formatTime(range.startSec, i18n.language)}–${formatTime(range.endSec, i18n.language)}`
     : null;
-  const metaLine = [sectionKindLabel(section.kind), barsLabel, timeLabel]
-    .filter(Boolean)
-    .join(' · ');
+  const kindLabel = sectionKindLabel(section.kind);
+  const metaLine = [kindLabel, barsLabel, timeLabel].filter(Boolean).join(' · ');
 
-  const focusSibling = (delta: number) => {
+  const sectionRowButtons = (): HTMLButtonElement[] => {
     const list = buttonRef.current?.closest('ul');
-    const items = list
-      ? Array.from(list.querySelectorAll<HTMLButtonElement>('[data-section-row]'))
-      : [];
-    const next = items[index + delta];
-    next?.focus();
-    if (next) {
-      const id = next.dataset.sectionId;
-      if (id) useProjectStore.getState().setSelectedSection(id);
-    }
+    return list ? Array.from(list.querySelectorAll<HTMLButtonElement>('[data-section-row]')) : [];
+  };
+
+  const focusRow = (target: HTMLButtonElement | undefined) => {
+    if (!target) return;
+    target.focus();
+    const id = target.dataset.sectionId;
+    if (id) useProjectStore.getState().setSelectedSection(id);
+  };
+
+  // Resolve movement from the button list in the DOM, not the prop index:
+  // while another row is renamed it has no button, so the DOM list is
+  // shorter than the sections array and prop indices shift after it.
+  const focusSibling = (delta: number) => {
+    const items = sectionRowButtons();
+    const ownIndex = buttonRef.current ? items.indexOf(buttonRef.current) : -1;
+    if (ownIndex < 0) return;
+    focusRow(items[ownIndex + delta]);
+  };
+
+  const focusBoundary = (last: boolean) => {
+    const items = sectionRowButtons();
+    focusRow(last ? items[items.length - 1] : items[0]);
   };
 
   // Guards against a late blur (field unmounting) committing a cancelled or
@@ -143,6 +157,12 @@ function SectionRow({
     } else if (event.key === 'ArrowUp') {
       event.preventDefault();
       focusSibling(-1);
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      focusBoundary(false);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      focusBoundary(true);
     } else if (event.key === 'Enter') {
       event.preventDefault();
       jumpToSection();
@@ -166,13 +186,27 @@ function SectionRow({
       style={{ background: sectionColor(section.kind) }}
     />
   );
-  // Second line: type and time range; the range never breaks inside (S06c).
+  // Second line: type, bars and time range; the range never breaks inside
+  // (S06c). The segments wrap instead of truncating the kind label to an
+  // ellipsis stub at narrow sidebar widths, so every part stays readable;
+  // the "·" separators hide below 220 px meta width where wrapping starts,
+  // so no stray dot ends or starts a wrapped line.
   const meta = (
-    <span className="flex min-w-0 gap-1 font-mono text-caption text-fg-2">
-      <span className="truncate">{sectionKindLabel(section.kind)}</span>
+    <span className="@container flex min-w-0 flex-wrap gap-1 font-mono text-caption text-fg-2">
+      <span title={kindLabel} className="min-w-0 truncate">
+        {kindLabel}
+      </span>
+      <span aria-hidden className="@max-[220px]:hidden">
+        ·
+      </span>
+      <span className="tabular shrink-0 font-mono text-caption whitespace-nowrap text-fg-2">
+        {barsLabel}
+      </span>
       {timeLabel ? (
         <>
-          <span aria-hidden>·</span>
+          <span aria-hidden className="@max-[220px]:hidden">
+            ·
+          </span>
           <span className="tabular shrink-0 whitespace-nowrap">{timeLabel}</span>
         </>
       ) : null}
@@ -235,13 +269,11 @@ function SectionRow({
           >
             {dot}
             <span className="min-w-0 flex-1">
-              <span className="flex items-baseline gap-2">
-                <span title={section.name} className="min-w-0 flex-1 truncate text-body text-fg-1">
-                  {section.name}
-                </span>
-                <span className="tabular shrink-0 font-mono text-caption text-fg-2">
-                  {barsLabel}
-                </span>
+              <span
+                title={section.name}
+                className="block min-w-0 flex-1 truncate text-body text-fg-1"
+              >
+                {section.name}
               </span>
               {meta}
             </span>
@@ -327,7 +359,7 @@ function NotesField() {
 
 /**
  * Structure sidebar (plan §3.3, S06): section list with colour dot, type,
- * bars and time range; keyboard ↑/↓ + Enter/F2/Entf, inline rename,
+ * bars and time range; keyboard ↑/↓/Home/End + Enter/F2/Entf, inline rename,
  * context menu, and structure re-analysis (with confirmation when the
  * structure was edited manually). Notes stay below.
  */
@@ -368,6 +400,9 @@ export function StructureSidebar({ project }: { project: Project }) {
                 }}
               />
             </div>
+            {project.sections.length > 0 && !project.grid && (
+              <p className="px-2 pb-1 text-footnote text-fg-3">{t('structureUi.needsGrid')}</p>
+            )}
             {project.sections.length > 0 && (
               <ContextTip id="structure-edit" className="mx-2 mb-2">
                 {t('tips.structure')}
@@ -385,7 +420,25 @@ export function StructureSidebar({ project }: { project: Project }) {
               </div>
             )}
             {project.sections.length === 0 ? (
-              <p className="px-2 text-footnote text-fg-3">{t('shell.sidebar.empty')}</p>
+              <div className="px-2">
+                <p className="text-footnote text-fg-3">{t('shell.sidebar.empty')}</p>
+                {!project.grid ? (
+                  <p className="pt-1 text-footnote text-fg-3">{t('structureUi.needsGrid')}</p>
+                ) : backend ? (
+                  <div className="pt-2">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={analyzing}
+                      onClick={() => {
+                        runReanalyze(false);
+                      }}
+                    >
+                      {t('structureUi.reanalyze')}
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
             ) : (
               <ul className="flex flex-col gap-px">
                 {project.sections.map((section, index) => (

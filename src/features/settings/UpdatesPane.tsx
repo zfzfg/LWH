@@ -57,6 +57,7 @@ export function UpdatesPane() {
   }, [backend]);
 
   const runCheck = () => {
+    if (check.state === 'checking') return;
     setCheck({ state: 'checking' });
     backend
       .updateCheck()
@@ -143,7 +144,11 @@ export function UpdatesPane() {
         </p>
       </PaneRow>
       <PaneRow label={t('settings.updates.manual')}>
-        <Button onClick={runCheck} disabled={check.state === 'checking'}>
+        <Button
+          onClick={runCheck}
+          aria-disabled={check.state === 'checking' || undefined}
+          aria-busy={check.state === 'checking' || undefined}
+        >
           {t('settings.updates.checkNow')}
         </Button>
         {status}
@@ -152,6 +157,7 @@ export function UpdatesPane() {
             <Button
               variant="ghost"
               aria-expanded={notesOpen}
+              aria-controls="settings-updates-notes"
               onClick={() => {
                 setNotesOpen((open) => !open);
               }}
@@ -178,7 +184,10 @@ export function UpdatesPane() {
           </div>
         )}
         {update && notesOpen && (
-          <div className="w-full max-w-[34rem] rounded-panel border border-line p-3">
+          <div
+            id="settings-updates-notes"
+            className="w-full max-w-[34rem] rounded-panel border border-line p-3"
+          >
             <ReleaseNotesList backend={backend} since={update.currentVersion} fallback={fallback} />
           </div>
         )}

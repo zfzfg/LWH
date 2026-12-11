@@ -6,7 +6,8 @@ import type { LineTiming } from '@/lib/project/types';
  * the start of each overridden line is mapped through the CodeMirror change
  * set. A line whose text was deleted entirely loses its override; when two
  * overrides land on one line (lines joined), the upper line's wins.
- * Returns the input array unchanged when nothing moved.
+ * Two swapped neighbouring lines exchange their overrides. Returns the
+ * input array unchanged when nothing moved.
  */
 export function mapTimingThroughChanges(
   timing: readonly LineTiming[],
@@ -15,11 +16,34 @@ export function mapTimingThroughChanges(
   after: Text,
 ): readonly LineTiming[] {
   if (timing.length === 0 || changes.empty) return timing;
+  // Adjacent line swaps (move line up/down): a whole-line replacement that
+  // exchanges exactly two neighbouring lines. Position mapping alone cannot
+  // tell the lines apart inside the replaced range (both line starts map to
+  // the end of the insert, so one override would win and the other drop),
+  // so swapped lines are mapped by index instead.
+  const swaps = new Map<number, number>();
+  changes.iterChanges((fromA, toA, _fromB, _toB, inserted) => {
+    const first = before.lineAt(fromA);
+    if (first.from !== fromA || first.number >= before.lines) return;
+    const second = before.line(first.number + 1);
+    if (second.to !== toA) return;
+    if (inserted.toString() !== `${second.text}\n${first.text}`) return;
+    swaps.set(first.number - 1, second.number - 1);
+    swaps.set(second.number - 1, first.number - 1);
+  });
   const mapped = new Map<number, LineTiming>();
   let moved = false;
   for (const entry of [...timing].sort((a, b) => a.line - b.line)) {
     if (entry.line + 1 > before.lines) {
       moved = true;
+      continue;
+    }
+    const swappedTo = swaps.get(entry.line);
+    if (swappedTo !== undefined) {
+      moved = true;
+      if (!mapped.has(swappedTo)) {
+        mapped.set(swappedTo, { line: swappedTo, startSec: entry.startSec });
+      }
       continue;
     }
     const line = before.line(entry.line + 1);

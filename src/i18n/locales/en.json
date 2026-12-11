@@ -68,7 +68,10 @@
       "selectAll": "Select All",
       "find": "Find…",
       "replace": "Replace…",
-      "wordInfo": "Show Word Details"
+      "wordInfo": "Show Word Details",
+      "moveLineUp": "Move Line Up",
+      "moveLineDown": "Move Line Down",
+      "duplicateLine": "Duplicate Line"
     },
     "view": {
       "toggleSidebar": "Toggle Sidebar",
@@ -98,6 +101,7 @@
     "playback": {
       "playPause": "Play/Pause",
       "toStart": "Go to Start",
+      "toEnd": "Go to End",
       "toggleLoop": "Toggle Loop",
       "loopSection": "Loop Section",
       "previousBar": "Previous Bar",
@@ -160,7 +164,9 @@
   "wordPopover": {
     "title": "Word Details: {{word}}",
     "rhymeGroup": "Rhyme Group {{letter}}",
-    "failed": "No pronunciation found for “{{word}}”.",
+    "failed": "The pronunciation for “{{word}}” could not be loaded.",
+    "notFound": "No pronunciation is available for “{{word}}”. You can add your own below.",
+    "retry": "Try Again",
     "loading": "Looking up pronunciation…",
     "ipa": "IPA",
     "syllables": "Syllables",
@@ -179,7 +185,8 @@
     "cancel": "Cancel",
     "save": "Save",
     "saved": "Pronunciation saved",
-    "invalidSyllables": "The syllable count must be between 1 and 20."
+    "invalidSyllables": "The syllable count must be between 1 and 20.",
+    "emptyPronunciation": "Enter a pronunciation in IPA or a syllable count."
   },
   "rhymesTab": {
     "placeholder": "Search a word …",
@@ -195,9 +202,15 @@
     "loading": "Searching rhymes…",
     "emptyHint": "Place the cursor on a word or type one in.",
     "noResults": "No rhymes found for “{{word}}”.",
+    "filteredEmpty": "No matches for the current filters.",
+    "retry": "Retry",
+    "resetFilters": "Reset the filters",
     "matched_one": "{{value}}-syllable",
     "matched_other": "{{value}}-syllable",
-    "synonyms": "Synonyms"
+    "synonyms": "Synonyms",
+    "copyWord": "Copy {{word}} to the clipboard",
+    "copied": "Copied to clipboard",
+    "copyFailed": "Copying to the clipboard failed."
   },
   "aiTab": {
     "setupHint": "Set up a provider with your own key – LWH works fully without AI.",
@@ -224,6 +237,9 @@
     "vary": "Vary",
     "insert": "Insert",
     "inserted": "Suggestion inserted.",
+    "copySuggestion": "Copy {{text}} to the clipboard",
+    "copied": "Copied to clipboard",
+    "copyFailed": "Copying to the clipboard failed.",
     "syllableMatch": "Syllable target hit ({{min}}–{{max}})",
     "syllableMiss": "Syllable target missed (fits: {{min}}–{{max}})",
     "rhymeFit": "Rhymes with “{{word}}”",
@@ -234,7 +250,9 @@
     "needProject": "Open a project to use the AI.",
     "needCursor": "Place the cursor in a line.",
     "needWord": "For rhymes in context, the cursor must be on a word.",
-    "syllableRange": "{{target}} ±{{tolerance}}"
+    "syllableRange": "{{target}} ±{{tolerance}}",
+    "insertWaiting": "The editor is not ready yet – the suggestion will be inserted as soon as it is ready.",
+    "insertFailed": "The suggestion could not be inserted. Place the cursor in a line and try again."
   },
   "units": {
     "bars_one": "{{count}} bar",
@@ -260,6 +278,8 @@
       "valueTextGrid": "{{current}} of {{total}}, bar {{bar}}, beat {{beat}}",
       "loopStart": "Loop Start",
       "loopEnd": "Loop End",
+      "keyboardHint": "Left and right arrow keys seek by 1 second, Shift plus arrows by 5 seconds. Page Up and Page Down move by 10 seconds. Home and End jump to the start and end. I and O set the loop start and end.",
+      "loopEdgeKeyboardHint": "Left and right arrow keys move this loop edge by half a second, Shift plus arrows by 2 seconds. Page Up and Page Down move by 10 seconds. Home and End jump to the nearest loop limit.",
       "context": {
         "seekHere": "Move Playhead Here",
         "setLoopStart": "Set Loop Start Here",
@@ -314,6 +334,7 @@
       "placeholder": "Write the first line…",
       "sectionText": "Lyrics of {{name}}",
       "sectionMenu": "Options for {{name}}",
+      "lineMenu": "Line {{line}}",
       "syllables_one": "{{count}} syllable",
       "syllables_other": "{{count}} syllables",
       "overflowBars_one": "+{{value}} bar past the section end",
@@ -352,7 +373,7 @@
         "hint": "Lyrics from deleted sections. Move them into a section or discard them.",
         "from": "From “{{name}}” · {{date}}",
         "moveTo": "Move to Section",
-        "discard": "Discard Lyrics"
+        "discardNamed": "Discard lyrics from “{{name}}”"
       },
       "find": {
         "label": "Find and Replace",
@@ -446,6 +467,7 @@
     "reanalyzeText": "Your manually edited structure will be replaced by the new detection. You can undo the change afterwards.",
     "reanalyzeConfirm": "Detect Again",
     "keepStructure": "Keep Structure",
+    "needsGrid": "Structure detection needs a beat grid first.",
     "analyzingLive": "Detecting song structure",
     "analysisDoneLive": "Structure detected: {{count}} sections",
     "analysisCancelledLive": "Structure detection cancelled",
@@ -480,6 +502,8 @@
     "analysisCancelled": "Analysis cancelled",
     "analysisCancelledLive": "Tempo detection cancelled",
     "cancelAnalysis": "Cancel",
+    "analysisFailed": "Tempo detection failed. Please try again.",
+    "retry": "Retry",
     "noGrid": "No grid yet. LWH detects tempo, meter and the first downbeat for you.",
     "reanalyzeTitle": "Detect Grid Again?",
     "reanalyzeText": "Your manually edited grid will be replaced by the new analysis. You can undo the change afterwards.",
@@ -545,11 +569,14 @@
     "recentEmpty": "No projects yet. Saved projects appear here.",
     "recentClear": "Clear List",
     "recentMissing": "missing",
+    "recentRemove": "Remove \"{{title}}\" from the list",
     "recovery": {
       "label": "Recovery",
       "prompt": "Restore unsaved changes from “{{name}}”?",
       "restore": "Restore",
-      "discard": "Discard"
+      "discard": "Discard",
+      "restoreNamed": "Restore “{{name}}”",
+      "discardNamed": "Discard “{{name}}”"
     },
     "demo": "View Demo Project",
     "dropHint": "Drop to Import"
@@ -563,7 +590,9 @@
     "welcomeKeys": "Space plays. Press Ctrl+/ (macOS: ⌘/) to see every shortcut.",
     "bpm": "Wrong BPM? Try × 2, ÷ 2 or tap tempo.",
     "editorLines": "Enter starts a new line, a blank line is a rest bar – by default 1 line per bar.",
-    "structure": "Double-click or F2 renames a section. Right-click shows every action."
+    "structure": "Double-click or F2 renames a section. Right-click shows every action.",
+    "takesRecord": "Record yourself over the beat here – for example in a loop or from the playhead.",
+    "rhymesWord": "Place the cursor on a word to see rhymes and synonyms for it."
   },
   "shortcuts": {
     "title": "Keyboard Shortcuts",
@@ -658,8 +687,11 @@
         "installed": "Installed",
         "notInstalled": "Not Installed",
         "install": "Download ({{size}})",
+        "installNamed": "Download ({{size}}) – {{name}}",
         "remove": "Remove",
+        "removeNamed": "Remove – {{name}}",
         "cancel": "Cancel",
+        "cancelNamed": "Cancel – {{name}}",
         "downloading": "{{received}} of {{total}}",
         "downloadLabel": "Downloading {{name}}",
         "installedToast": "{{name}} is installed.",
@@ -695,6 +727,7 @@
       "modelsDetected": "{{count}} models detected – pick one from the list or type an ID.",
       "temperature": "Temperature",
       "apiKey": "API Key",
+      "fieldNamed": "{{field}} – {{name}}",
       "apiKeyPlaceholder": "Enter key",
       "saveKey": "Save Key",
       "removeKey": "Remove Key",
@@ -702,6 +735,7 @@
       "keyMissing": "No key saved",
       "keyOptional": "Optional – local providers often need none.",
       "test": "Test Connection",
+      "testWaitHint": "Wait for the model list to finish loading.",
       "testOk": "Connection works ({{count}} models).",
       "makeDefault": "Use as Default",
       "isDefault": "Default",
@@ -864,11 +898,13 @@
   "timing": {
     "clearSection": "Reset Line Starts",
     "overrideMark": "Line start set by hand",
-    "lineMenu": "Timing of Line {{line}}",
     "nudgeEarlier": "Start Line 1/16 Bar Earlier",
     "nudgeLater": "Start Line 1/16 Bar Later",
     "removeOverride": "Remove Set Line Start",
     "playFromLine": "Play From This Line",
+    "moveLineUp": "Move Line Up",
+    "moveLineDown": "Move Line Down",
+    "duplicateLine": "Duplicate Line",
     "startSync": "Record Timing",
     "stopSync": "Stop Recording Timing",
     "syncHint": "Press J (or Enter) when “{{line}}” begins. Esc stops recording.",
@@ -905,7 +941,9 @@
     "writing": "Saving file…",
     "done": "Karaoke video exported.",
     "failed": "Video export failed.",
-    "unsupported": "This export needs the WebCodecs video encoder. It is not available in this environment.",
+    "unsupported": "This export needs an H.264/AAC encoder via WebCodecs, which this environment does not provide. The export stays disabled – try a device with a supported encoder.",
+    "unsupportedLower": "The encoder does not support this resolution. Choose a lower resolution and try again – if that does not help, this device lacks a matching H.264/AAC encoder.",
+    "cappedAt": "This device supports at most {{resolution}} – the export uses that size.",
     "needsGrid": "The video needs a bar grid with timed lyrics.",
     "needsAudio": "Load a beat into the project first.",
     "filterName": "MP4 Video",
@@ -967,6 +1005,7 @@
       "includeMetadata": "Include Title & BPM",
       "includeBarCounts": "Bar Count per Section",
       "includeEmptySections": "Include Empty Sections",
+      "includeSyllableCounts": "Syllable counts per line",
       "includeRests": "Rests as Empty Time Tags",
       "enhancedLrc": "Enhanced LRC (Word Timestamps)",
       "pageSize": "Page Size",
@@ -1074,6 +1113,7 @@
     "description": "Guide to LWH: getting started, grid, writing, karaoke, recording, AI, export, portable and updates.",
     "loading": "Loading guide…",
     "failed": "The guide could not be loaded. It is also included as USER_GUIDE in the program folder.",
+    "retry": "Retry",
     "close": "Close"
   }
 }

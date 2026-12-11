@@ -19,6 +19,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from '@/components/ui/DropdownMenu';
 import { playFrom, seekAudio } from '@/store/audioStore';
@@ -27,9 +28,12 @@ import { useProjectStore } from '@/store/projectStore';
 import { useRhymeStore } from '@/store/rhymeStore';
 import { useSetting } from '@/store/settingsStore';
 import { nudgeLineTiming, removeLineOverride } from '@/store/timing-actions';
+import { formatAccelerator, parseAccelerator } from '@/lib/shortcuts/accelerator';
 import { useCommand } from '@/lib/shortcuts/command-bus';
+import { keyLabels } from '@/lib/shortcuts/format';
 import { mapTimingThroughChanges } from './cm/timing-follow';
 import { editorKeymap } from './cm/editor-keymap';
+import { duplicateLineAt, moveLineBy } from './cm/line-ops';
 import { focusSectionEditor, registerEditor } from './cm/editor-registry';
 import {
   describeCursorLine,
@@ -40,6 +44,8 @@ import {
 } from './cm/section-extensions';
 import { noteTyping } from './typing-state';
 import { WordPopover, type WordAnchor } from './WordPopover';
+
+export { duplicateLineAt, moveLineBy };
 
 /** Marks transactions that mirror store changes into the editor (no echo, no history). */
 const fromStore = Annotation.define<boolean>();
@@ -99,6 +105,9 @@ export function minimalChange(
   }
   return { from: start, to: endFrom, insert: to.slice(start, endTo) };
 }
+
+// Line operations (moveLineBy/duplicateLineAt) live in ./cm/line-ops.ts and
+// are re-exported below so the command handlers can share them without a cycle.
 
 /** True when the cursor is on the first/last visual row of the editor. */
 function onEdgeRow(view: EditorView, edge: 'first' | 'last'): boolean {
@@ -388,6 +397,25 @@ export const SectionEditor = memo(function SectionEditor({
       { key: 'ArrowDown', run: (view) => goToNeighbour('next', view) },
       { key: 'ArrowUp', run: (view) => goToNeighbour('previous', view) },
       {
+        // Move/duplicate the cursor line. These run before the CM defaults
+        // (Alt+Arrow there is moveLineUp/Down with block semantics, and
+        // Mod-D is unbound); Ctrl/Meta+Alt+Arrow stays with the app's
+        // section jump because key matching is modifier-exact.
+        key: 'Alt-ArrowUp',
+        run: (view) =>
+          moveLineBy(view, view.state.doc.lineAt(view.state.selection.main.head).number - 1, -1),
+      },
+      {
+        key: 'Alt-ArrowDown',
+        run: (view) =>
+          moveLineBy(view, view.state.doc.lineAt(view.state.selection.main.head).number - 1, 1),
+      },
+      {
+        key: 'Mod-d',
+        run: (view) =>
+          duplicateLineAt(view, view.state.doc.lineAt(view.state.selection.main.head).number - 1),
+      },
+      {
         // Keyboard path to the gutter's timing menu (§3.8: every context action
         // is also reachable without a pointer).
         key: 'Shift-F10',
@@ -660,6 +688,19 @@ export const SectionEditor = memo(function SectionEditor({
 
   const menuLine = lineMenu?.line ?? 0;
   const hasOverride = section.timing.some((x) => x.line === menuLine);
+  const menuLineCount = section.lyrics.split('\n').length;
+  const shortcutLabels = keyLabels();
+  const moveUpShortcut = formatAccelerator(parseAccelerator('Alt+Up'), platform, shortcutLabels);
+  const moveDownShortcut = formatAccelerator(
+    parseAccelerator('Alt+Down'),
+    platform,
+    shortcutLabels,
+  );
+  const duplicateShortcut = formatAccelerator(
+    parseAccelerator(platform === 'macos' ? 'Cmd+D' : 'Ctrl+D'),
+    platform,
+    shortcutLabels,
+  );
   const closeMenu = (open: boolean) => {
     if (open) return;
     setLineMenu(null);
@@ -714,7 +755,7 @@ export const SectionEditor = memo(function SectionEditor({
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="start"
-          aria-label={t('timing.lineMenu', { line: menuLine + 1 })}
+          aria-label={t('shell.editor.lineMenu', { line: menuLine + 1 })}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             viewRef.current?.focus();
@@ -743,6 +784,36 @@ export const SectionEditor = memo(function SectionEditor({
             }}
           >
             {t('timing.removeOverride')}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            disabled={menuLine <= 0}
+            onSelect={() => {
+              const view = viewRef.current;
+              if (view) moveLineBy(view, menuLine, -1);
+            }}
+          >
+            {t('timing.moveLineUp')}
+            <DropdownMenuShortcut>{moveUpShortcut}</DropdownMenuShortcut>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={menuLine >= menuLineCount - 1}
+            onSelect={() => {
+              const view = viewRef.current;
+              if (view) moveLineBy(view, menuLine, 1);
+            }}
+          >
+            {t('timing.moveLineDown')}
+            <DropdownMenuShortcut>{moveDownShortcut}</DropdownMenuShortcut>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => {
+              const view = viewRef.current;
+              if (view) duplicateLineAt(view, menuLine);
+            }}
+          >
+            {t('timing.duplicateLine')}
+            <DropdownMenuShortcut>{duplicateShortcut}</DropdownMenuShortcut>
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem

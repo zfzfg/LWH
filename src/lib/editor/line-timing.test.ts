@@ -140,6 +140,40 @@ describe('line times', () => {
     );
   });
 
+  it('maps exact bar starts to their bar position (floating-point lines)', () => {
+    const cases: { bpm: number; firstDownbeatSec: number; bar: number }[] = [
+      { bpm: 30, firstDownbeatSec: 0.37, bar: 2 },
+      { bpm: 33, firstDownbeatSec: 0, bar: 333 },
+      { bpm: 33, firstDownbeatSec: 0, bar: 1000 },
+    ];
+    for (const c of cases) {
+      const odd: Grid = { ...constantGrid, beatsPerBar: 2, ...c };
+      expect(barPositionAt(odd, barStartSec(odd, c.bar))).toBe(c.bar);
+      expect(barPositionAt(odd, barPositionSec(odd, c.bar + 0.5))).toBeCloseTo(c.bar + 0.5, 9);
+    }
+  });
+
+  it('saturates barPositionSec on non-finite bars (Rust parity)', () => {
+    // Rust timing.rs: ±Inf cast to i64::MAX/MIN, the zero span at the
+    // saturated bar returns its start; NaN casts to 0 there but then
+    // propagates through the fraction — TS returns bar 0's start instead.
+    expect(barPositionSec(constantGrid, Number.POSITIVE_INFINITY)).toBe(
+      barStartSec(constantGrid, 2 ** 63),
+    );
+    expect(barPositionSec(constantGrid, Number.NEGATIVE_INFINITY)).toBe(
+      barStartSec(constantGrid, -(2 ** 63)),
+    );
+    expect(barPositionSec(constantGrid, Number.NaN)).toBe(barStartSec(constantGrid, 0));
+  });
+
+  it('saturates barPositionAt on non-finite sec (Rust parity)', () => {
+    // Rust timing.rs: ±Inf saturate to i64::MAX/MIN as f64; NaN sec still
+    // propagates NaN there — TS returns the first segment's start bar.
+    expect(barPositionAt(constantGrid, Number.POSITIVE_INFINITY)).toBe(2 ** 63);
+    expect(barPositionAt(constantGrid, Number.NEGATIVE_INFINITY)).toBe(-(2 ** 63));
+    expect(barPositionAt(constantGrid, Number.NaN)).toBe(0);
+  });
+
   it('barPositionSec interpolates within a bar', () => {
     expect(barPositionSec(constantGrid, 2.5)).toBeCloseTo(
       (barStartSec(constantGrid, 2) + barStartSec(constantGrid, 3)) / 2,

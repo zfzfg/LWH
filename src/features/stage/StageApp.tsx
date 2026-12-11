@@ -177,6 +177,10 @@ export function StageApp() {
       if (event.defaultPrevented || event.isComposing) return;
       const mod = platform === 'macos' ? event.metaKey : event.ctrlKey;
       const onButton = event.target instanceof HTMLButtonElement;
+      // Holding a discrete-action key must not fire repeatedly (like the main
+      // window's command bus); only the arrow line jumps may repeat as a scrub.
+      const isLineJump = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
+      if (event.repeat && !isLineJump) return;
       const actions = keyActions.current;
       if (event.key === ' ' && !onButton) {
         event.preventDefault();
@@ -214,6 +218,10 @@ export function StageApp() {
   }, [backend, platform]);
 
   const playing = playbackState === 'playing';
+  // Shortcut hints for the toolbar (tooltips + assistive tech); the stage
+  // window has no menu or shortcuts dialog to discover them in.
+  const modLabel = platform === 'macos' ? '⌘' : t('keys.ctrl');
+  const modKeyName = platform === 'macos' ? 'Meta' : 'Control';
 
   return (
     <div
@@ -241,6 +249,8 @@ export function StageApp() {
         <div className="flex items-center gap-2 rounded-[14px] border border-line bg-overlay px-3 py-2 shadow-overlay">
           <IconButton
             label={t('stage.toStart')}
+            shortcut="Home"
+            aria-keyshortcuts="Home"
             icon={<SkipBack />}
             disabled={playbackState === 'stopped'}
             tooltipSide="top"
@@ -248,6 +258,8 @@ export function StageApp() {
           />
           <IconButton
             label={t('stage.previousLine')}
+            shortcut="←"
+            aria-keyshortcuts="ArrowLeft"
             icon={<ChevronLeft />}
             disabled={playbackState === 'stopped' || !project}
             tooltipSide="top"
@@ -257,6 +269,8 @@ export function StageApp() {
           />
           <IconButton
             label={playing ? t('shell.transport.pause') : t('shell.transport.play')}
+            shortcut={t('keys.space')}
+            aria-keyshortcuts="Space"
             icon={playing ? <Pause /> : <Play />}
             disabled={playbackState === 'stopped'}
             tooltipSide="top"
@@ -264,6 +278,8 @@ export function StageApp() {
           />
           <IconButton
             label={t('stage.nextLine')}
+            shortcut="→"
+            aria-keyshortcuts="ArrowRight"
             icon={<ChevronRight />}
             disabled={playbackState === 'stopped' || !project}
             tooltipSide="top"
@@ -273,6 +289,8 @@ export function StageApp() {
           />
           <IconButton
             label={t('stage.textSmaller')}
+            shortcut={`${modLabel}-`}
+            aria-keyshortcuts={`${modKeyName}+-`}
             icon={<AArrowDown />}
             disabled={textScale <= 60}
             tooltipSide="top"
@@ -285,6 +303,8 @@ export function StageApp() {
           </span>
           <IconButton
             label={t('stage.textLarger')}
+            shortcut={`${modLabel}+`}
+            aria-keyshortcuts={`${modKeyName}+=`}
             icon={<AArrowUp />}
             disabled={textScale >= 160}
             tooltipSide="top"
@@ -294,12 +314,16 @@ export function StageApp() {
           />
           <IconButton
             label={t('stage.fullscreen')}
+            shortcut={platform === 'macos' ? '⌃⌘F' : 'F11'}
+            aria-keyshortcuts={platform === 'macos' ? 'Control+Meta+F' : 'F11'}
             icon={<Maximize />}
             tooltipSide="top"
             onClick={() => void backend.toggleFullscreen()}
           />
           <IconButton
             label={t('stage.close')}
+            shortcut={t('keys.escape')}
+            aria-keyshortcuts={`Escape ${modKeyName}+W`}
             icon={<X />}
             tooltipSide="top"
             onClick={() => void backend.closeWindow()}

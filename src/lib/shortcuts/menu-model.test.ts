@@ -61,6 +61,32 @@ describe('menu model', () => {
     expect(findItem(items, 'app.settings').enabled).toBe(true);
   });
 
+  it('lists the line commands in Edit next to Word Details with their shortcuts (S18)', () => {
+    const editIds = (platform: UiPlatform) => {
+      const edit = resolve(platform).find((i) => i.type === 'submenu' && i.text === 'Edit');
+      if (edit?.type !== 'submenu') throw new Error('Edit menu missing');
+      return edit.items.flatMap((i) => (i.type === 'item' ? [i.id] : []));
+    };
+    for (const platform of ['windows', 'macos'] as const) {
+      const ids = editIds(platform);
+      const wordIndex = ids.indexOf('edit.wordInfo');
+      expect(ids.slice(wordIndex + 1, wordIndex + 4)).toEqual([
+        'edit.moveLineUp',
+        'edit.moveLineDown',
+        'edit.duplicateLine',
+      ]);
+    }
+    expect(findItem(resolve('windows'), 'edit.moveLineUp').text).toBe('Move Line Up\tAlt+↑');
+    expect(findItem(resolve('windows'), 'edit.moveLineDown').text).toBe('Move Line Down\tAlt+↓');
+    expect(findItem(resolve('windows'), 'edit.duplicateLine').text).toBe('Duplicate Line\tCtrl+D');
+
+    const macUp = findItem(resolve('macos'), 'edit.moveLineUp');
+    expect(macUp.accelerator).toBe('Alt+Up');
+    expect(macUp.text).toBe('Move Line Up');
+    expect(findItem(resolve('macos'), 'edit.moveLineDown').accelerator).toBe('Alt+Down');
+    expect(findItem(resolve('macos'), 'edit.duplicateLine').accelerator).toBe('Cmd+D');
+  });
+
   it('shows shortcuts as text on Windows and as native accelerators elsewhere', () => {
     const win = findItem(resolve('windows'), 'file.importBeat');
     expect(win.accelerator).toBeUndefined();

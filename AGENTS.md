@@ -1,6 +1,6 @@
 # AGENTS.md – LWH (Lyrics Write Helper)
 
-Dieses Repository enthält LWH v1.0.0 – fertig gebaut und getestet. Repo: <https://github.com/zfzfg/LWH> (öffentlich, MIT).
+Dieses Repository enthält LWH v1.1.0 – fertig gebaut und getestet. Repo: <https://github.com/zfzfg/LWH> (öffentlich, MIT).
 
 Der Umsetzungsplan ist **abgeschlossen und archiviert**: Alle Schritte S00–S16 sind erledigt, es gibt keinen „nächsten offenen Schritt“ mehr. Weiterarbeit kommt aus konkreten Aufträgen des Nutzers, aus Issues oder aus dem archivierten Backlog – nicht aus einem Plan.
 

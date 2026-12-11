@@ -42,8 +42,23 @@ fn is_apostrophe(c: char) -> bool {
     matches!(c, '\'' | '\u{2019}' | '\u{2018}' | '`')
 }
 
+/// Combining marks (accents, tones) continue a word: in NFD text an
+/// accented letter is a base letter plus marks („cafe\u{301}“), so a mark
+/// between letters must not split the word. A token never starts with one.
+pub(crate) fn is_combining_mark(c: char) -> bool {
+    matches!(
+        c,
+        '\u{0300}'..='\u{036f}'
+            | '\u{0483}'..='\u{0489}'
+            | '\u{1ab0}'..='\u{1aff}'
+            | '\u{1dc0}'..='\u{1dff}'
+            | '\u{20d0}'..='\u{20ff}'
+            | '\u{fe20}'..='\u{fe2f}'
+    )
+}
+
 fn is_word_char(c: char) -> bool {
-    c.is_alphabetic() || c.is_ascii_digit()
+    c.is_alphabetic() || c.is_ascii_digit() || is_combining_mark(c)
 }
 
 /// Tokenizes `line` for `language`.
@@ -105,7 +120,7 @@ pub fn tokenize(language: SongLanguage, line: &str) -> Vec<Token<'_>> {
             let same = if number {
                 ch.is_ascii_digit()
             } else {
-                ch.is_alphabetic()
+                ch.is_alphabetic() || is_combining_mark(ch)
             };
             if same {
                 end += 1;
@@ -198,6 +213,26 @@ mod tests {
             ["Über", "Mut", "#24", "#7", "(yeah)", "(ja)", "los"]
         );
         assert_eq!(texts(SongLanguage::En, "x2"), ["x", "#2"]);
+    }
+
+    #[test]
+    fn combining_marks_do_not_split_words() {
+        // NFD „résumé“: base letters plus combining accents must stay one
+        // word (with correct UTF-16 offsets), and a leading mark starts none.
+        let line = "re\u{301}sume\u{301} cafe\u{301}";
+        let tokens = tokenize(SongLanguage::En, line);
+        let texts: Vec<&str> = tokens.iter().map(|t| t.text).collect();
+        assert_eq!(texts, ["re\u{301}sume\u{301}", "cafe\u{301}"]);
+        let utf16: Vec<u16> = line.encode_utf16().collect();
+        for t in &tokens {
+            let slice = String::from_utf16(&utf16[t.start as usize..t.end as usize]).unwrap();
+            assert_eq!(slice, t.text);
+        }
+        let texts: Vec<&str> = tokenize(SongLanguage::En, "\u{301}abc")
+            .iter()
+            .map(|t| t.text)
+            .collect();
+        assert_eq!(texts, ["abc"]);
     }
 
     #[test]

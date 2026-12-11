@@ -1,18 +1,20 @@
-import { Check, CornerDownLeft, RefreshCw, Shuffle, Sparkles, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Check, Copy, CornerDownLeft, RefreshCw, Shuffle, Sparkles, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
+import { IconButton } from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
 import { ScrollArea } from '@/components/ui/ScrollArea';
 import { Select } from '@/components/ui/Select';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { toast } from '@/components/ui/Toaster';
 import { useBackend } from '@/lib/backend';
 import type { AiSuggestion, AiTask } from '@/lib/backend/types';
-import { describeError } from '@/lib/errors';
-import { editorFor, focusedEditor } from '@/features/editor/cm/editor-registry';
+import { describeError, errorForLog } from '@/lib/errors';
+import { editorFor, focusedEditor, onEditorsChanged } from '@/features/editor/cm/editor-registry';
 import { displayCandidate } from './RhymesTab';
 import { buildAiRequest, type AiCursor } from '@/lib/ai/context';
-import { insertAiSuggestion, insertModeForTask } from '@/lib/ai/insert';
+import { insertAiSuggestion, insertModeForTask, type AiInsertMode } from '@/lib/ai/insert';
 import { providerHost } from '@/lib/ai/provider-presets';
 import { rhymeServiceFor } from '@/lib/rhyme/rhyme-service';
 import { syllableServiceFor } from '@/lib/phonetics/syllable-service';
@@ -49,14 +51,27 @@ function resolveCursor(): AiCursor | null {
   };
 }
 
+/** An insert clicked while its editor was not registered yet (lazy chunk). */
+interface PendingInsert {
+  suggestion: AiSuggestion;
+  /** Cursor snapshot from the click; the retry must not re-resolve it. */
+  cursor: AiCursor;
+  mode: AiInsertMode;
+  wordRange: { from: number; to: number } | undefined;
+  /** Project at click time; a project switch cancels the pending insert. */
+  projectId: string;
+}
+
 function SuggestionRow({
   suggestion,
   rhymeTarget,
   onInsert,
+  onCopy,
 }: {
   suggestion: AiSuggestion;
   rhymeTarget: string | null;
   onInsert: (suggestion: AiSuggestion) => void;
+  onCopy: (suggestion: AiSuggestion) => Promise<void>;
 }) {
   const { t } = useTranslation();
   // The insert button's aria-label replaces its content for screen readers,
@@ -104,14 +119,14 @@ function SuggestionRow({
       </span>
     ) : null;
   return (
-    <li>
+    <li className="flex items-start gap-1">
       <button
         type="button"
         aria-label={`${t('aiTab.insert')}: ${suggestion.text}${syllableVerdict ? ` · ${syllableVerdict}` : ''}`}
         onClick={() => {
           onInsert(suggestion);
         }}
-        className="lwh-press flex w-full items-start gap-2 rounded-control px-2 py-1.5 text-left hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-ink"
+        className="lwh-press flex min-w-0 flex-1 items-start gap-2 rounded-control px-2 py-1.5 text-left hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-ink"
       >
         <span className="min-w-0 flex-1">
           <span className="block truncate font-lyrics text-body text-fg-1">{suggestion.text}</span>
@@ -130,6 +145,15 @@ function SuggestionRow({
           aria-hidden
         />
       </button>
+      <IconButton
+        size="sm"
+        label={t('aiTab.copySuggestion', { text: suggestion.text })}
+        icon={<Copy aria-hidden />}
+        className="shrink-0 text-fg-3 hover:text-fg-1 focus-visible:outline-2 focus-visible:outline-ink"
+        onClick={() => {
+          void onCopy(suggestion);
+        }}
+      />
     </li>
   );
 }
@@ -159,6 +183,15 @@ export function AiTab() {
   const [customPrompt, setCustomPrompt] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [inserted, setInserted] = useState(false);
+  const [pending, setPending] = useState<PendingInsert | null>(null);
+  // The registry handler reads the ref: it fires synchronously inside
+  // registerEditor, where a state closure could still see the stale value.
+  const pendingRef = useRef<PendingInsert | null>(null);
+  const translateRef = useRef(t);
+  const updatePending = useCallback((next: PendingInsert | null) => {
+    pendingRef.current = next;
+    setPending(next);
+  }, []);
 
   const provider =
     providers.find((p) => p.id === selectedId) ??
@@ -171,6 +204,9 @@ export function AiTab() {
   // subscriptions above drive the re-renders that refresh it.
   const cursor = resolveCursor();
   const lineNumber = (cursor?.lineIndex ?? 0) + 1;
+  // A pending insert from another project is already cancelled (the
+  // registry handler clears it); hide its waiting notice right away.
+  const activePending = pending && pending.projectId === project?.id ? pending : null;
 
   const openSettings = () => {
     void updateSettings({ settingsPane: 'ai' }).then(() => backend.openSettingsWindow());
@@ -179,6 +215,7 @@ export function AiTab() {
   const startRun = async (task: AiTask, options?: { vary?: boolean }) => {
     setNotice(null);
     setInserted(false);
+    updatePending(null);
     if (!project || !provider) return;
     const cursorNow = resolveCursor();
     if (!cursorNow) {
@@ -244,6 +281,7 @@ export function AiTab() {
     const last = useAiStore.getState().lastRequest;
     if (!last || !provider) return;
     setInserted(false);
+    updatePending(null);
     const temperature = vary
       ? Math.min(2, (last.temperature ?? provider.temperature) + 0.3)
       : last.temperature;
@@ -284,20 +322,85 @@ export function AiTab() {
     };
   }, [running, backend]);
 
+  // Keep the registry handler's failure notice in the current language
+  // without resubscribing (its cleanup drops a pending insert).
+  useEffect(() => {
+    translateRef.current = t;
+  }, [t]);
+
+  // Apply a pending insert exactly once when its section editor registers.
+  useEffect(() => {
+    const unsubscribe = onEditorsChanged(() => {
+      const current = pendingRef.current;
+      if (!current) return;
+      if (current.projectId !== useProjectStore.getState().project?.id) {
+        // Project switched while waiting: cancel silently.
+        updatePending(null);
+        return;
+      }
+      const view = editorFor(current.cursor.section.id);
+      if (!view) return;
+      // Clear before dispatching: registry listeners fire synchronously
+      // inside registerEditor, so a re-entrant fire must not insert twice.
+      updatePending(null);
+      // Stored snapshot only – do not re-resolve the cursor at retry time.
+      if (insertAiSuggestion(view, current.mode, current.suggestion.text, current.wordRange)) {
+        setInserted(true);
+        setNotice(null);
+      } else {
+        setNotice(translateRef.current('aiTab.insertFailed'));
+      }
+    });
+    return () => {
+      pendingRef.current = null;
+      unsubscribe();
+    };
+  }, [updatePending]);
+
   const insertSuggestion = (suggestion: AiSuggestion) => {
+    setNotice(null);
+    setInserted(false);
+    // A new click replaces any pending insert.
+    updatePending(null);
     const task = useAiStore.getState().lastRequest?.task ?? 'nextLine';
     const cursorNow = resolveCursor();
-    if (!cursorNow) return;
-    const view = focusedEditor()?.view ?? editorFor(cursorNow.section.id);
-    if (!view) return;
+    if (!cursorNow) {
+      setNotice(t('aiTab.needCursor'));
+      return;
+    }
     const mode = insertModeForTask(task);
     const rhyme = useRhymeStore.getState().cursorWord;
     let range: { from: number; to: number } | undefined;
     if (mode === 'replaceWord' && rhyme?.sectionId === cursorNow.section.id) {
       range = { from: rhyme.from, to: rhyme.to };
     }
+    const view = focusedEditor()?.view ?? editorFor(cursorNow.section.id);
+    if (!view) {
+      // Lazy editors may not be registered yet; keep the click pending
+      // until the section editor registers instead of losing it.
+      updatePending({
+        suggestion,
+        cursor: cursorNow,
+        mode,
+        wordRange: range,
+        projectId: useProjectStore.getState().project?.id ?? '',
+      });
+      return;
+    }
     if (insertAiSuggestion(view, mode, suggestion.text, range)) {
       setInserted(true);
+    } else {
+      setNotice(t('aiTab.insertFailed'));
+    }
+  };
+
+  const copySuggestion = async (suggestion: AiSuggestion) => {
+    try {
+      await globalThis.navigator.clipboard.writeText(suggestion.text);
+      toast.success(t('aiTab.copied'));
+    } catch (error) {
+      backend.log('error', `clipboard copy failed: ${errorForLog(error)}`);
+      toast.error(t('aiTab.copyFailed'));
     }
   };
 
@@ -401,7 +504,7 @@ export function AiTab() {
         </form>
       </div>
 
-      <ScrollArea className="min-h-0 flex-1">
+      <ScrollArea className="min-h-0 flex-1" viewportClassName="lwh-scroll-gutter">
         <div className="flex flex-col gap-2 px-2 pb-3" aria-live="polite">
           {running && (
             <div className="flex flex-col gap-2 pt-1">
@@ -443,6 +546,9 @@ export function AiTab() {
             <p className="pt-1 text-footnote text-fg-2">{t('aiTab.cancelled')}</p>
           )}
           {notice && <p className="pt-1 text-footnote text-warning">{notice}</p>}
+          {activePending && (
+            <p className="pt-1 text-footnote text-fg-2">{t('aiTab.insertWaiting')}</p>
+          )}
           {inserted && <p className="text-footnote text-success">{t('aiTab.inserted')}</p>}
 
           {status === 'done' && suggestions.length === 0 && (
@@ -451,12 +557,13 @@ export function AiTab() {
 
           {suggestions.length > 0 && (
             <ul className="flex flex-col">
-              {suggestions.map((suggestion) => (
+              {suggestions.map((suggestion, index) => (
                 <SuggestionRow
-                  key={suggestion.text}
+                  key={`${index}-${suggestion.text}`}
                   suggestion={suggestion}
                   rhymeTarget={lastRequest?.rhymeTarget ?? null}
                   onInsert={insertSuggestion}
+                  onCopy={copySuggestion}
                 />
               ))}
             </ul>
@@ -488,9 +595,13 @@ export function AiTab() {
             </div>
           )}
 
-          {status === 'idle' && suggestions.length === 0 && !cancelled && !notice && (
-            <p className="pt-2 text-footnote text-fg-2">{t('aiTab.emptyHint')}</p>
-          )}
+          {status === 'idle' &&
+            suggestions.length === 0 &&
+            !cancelled &&
+            !notice &&
+            !activePending && (
+              <p className="pt-2 text-footnote text-fg-2">{t('aiTab.emptyHint')}</p>
+            )}
         </div>
       </ScrollArea>
     </div>

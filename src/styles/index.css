@@ -159,7 +159,7 @@
      the overlay scrollbars of the ScrollArea – no classic arrow buttons (S14e). */
   * {
     scrollbar-width: thin;
-    scrollbar-color: var(--lwh-fill-pressed) transparent;
+    scrollbar-color: var(--lwh-border-strong) transparent;
   }
 
   /* Text the user writes or may want to copy stays selectable. */
@@ -199,6 +199,12 @@
   .tabular {
     font-variant-numeric: tabular-nums;
   }
+
+  /* Scroll containers reserve the scrollbar gutter, so the layout never
+     shifts when scrolling starts and scrollability stays perceivable. */
+  .lwh-scroll-gutter {
+    scrollbar-gutter: stable;
+  }
 }
 
 /* Increased contrast: controls get their strong border everywhere. */
@@ -209,9 +215,22 @@
 }
 
 /* Windows forced colours (High Contrast): keep the keyboard focus visible in
-   the system highlight colour; canvas artwork stays as drawn (S16 note). */
+   the system highlight colour. The timeline canvases switch to system colours
+   in JS (`waveform-draw.ts`); the DOM playhead/loop markers below would be
+   forced to the `Canvas` background, so they opt out and use `Highlight`,
+   and the translucent loop tint must not become an opaque `Canvas` cover. */
 @media (forced-colors: active) {
   :focus-visible {
     outline-color: Highlight;
+  }
+  .lwh-playhead,
+  .lwh-playhead > div,
+  .lwh-loop-edge {
+    background-color: Highlight;
+    forced-color-adjust: none;
+  }
+  .lwh-loop-region {
+    background-color: transparent !important;
+    forced-color-adjust: none;
   }
 }

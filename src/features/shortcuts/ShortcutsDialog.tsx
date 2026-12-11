@@ -52,7 +52,12 @@ export function ShortcutsDialog({
           available: handlers[id] !== undefined && handlers[id].enabled !== false,
         }))
         .filter((row) => row.keys.length > 0)
-        .filter((row) => !needle || row.label.toLocaleLowerCase(i18n.language).includes(needle)),
+        .filter(
+          (row) =>
+            !needle ||
+            row.label.toLocaleLowerCase(i18n.language).includes(needle) ||
+            row.keys.join(' ').toLocaleLowerCase(i18n.language).includes(needle),
+        ),
     })).filter((group) => group.rows.length > 0);
     // `i18n.language` re-translates labels after a language switch.
   }, [filter, platform, handlers, i18n.language]);

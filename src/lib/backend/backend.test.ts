@@ -6,7 +6,8 @@ import {
   stripFileExtension,
 } from '@/lib/audio/formats';
 import { platformFromUserAgent } from '@/lib/platform';
-import { createProjectFromAudioImport } from '@/lib/project/types';
+import { createDemoProject } from '@/lib/demo/demo-project';
+import { createProjectFromAudioImport, type Grid, type Project } from '@/lib/project/types';
 import { WORST_CASE_TAKE_FILES, createWorstCaseProject } from '@/lib/demo/worst-case';
 import { DEFAULT_SETTINGS } from './defaults';
 import { MockBackend, applySettingsPatch, mockTakesDir } from './mock-backend';
@@ -17,9 +18,17 @@ const mockInvoke = vi.fn();
 const mockDialogOpen = vi.fn();
 const mockOnDragDropEvent = vi.fn();
 const mockListen = vi.fn();
+const mockWarn = vi.fn((..._args: unknown[]) => Promise.resolve());
 
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({ label: 'main' }),
+}));
+
+vi.mock('@tauri-apps/plugin-log', () => ({
+  debug: vi.fn(() => Promise.resolve()),
+  info: vi.fn(() => Promise.resolve()),
+  warn: (...args: unknown[]) => mockWarn(...args),
+  error: vi.fn(() => Promise.resolve()),
 }));
 
 vi.mock('@tauri-apps/api/core', async (importOriginal) => {
@@ -52,6 +61,8 @@ afterEach(() => {
   mockDialogOpen.mockReset();
   mockOnDragDropEvent.mockReset();
   mockListen.mockReset();
+  mockWarn.mockReset();
+  mockWarn.mockImplementation(() => Promise.resolve());
 });
 
 describe('createBackend', () => {
@@ -349,5 +360,222 @@ describe('platformFromUserAgent', () => {
     ['SomethingElse/1.0', 'linux'],
   ] as const)('%s → %s', (ua, platform) => {
     expect(platformFromUserAgent(ua)).toBe(platform);
+  });
+});
+
+// Raw IPC project as Rust would serialize it (specta floats are `number | null`).
+function rawIpcProject(grid: Record<string, unknown> | null): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    id: 'proj-grid-test',
+    meta: {
+      title: 'Grid Test',
+      songLanguage: 'de',
+      keywords: [],
+      createdAt: '2026-12-01T20:00:00Z',
+      modifiedAt: '2026-12-09T12:00:00Z',
+    },
+    audio: {
+      path: '/music/beat.wav',
+      fileName: 'beat.wav',
+      hash: 'blake3:abc',
+      durationSec: 42,
+      sampleRate: 44100,
+      channels: 2,
+    },
+    grid,
+    sections: [],
+    notes: 'keep me',
+    orphanedLyrics: [],
+    takes: [],
+  };
+}
+
+const RAW_VALID_GRID = {
+  bpm: 120,
+  beatsPerBar: 4,
+  beatUnit: 4,
+  firstDownbeatSec: 0.5,
+  source: 'analysis',
+  locked: false,
+  tempoSegments: [],
+};
+
+describe('TauriBackend grid validation on load', () => {
+  it('drops a grid whose bpm normalization yields 0 and warns, keeping the rest', async () => {
+    const tauri = new TauriBackend();
+    mockInvoke.mockResolvedValueOnce({
+      project: rawIpcProject({ ...RAW_VALID_GRID, bpm: null }),
+      filePath: '/songs/grid-test.lwh',
+      audioStatus: 'ok',
+      resolvedAudioPath: '/music/beat.wav',
+      actualAudioHash: 'blake3:abc',
+    });
+    const result = await tauri.openProject('/songs/grid-test.lwh');
+    expect(result.project.grid).toBeNull();
+    expect(result.project.id).toBe('proj-grid-test');
+    expect(result.project.meta.title).toBe('Grid Test');
+    expect(result.project.notes).toBe('keep me');
+    expect(result.project.audio.durationSec).toBe(42);
+    expect(mockWarn).toHaveBeenCalledWith(
+      expect.stringContaining('grid.bpm must be finite and positive'),
+    );
+  });
+
+  it('drops a grid with non-monotonic segment startSec and warns', async () => {
+    const tauri = new TauriBackend();
+    mockInvoke.mockResolvedValueOnce({
+      project: rawIpcProject({
+        ...RAW_VALID_GRID,
+        tempoSegments: [
+          { startBar: 0, bpm: 120, startSec: 0.5 },
+          { startBar: 4, bpm: 90, startSec: 0.5 },
+        ],
+      }),
+      filePath: '/songs/grid-test.lwh',
+      audioStatus: 'ok',
+      resolvedAudioPath: '/music/beat.wav',
+      actualAudioHash: 'blake3:abc',
+    });
+    const result = await tauri.openProject('/songs/grid-test.lwh');
+    expect(result.project.grid).toBeNull();
+    expect(mockWarn).toHaveBeenCalledWith(
+      expect.stringContaining('tempo segments must have strictly increasing startSec'),
+    );
+  });
+
+  it('keeps a valid grid unchanged and does not warn', async () => {
+    const tauri = new TauriBackend();
+    mockInvoke.mockResolvedValueOnce({
+      project: rawIpcProject(RAW_VALID_GRID),
+      filePath: '/songs/grid-test.lwh',
+      audioStatus: 'ok',
+      resolvedAudioPath: '/music/beat.wav',
+      actualAudioHash: 'blake3:abc',
+    });
+    const result = await tauri.openProject('/songs/grid-test.lwh');
+    expect(result.project.grid).toEqual({
+      bpm: 120,
+      beatsPerBar: 4,
+      beatUnit: 4,
+      firstDownbeatSec: 0.5,
+      source: 'analysis',
+      locked: false,
+      tempoSegments: [],
+    });
+    expect(mockWarn).not.toHaveBeenCalled();
+  });
+
+  it('rejects an invalid detected grid analysis instead of applying it', async () => {
+    const tauri = new TauriBackend();
+    mockInvoke.mockResolvedValueOnce({
+      bpm: null,
+      beatsPerBar: 4,
+      beatUnit: 4,
+      firstDownbeatSec: 0.5,
+      confidence: 0.9,
+      bpmCandidates: [],
+      tempoStability: 1,
+      tempoSegments: [],
+      method: 'dsp',
+    });
+    await expect(tauri.analyzeGrid()).rejects.toThrow('grid.bpm must be finite and positive');
+  });
+
+  it('returns a valid detected grid analysis unchanged', async () => {
+    const tauri = new TauriBackend();
+    mockInvoke.mockResolvedValueOnce({
+      bpm: 120,
+      beatsPerBar: 4,
+      beatUnit: 8,
+      firstDownbeatSec: 0.5,
+      confidence: 0.9,
+      bpmCandidates: [{ bpm: 120, score: 0.9 }],
+      tempoStability: 1,
+      tempoSegments: [],
+      method: 'dsp',
+    });
+    const analysis = await tauri.analyzeGrid();
+    expect(analysis.bpm).toBe(120);
+    expect(analysis.beatUnit).toBe(8);
+  });
+});
+
+describe('MockBackend grid validation', () => {
+  function projectWithGrid(grid: Grid | null): Project {
+    return { ...createDemoProject(), grid };
+  }
+
+  function invalidProject(): Project {
+    const grid = createDemoProject().grid;
+    if (!grid) throw new Error('demo project must carry a grid');
+    return projectWithGrid({ ...grid, bpm: 0 });
+  }
+
+  async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {
+    return promise.then(
+      () => null,
+      (e: unknown) => e,
+    );
+  }
+
+  it('throws when seeding a project file with an invalid grid', () => {
+    const backend = new MockBackend();
+    const invalid = invalidProject();
+    expect(() => {
+      backend.seedMockProjectFile('/songs/bad.lwh', invalid);
+    }).toThrow('grid.bpm must be finite and positive');
+    expect(() => {
+      backend.seedMockRecovery(invalid);
+    }).toThrow('grid.bpm must be finite and positive');
+  });
+
+  it('rejects saving a project with an invalid grid like Rust serialization', async () => {
+    const backend = new MockBackend();
+    const invalid = invalidProject();
+    const rejection = await rejectionOf(backend.saveProject(invalid, '/songs/bad.lwh'));
+    expect(rejection).toMatchObject({ code: 'invalidArgument' });
+    expect(rejection).toBeInstanceOf(Error);
+    expect((rejection as Error).message).toContain('grid.bpm must be finite and positive');
+    expect(backend.getMockSavedProject('/songs/bad.lwh')).toBeUndefined();
+  });
+
+  it('rejects an invalid preset grid analysis instead of returning it', async () => {
+    const backend = new MockBackend({
+      gridAnalysis: {
+        bpm: 0,
+        beatsPerBar: 4,
+        beatUnit: 4,
+        firstDownbeatSec: 0.5,
+        confidence: 0,
+        bpmCandidates: [],
+        tempoStability: 0,
+        tempoSegments: [],
+        method: 'dsp',
+      },
+    });
+    await backend.importAudio('/music/beat.wav');
+    const rejection = await rejectionOf(backend.analyzeGrid());
+    expect(rejection).toMatchObject({ code: 'invalidArgument' });
+    expect(rejection).toBeInstanceOf(Error);
+    expect((rejection as Error).message).toContain('grid.bpm must be finite and positive');
+  });
+
+  it('drops an invalid grid restored from persisted demo recovery storage', async () => {
+    const invalid = invalidProject();
+    globalThis.localStorage.setItem(
+      'lwh.demo.recovery',
+      JSON.stringify([
+        [invalid.id, { project: invalid, filePath: null, savedAt: '2026-12-10T08:00:00Z' }],
+      ]),
+    );
+    try {
+      const backend = new MockBackend({ persist: true });
+      const result = await backend.loadRecovery(invalid.id);
+      expect(result.project.grid).toBeNull();
+      expect(result.project.id).toBe(invalid.id);
+    } finally {
+      globalThis.localStorage.removeItem('lwh.demo.recovery');
+    }
   });
 });

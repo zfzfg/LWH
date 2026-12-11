@@ -68,7 +68,10 @@
       "selectAll": "Alles auswählen",
       "find": "Suchen…",
       "replace": "Ersetzen…",
-      "wordInfo": "Wortdetails anzeigen"
+      "wordInfo": "Wortdetails anzeigen",
+      "moveLineUp": "Zeile nach oben verschieben",
+      "moveLineDown": "Zeile nach unten verschieben",
+      "duplicateLine": "Zeile duplizieren"
     },
     "view": {
       "toggleSidebar": "Seitenleiste ein/aus",
@@ -98,6 +101,7 @@
     "playback": {
       "playPause": "Wiedergabe/Pause",
       "toStart": "Zum Anfang",
+      "toEnd": "Zum Ende",
       "toggleLoop": "Loop ein/aus",
       "loopSection": "Sektion loopen",
       "previousBar": "Takt zurück",
@@ -160,7 +164,9 @@
   "wordPopover": {
     "title": "Wortdetails: {{word}}",
     "rhymeGroup": "Reimgruppe {{letter}}",
-    "failed": "Keine Aussprache für „{{word}}“ gefunden.",
+    "failed": "Die Aussprache für „{{word}}“ konnte nicht geladen werden.",
+    "notFound": "Für „{{word}}“ ist keine Aussprache verfügbar. Du kannst unten eine eigene hinzufügen.",
+    "retry": "Wiederholen",
     "loading": "Suche Aussprache…",
     "ipa": "IPA",
     "syllables": "Silben",
@@ -179,7 +185,8 @@
     "cancel": "Abbrechen",
     "save": "Speichern",
     "saved": "Aussprache gespeichert",
-    "invalidSyllables": "Die Silbenzahl muss zwischen 1 und 20 liegen."
+    "invalidSyllables": "Die Silbenzahl muss zwischen 1 und 20 liegen.",
+    "emptyPronunciation": "Gib eine Aussprache in IPA oder eine Silbenzahl ein."
   },
   "rhymesTab": {
     "placeholder": "Wort suchen …",
@@ -195,9 +202,15 @@
     "loading": "Suche Reime…",
     "emptyHint": "Setze den Cursor auf ein Wort oder tippe eins ein.",
     "noResults": "Keine Reime für „{{word}}“ gefunden.",
+    "filteredEmpty": "Keine Treffer für die aktuellen Filter.",
+    "retry": "Erneut",
+    "resetFilters": "Filter zurücksetzen",
     "matched_one": "{{value}}-silbig",
     "matched_other": "{{value}}-silbig",
-    "synonyms": "Synonyme"
+    "synonyms": "Synonyme",
+    "copyWord": "{{word}} in Zwischenablage kopieren",
+    "copied": "In Zwischenablage kopiert",
+    "copyFailed": "Kopieren in Zwischenablage fehlgeschlagen."
   },
   "aiTab": {
     "setupHint": "Richte einen Anbieter mit deinem eigenen Schlüssel ein – ohne KI funktioniert LWH vollständig.",
@@ -224,6 +237,9 @@
     "vary": "Variieren",
     "insert": "Einfügen",
     "inserted": "Vorschlag eingefügt.",
+    "copySuggestion": "{{text}} in Zwischenablage kopieren",
+    "copied": "In Zwischenablage kopiert",
+    "copyFailed": "Kopieren in Zwischenablage fehlgeschlagen.",
     "syllableMatch": "Silbenziel getroffen ({{min}}–{{max}})",
     "syllableMiss": "Silbenziel verfehlt (passend: {{min}}–{{max}})",
     "rhymeFit": "Reimt auf „{{word}}“",
@@ -234,7 +250,9 @@
     "needProject": "Öffne ein Projekt, um die KI zu nutzen.",
     "needCursor": "Setze den Cursor in eine Zeile.",
     "needWord": "Für Reime im Kontext muss der Cursor auf einem Wort stehen.",
-    "syllableRange": "{{target}} ±{{tolerance}}"
+    "syllableRange": "{{target}} ±{{tolerance}}",
+    "insertWaiting": "Der Editor ist noch nicht bereit – der Vorschlag wird eingefügt, sobald er bereit ist.",
+    "insertFailed": "Der Vorschlag konnte nicht eingefügt werden. Setze den Cursor in eine Zeile und versuche es erneut."
   },
   "units": {
     "bars_one": "{{count}} Takt",
@@ -260,6 +278,8 @@
       "valueTextGrid": "{{current}} von {{total}}, Takt {{bar}}, Schlag {{beat}}",
       "loopStart": "Loop-Anfang",
       "loopEnd": "Loop-Ende",
+      "keyboardHint": "Links- und Rechtspfeil suchen um 1 Sekunde, Umschalt plus Pfeile um 5 Sekunden. Bild-hoch und Bild-runter bewegen um 10 Sekunden. Pos1 und Ende springen an Anfang und Ende. I und O setzen Loop-Anfang und Loop-Ende.",
+      "loopEdgeKeyboardHint": "Links- und Rechtspfeil bewegen diesen Loop-Rand um eine halbe Sekunde, Umschalt plus Pfeile um 2 Sekunden. Bild-hoch und Bild-runter bewegen um 10 Sekunden. Pos1 und Ende springen an die nächste Loop-Grenze.",
       "context": {
         "seekHere": "Abspielposition hierher",
         "setLoopStart": "Loop-Anfang hier setzen",
@@ -314,6 +334,7 @@
       "placeholder": "Schreib die erste Zeile…",
       "sectionText": "Text von {{name}}",
       "sectionMenu": "Optionen für {{name}}",
+      "lineMenu": "Zeile {{line}}",
       "syllables_one": "{{count}} Silbe",
       "syllables_other": "{{count}} Silben",
       "overflowBars_one": "+{{value}} Takt über Sektionsende",
@@ -352,7 +373,7 @@
         "hint": "Text aus gelöschten Sektionen. Verschieb ihn in eine Sektion oder verwirf ihn.",
         "from": "Aus „{{name}}“ · {{date}}",
         "moveTo": "In Sektion verschieben",
-        "discard": "Text verwerfen"
+        "discardNamed": "Text aus „{{name}}“ verwerfen"
       },
       "find": {
         "label": "Suchen und Ersetzen",
@@ -446,6 +467,7 @@
     "reanalyzeText": "Deine manuell bearbeitete Struktur wird durch die neue Erkennung ersetzt. Du kannst die Änderung mit „Rückgängig“ zurücknehmen.",
     "reanalyzeConfirm": "Neu erkennen",
     "keepStructure": "Struktur behalten",
+    "needsGrid": "Strukturerkennung braucht zuerst ein Raster.",
     "analyzingLive": "Songstruktur wird erkannt",
     "analysisDoneLive": "Struktur erkannt: {{count}} Sektionen",
     "analysisCancelledLive": "Strukturerkennung abgebrochen",
@@ -480,6 +502,8 @@
     "analysisCancelled": "Analyse abgebrochen",
     "analysisCancelledLive": "Tempo-Erkennung abgebrochen",
     "cancelAnalysis": "Abbrechen",
+    "analysisFailed": "Tempo-Erkennung fehlgeschlagen. Bitte versuche es erneut.",
+    "retry": "Erneut",
     "noGrid": "Noch kein Raster. LWH erkennt Tempo, Taktart und den ersten Downbeat für dich.",
     "reanalyzeTitle": "Raster erneut erkennen?",
     "reanalyzeText": "Dein manuell bearbeitetes Raster wird durch die neue Analyse ersetzt. Du kannst die Änderung mit „Rückgängig“ zurücknehmen.",
@@ -545,11 +569,14 @@
     "recentEmpty": "Noch keine Projekte. Gesicherte Projekte erscheinen hier.",
     "recentClear": "Liste löschen",
     "recentMissing": "nicht gefunden",
+    "recentRemove": "„{{title}}“ aus der Liste entfernen",
     "recovery": {
       "label": "Wiederherstellung",
       "prompt": "Ungesicherte Änderungen von „{{name}}“ wiederherstellen?",
       "restore": "Wiederherstellen",
-      "discard": "Verwerfen"
+      "discard": "Verwerfen",
+      "restoreNamed": "„{{name}}“ wiederherstellen",
+      "discardNamed": "„{{name}}“ verwerfen"
     },
     "demo": "Demo-Projekt ansehen",
     "dropHint": "Loslassen zum Importieren"
@@ -563,7 +590,9 @@
     "welcomeKeys": "Leertaste spielt ab. Mit Strg+/ (macOS: ⌘/) siehst du alle Kürzel.",
     "bpm": "BPM falsch? × 2, ÷ 2 oder Tap-Tempo versuchen.",
     "editorLines": "Enter ist eine neue Zeile, eine Leerzeile ist ein Pausentakt – standardmäßig 1 Zeile pro Takt.",
-    "structure": "Doppelklick oder F2 benennt eine Sektion um. Rechtsklick zeigt alle Aktionen."
+    "structure": "Doppelklick oder F2 benennt eine Sektion um. Rechtsklick zeigt alle Aktionen.",
+    "takesRecord": "Nimm dich hier über den Beat auf – zum Beispiel im Loop oder ab dem Playhead.",
+    "rhymesWord": "Setze den Cursor auf ein Wort, um Reime und Synonyme dafür zu sehen."
   },
   "shortcuts": {
     "title": "Tastenkürzel",
@@ -658,8 +687,11 @@
         "installed": "Installiert",
         "notInstalled": "Nicht installiert",
         "install": "Laden ({{size}})",
+        "installNamed": "Laden ({{size}}) – {{name}}",
         "remove": "Entfernen",
+        "removeNamed": "Entfernen – {{name}}",
         "cancel": "Abbrechen",
+        "cancelNamed": "Abbrechen – {{name}}",
         "downloading": "{{received}} von {{total}}",
         "downloadLabel": "{{name}} wird geladen",
         "installedToast": "{{name}} ist installiert.",
@@ -695,6 +727,7 @@
       "modelsDetected": "{{count}} Modelle erkannt – wähle eins aus der Liste oder tippe eine ID.",
       "temperature": "Temperatur",
       "apiKey": "API-Schlüssel",
+      "fieldNamed": "{{field}} – {{name}}",
       "apiKeyPlaceholder": "Schlüssel eingeben",
       "saveKey": "Schlüssel speichern",
       "removeKey": "Schlüssel entfernen",
@@ -702,6 +735,7 @@
       "keyMissing": "Kein Schlüssel gespeichert",
       "keyOptional": "Optional – lokale Anbieter brauchen oft keinen.",
       "test": "Verbindung testen",
+      "testWaitHint": "Warte, bis die Modellliste geladen ist.",
       "testOk": "Verbindung steht ({{count}} Modelle).",
       "makeDefault": "Als Standard verwenden",
       "isDefault": "Standard",
@@ -864,11 +898,13 @@
   "timing": {
     "clearSection": "Gesetzte Zeilenstarts zurücksetzen",
     "overrideMark": "Zeilenstart von Hand gesetzt",
-    "lineMenu": "Timing von Zeile {{line}}",
     "nudgeEarlier": "Zeilenstart ¹⁄₁₆ Takt früher",
     "nudgeLater": "Zeilenstart ¹⁄₁₆ Takt später",
     "removeOverride": "Gesetzten Zeilenstart entfernen",
     "playFromLine": "Ab dieser Zeile abspielen",
+    "moveLineUp": "Zeile nach oben verschieben",
+    "moveLineDown": "Zeile nach unten verschieben",
+    "duplicateLine": "Zeile duplizieren",
     "startSync": "Timing aufnehmen",
     "stopSync": "Timing-Aufnahme beenden",
     "syncHint": "Drück J (oder Enter), wenn „{{line}}“ beginnt. Esc beendet die Aufnahme.",
@@ -905,7 +941,9 @@
     "writing": "Datei wird gespeichert…",
     "done": "Karaoke-Video exportiert.",
     "failed": "Video-Export fehlgeschlagen.",
-    "unsupported": "Dieser Export braucht den WebCodecs-Video-Encoder. Er ist in dieser Umgebung nicht verfügbar.",
+    "unsupported": "Für diesen Export wird ein H.264/AAC-Encoder über WebCodecs benötigt, den diese Umgebung nicht bietet. Der Export bleibt deaktiviert – versuche es auf einem Gerät mit unterstütztem Encoder.",
+    "unsupportedLower": "Der Encoder unterstützt diese Auflösung nicht. Wähle eine niedrigere Auflösung und versuche es erneut – hilft das nicht, fehlt auf diesem Gerät ein passender H.264/AAC-Encoder.",
+    "cappedAt": "Dieses Gerät kann höchstens {{resolution}} – exportiert wird diese Größe.",
     "needsGrid": "Das Video braucht ein Taktraster mit zeitlich verankerten Lyrics.",
     "needsAudio": "Lade zuerst einen Beat in das Projekt.",
     "filterName": "MP4-Video",
@@ -967,6 +1005,7 @@
       "includeMetadata": "Titeldaten & BPM einbinden",
       "includeBarCounts": "Taktanzahl je Sektion",
       "includeEmptySections": "Leere Sektionen einschließen",
+      "includeSyllableCounts": "Silbenzahlen pro Zeile",
       "includeRests": "Pausen als leere Zeitzeilen",
       "enhancedLrc": "Enhanced LRC (Wort-Zeitstempel)",
       "pageSize": "Papierformat",
@@ -1074,6 +1113,7 @@
     "description": "Anleitung zu LWH: Einstieg, Raster, Schreiben, Karaoke, Aufnahme, KI, Export, Portable und Updates.",
     "loading": "Anleitung wird geladen…",
     "failed": "Die Anleitung konnte nicht geladen werden. Sie liegt auch als USER_GUIDE im Programmordner.",
+    "retry": "Erneut",
     "close": "Schließen"
   }
 }

@@ -595,6 +595,8 @@ export interface Backend {
   openPackage(packagePath: string, extractDir: string): Promise<ProjectOpenResult>;
   listRecents(): Promise<RecentProjectEntry[]>;
   clearRecents(): Promise<RecentProjectEntry[]>;
+  /** Removes one entry (by path) from the recents list; returns the new list. */
+  removeRecent(path: string): Promise<RecentProjectEntry[]>;
   onRecentsChanged(listener: (entries: RecentProjectEntry[]) => void): Promise<Unlisten>;
   saveRecovery(project: Project, filePath: string | null): Promise<void>;
   listRecoveries(): Promise<RecoveryEntry[]>;

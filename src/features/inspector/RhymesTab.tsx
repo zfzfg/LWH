@@ -1,18 +1,22 @@
-import { Pin, PinOff } from 'lucide-react';
+import { Copy, Pin, PinOff } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
 import { ScrollArea } from '@/components/ui/ScrollArea';
 import { Select } from '@/components/ui/Select';
+import { toast } from '@/components/ui/Toaster';
 import { useBackend } from '@/lib/backend';
 import type { RhymeKind, RhymeSuggestion } from '@/lib/backend/types';
+import { errorForLog } from '@/lib/errors';
 import { cn } from '@/lib/utils/cn';
 import {
   focusedEditor,
   insertAtCursor,
   replaceRangeInEditor,
 } from '@/features/editor/cm/editor-registry';
+import { ContextTip } from '@/features/onboarding/ContextTip';
 import { useProjectStore } from '@/store/projectStore';
 import { useRhymeStore } from '@/store/rhymeStore';
 
@@ -53,6 +57,8 @@ export function RhymesTab() {
   const [kinds, setKinds] = useState<readonly RhymeKind[]>(KIND_FILTERS);
   const [multiOnly, setMultiOnly] = useState(false);
   const [syllables, setSyllables] = useState<SyllableFilter>('any');
+  // Bumped by Retry so a failed load refetches under a fresh query key.
+  const [attempt, setAttempt] = useState(0);
   const [fetched, setFetched] = useState<{
     key: string;
     results: RhymeSuggestion[];
@@ -63,7 +69,7 @@ export function RhymesTab() {
   // The query follows the cursor word unless pinned/typed.
   const query = pinnedWord ?? (typed !== '' ? typed : (cursorWord?.word ?? ''));
   const pinned = pinnedWord !== null || typed !== '';
-  const queryKey = `${songLanguage}\u0000${query.trim()}\u0000${kinds.join(',')}\u0000${multiOnly ? 'm' : ''}\u0000${syllables}`;
+  const queryKey = `${songLanguage}\u0000${query.trim()}\u0000${kinds.join(',')}\u0000${multiOnly ? 'm' : ''}\u0000${syllables}\u0000${attempt}`;
   const fresh = fetched?.key === queryKey ? fetched : null;
   const loading = query.trim() !== '' && fresh === null;
   const failed = fresh?.failed ?? false;
@@ -75,6 +81,8 @@ export function RhymesTab() {
     return filtered;
   }, [fresh, multiOnly, syllables]);
   const synonyms = fresh && !fresh.failed ? fresh.synonyms : [];
+  const filtersRestrictive =
+    KIND_FILTERS.some((kind) => !kinds.includes(kind)) || multiOnly || syllables !== 'any';
 
   useEffect(() => {
     const word = query.trim();
@@ -83,20 +91,27 @@ export function RhymesTab() {
     const timer = setTimeout(() => {
       const exactSyllables =
         syllables === 'any' || syllables === '4+' ? undefined : Number(syllables);
-      void Promise.all([
+      // Independent loads: a synonyms failure must not discard good rhymes.
+      void Promise.allSettled([
         backend.rhymesFind(songLanguage, word, {
           kinds: [...kinds],
           syllables: exactSyllables,
           limit: 160,
         }),
         backend.findSynonyms(songLanguage, word),
-      ])
-        .then(([found, syns]) => {
-          if (alive) setFetched({ key: queryKey, results: found, synonyms: syns, failed: false });
-        })
-        .catch(() => {
-          if (alive) setFetched({ key: queryKey, results: [], synonyms: [], failed: true });
-        });
+      ]).then(([rhymeResult, synonymResult]) => {
+        if (!alive) return;
+        if (rhymeResult.status === 'rejected') {
+          setFetched({ key: queryKey, results: [], synonyms: [], failed: true });
+        } else {
+          setFetched({
+            key: queryKey,
+            results: rhymeResult.value,
+            synonyms: synonymResult.status === 'fulfilled' ? synonymResult.value : [],
+            failed: false,
+          });
+        }
+      });
     }, 180);
     return () => {
       alive = false;
@@ -129,12 +144,28 @@ export function RhymesTab() {
     insertAtCursor(focused?.sectionId ?? target?.sectionId ?? null, text);
   };
 
+  const copyText = async (text: string) => {
+    try {
+      await globalThis.navigator.clipboard.writeText(text);
+      toast.success(t('rhymesTab.copied'));
+    } catch (error) {
+      backend.log('error', `clipboard copy failed: ${errorForLog(error)}`);
+      toast.error(t('rhymesTab.copyFailed'));
+    }
+  };
+
   const toggleKind = (kind: RhymeKind) => {
     setKinds((current) =>
       current.includes(kind)
         ? current.filter((k) => k !== kind)
         : [...current, kind].sort((a, b) => KIND_FILTERS.indexOf(a) - KIND_FILTERS.indexOf(b)),
     );
+  };
+
+  const resetFilters = () => {
+    setKinds(KIND_FILTERS);
+    setMultiOnly(false);
+    setSyllables('any');
   };
 
   const number = (value: number) =>
@@ -227,12 +258,26 @@ export function RhymesTab() {
           ]}
         />
       </div>
-      <ScrollArea className="min-h-0 flex-1">
+      <ContextTip id="rhymes-word" className="mx-2 mb-2">
+        {t('tips.rhymesWord')}
+      </ContextTip>
+      <ScrollArea className="min-h-0 flex-1" viewportClassName="lwh-scroll-gutter">
         <div className="flex flex-col gap-3 px-2 pb-3">
           {failed ? (
-            <p role="alert" className="text-footnote text-warning">
-              {t('rhymesTab.failed')}
-            </p>
+            <div className="flex flex-col items-start gap-2">
+              <p role="alert" className="text-footnote text-warning">
+                {t('rhymesTab.failed')}
+              </p>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setAttempt((value) => value + 1);
+                }}
+              >
+                {t('rhymesTab.retry')}
+              </Button>
+            </div>
           ) : loading ? (
             <p role="status" className="text-footnote text-fg-3">
               {t('rhymesTab.loading')}
@@ -240,9 +285,18 @@ export function RhymesTab() {
           ) : query.trim() === '' ? (
             <p className="pt-2 text-footnote text-fg-2">{t('rhymesTab.emptyHint')}</p>
           ) : results.length === 0 && synonyms.length === 0 ? (
-            <p className="text-footnote text-fg-2">
-              {t('rhymesTab.noResults', { word: query.trim() })}
-            </p>
+            filtersRestrictive || (fresh?.results.length ?? 0) > 0 ? (
+              <div className="flex flex-col items-start gap-2">
+                <p className="text-footnote text-fg-2">{t('rhymesTab.filteredEmpty')}</p>
+                <Button size="sm" variant="secondary" onClick={resetFilters}>
+                  {t('rhymesTab.resetFilters')}
+                </Button>
+              </div>
+            ) : (
+              <p className="text-footnote text-fg-2">
+                {t('rhymesTab.noResults', { word: query.trim() })}
+              </p>
+            )
           ) : null}
           {grouped.map(([count, candidates]) => (
             <section key={count} aria-label={t('shell.editor.syllables', { count })}>
@@ -250,30 +304,43 @@ export function RhymesTab() {
                 {t('shell.editor.syllables', { count })}
               </h3>
               <ul className="flex flex-col">
-                {candidates.map((candidate) => (
-                  <li key={`${candidate.word}-${candidate.kind}`}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        replaceWith(displayCandidate(candidate));
-                      }}
-                      className="lwh-press flex w-full items-center gap-2 rounded-control px-2 py-1 text-left text-body text-fg-1 hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-ink"
+                {candidates.map((candidate) => {
+                  const display = displayCandidate(candidate);
+                  return (
+                    <li
+                      key={`${candidate.word}-${candidate.kind}`}
+                      className="flex items-center gap-1"
                     >
-                      <span className="min-w-0 flex-1 truncate font-lyrics">
-                        {displayCandidate(candidate)}
-                      </span>
-                      {candidate.matchedSyllables >= 2 && (
-                        <span className="shrink-0 text-caption text-fg-3">
-                          {t('rhymesTab.matched', {
-                            count: candidate.matchedSyllables,
-                            value: number(candidate.matchedSyllables),
-                          })}
-                        </span>
-                      )}
-                      <KindBadge kind={candidate.kind} />
-                    </button>
-                  </li>
-                ))}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          replaceWith(display);
+                        }}
+                        className="lwh-press flex min-w-0 flex-1 items-center gap-2 rounded-control px-2 py-1 text-left text-body text-fg-1 hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-ink"
+                      >
+                        <span className="min-w-0 flex-1 truncate font-lyrics">{display}</span>
+                        {candidate.matchedSyllables >= 2 && (
+                          <span className="shrink-0 text-caption text-fg-3">
+                            {t('rhymesTab.matched', {
+                              count: candidate.matchedSyllables,
+                              value: number(candidate.matchedSyllables),
+                            })}
+                          </span>
+                        )}
+                        <KindBadge kind={candidate.kind} />
+                      </button>
+                      <IconButton
+                        size="sm"
+                        label={t('rhymesTab.copyWord', { word: display })}
+                        icon={<Copy aria-hidden />}
+                        className="shrink-0 text-fg-3 hover:text-fg-1 focus-visible:outline-2 focus-visible:outline-ink"
+                        onClick={() => {
+                          void copyText(display);
+                        }}
+                      />
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           ))}
@@ -284,16 +351,25 @@ export function RhymesTab() {
               </h3>
               <ul className="flex flex-col">
                 {synonyms.map((word) => (
-                  <li key={word}>
+                  <li key={word} className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => {
                         replaceWith(word);
                       }}
-                      className="lwh-press flex w-full items-center gap-2 rounded-control px-2 py-1 text-left text-body text-fg-1 hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-ink"
+                      className="lwh-press flex min-w-0 flex-1 items-center gap-2 rounded-control px-2 py-1 text-left text-body text-fg-1 hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-ink"
                     >
                       <span className="min-w-0 flex-1 truncate font-lyrics">{word}</span>
                     </button>
+                    <IconButton
+                      size="sm"
+                      label={t('rhymesTab.copyWord', { word })}
+                      icon={<Copy aria-hidden />}
+                      className="shrink-0 text-fg-3 hover:text-fg-1 focus-visible:outline-2 focus-visible:outline-ink"
+                      onClick={() => {
+                        void copyText(word);
+                      }}
+                    />
                   </li>
                 ))}
               </ul>

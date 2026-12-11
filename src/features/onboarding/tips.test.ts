@@ -21,8 +21,14 @@ describe('onboarding tip logic (S14e2)', () => {
     ]);
   });
 
-  it('knows the three first-use tip ids', () => {
-    expect(CONTEXT_TIP_IDS).toEqual(['bpm-half-double', 'editor-lines', 'structure-edit']);
+  it('knows the five first-use tip ids', () => {
+    expect(CONTEXT_TIP_IDS).toEqual([
+      'bpm-half-double',
+      'editor-lines',
+      'structure-edit',
+      'takes-record',
+      'rhymes-word',
+    ]);
   });
 
   it('mirrors the Rust sanitizing in the settings patch (mock/browser demo)', () => {

@@ -152,10 +152,24 @@ interface ImportErrorViewProps {
 /** Inline error state with actionable recovery when beat import fails from the welcome screen. */
 export function ImportErrorView({ error, onRetry, onDismiss }: ImportErrorViewProps) {
   const { t } = useTranslation();
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  // The element that had focus (import button or progress Cancel) unmounts
+  // when this card appears, dropping keyboard focus to <body>. Move focus
+  // into the card once on mount so Retry/Dismiss are one Tab away; the
+  // global `:focus:not(:focus-visible)` rule keeps this programmatic focus
+  // ring-free (same pattern as the welcome headings). Mount-only: a new
+  // error remounts the card (the welcome screen unmounts it in between),
+  // while re-renders with a fresh error object must not re-steal focus.
+  useEffect(() => {
+    cardRef.current?.focus();
+  }, []);
 
   return (
     <div
+      ref={cardRef}
       role="alert"
+      tabIndex={-1}
       className="flex w-full max-w-md flex-col items-center gap-4 rounded-panel border border-line bg-surface p-6 text-center"
     >
       <span aria-hidden className="text-danger [&_svg]:size-8">

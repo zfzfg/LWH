@@ -9,6 +9,7 @@ import { platformFromUserAgent } from '@/lib/platform';
 import type { MenuItemSpec } from '@/lib/shortcuts/menu-model';
 import type { CommandId } from '@/lib/shortcuts/registry';
 import type { Grid, Project, SongLanguage } from '@/lib/project/types';
+import { validateGrid } from '@/lib/project/validation';
 import {
   commands,
   type AnalysisProgress,
@@ -118,10 +119,12 @@ function normalizeImportResult(raw: AudioImportResult_Serialize): AudioImportRes
 }
 
 function normalizeGridAnalysis(raw: BindingsGridAnalysis): GridAnalysis {
-  return {
+  const analysis: GridAnalysis = {
     bpm: raw.bpm ?? 0,
     beatsPerBar: raw.beatsPerBar,
-    beatUnit: raw.beatUnit,
+    // Normalized like `normalizeProject`: an invalid unit must not survive
+    // as a cast in `gridFromAnalysis` (see `validation.ts` header).
+    beatUnit: normalizeBeatUnit(raw.beatUnit),
     firstDownbeatSec: raw.firstDownbeatSec ?? 0,
     confidence: raw.confidence ?? 0,
     bpmCandidates: raw.bpmCandidates.map((c) => ({
@@ -136,6 +139,21 @@ function normalizeGridAnalysis(raw: BindingsGridAnalysis): GridAnalysis {
     })),
     method: raw.method ?? 'dsp',
   };
+  // Reject instead of handing the store an invalid grid to apply: the
+  // analysis flow surfaces this as an error and keeps the current grid.
+  const error = validateGrid({
+    bpm: analysis.bpm,
+    beatsPerBar: analysis.beatsPerBar,
+    beatUnit: analysis.beatUnit as Grid['beatUnit'],
+    firstDownbeatSec: analysis.firstDownbeatSec,
+    source: 'analysis',
+    locked: false,
+    tempoSegments: analysis.tempoSegments,
+  });
+  if (error) {
+    throw new Error(`invalid grid analysis: ${error}`);
+  }
+  return analysis;
 }
 
 function normalizeStructureAnalysis(raw: BindingsStructureAnalysis): StructureAnalysis {
@@ -211,6 +229,28 @@ function normalizeProject(raw: BindingsProject): Project {
           : {}),
       }
     : undefined;
+  const normalizedGrid: Grid | null = raw.grid
+    ? {
+        bpm: raw.grid.bpm ?? 0,
+        beatsPerBar: raw.grid.beatsPerBar,
+        beatUnit: normalizeBeatUnit(raw.grid.beatUnit),
+        firstDownbeatSec: raw.grid.firstDownbeatSec ?? 0,
+        source: raw.grid.source,
+        locked: raw.grid.locked,
+        tempoSegments: (raw.grid.tempoSegments ?? []).map((s) => ({
+          startBar: s.startBar,
+          bpm: s.bpm ?? 0,
+          startSec: s.startSec ?? 0,
+        })),
+      }
+    : null;
+  // The project arrived Rust-validated, so a failure here means the `?? 0`
+  // defaults above manufactured an invalid grid (or the mirrors diverge).
+  // Keep the project open without a grid instead of failing the open.
+  const gridError = normalizedGrid ? validateGrid(normalizedGrid) : null;
+  if (gridError) {
+    void warn(`dropping invalid grid of project ${raw.id}: ${gridError}`).catch(() => undefined);
+  }
   return {
     schemaVersion: 1,
     id: raw.id,
@@ -219,21 +259,7 @@ function normalizeProject(raw: BindingsProject): Project {
       ...raw.audio,
       durationSec: raw.audio.durationSec ?? 0,
     },
-    grid: raw.grid
-      ? {
-          bpm: raw.grid.bpm ?? 0,
-          beatsPerBar: raw.grid.beatsPerBar,
-          beatUnit: normalizeBeatUnit(raw.grid.beatUnit),
-          firstDownbeatSec: raw.grid.firstDownbeatSec ?? 0,
-          source: raw.grid.source,
-          locked: raw.grid.locked,
-          tempoSegments: (raw.grid.tempoSegments ?? []).map((s) => ({
-            startBar: s.startBar,
-            bpm: s.bpm ?? 0,
-            startSec: s.startSec ?? 0,
-          })),
-        }
-      : null,
+    grid: gridError ? null : normalizedGrid,
     sections: raw.sections.map((s) => ({
       ...s,
       barsPerLine: normalizeBarsPerLine(s.barsPerLine),
@@ -743,6 +769,10 @@ export class TauriBackend implements Backend {
 
   clearRecents(): Promise<RecentProjectEntry[]> {
     return commands.recentClear();
+  }
+
+  removeRecent(path: string): Promise<RecentProjectEntry[]> {
+    return commands.recentRemove(path);
   }
 
   onRecentsChanged(listener: (entries: RecentProjectEntry[]) => void): Promise<Unlisten> {

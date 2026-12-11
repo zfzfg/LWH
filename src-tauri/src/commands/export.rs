@@ -35,6 +35,8 @@ pub struct ExportTextOptions {
     pub include_metadata: bool,
     /// Include empty sections (TXT & Markdown).
     pub include_empty_sections: bool,
+    /// Append per-line syllable counts ` (N)` (TXT & Markdown).
+    pub include_syllable_counts: bool,
     /// Include bar counts on section headings (Markdown).
     pub include_bar_counts: bool,
     /// Emit empty timestamp lines for rest bars (LRC).
@@ -63,6 +65,7 @@ pub fn export_render_text(
             &TxtExportOptions {
                 include_metadata: options.include_metadata,
                 include_empty_sections: options.include_empty_sections,
+                include_syllable_counts: options.include_syllable_counts,
                 key_label: options.key_label,
             },
         )),
@@ -72,6 +75,7 @@ pub fn export_render_text(
                 include_metadata: options.include_metadata,
                 include_bar_counts: options.include_bar_counts,
                 include_empty_sections: options.include_empty_sections,
+                include_syllable_counts: options.include_syllable_counts,
                 key_label: options.key_label,
                 bars_unit_one: options.bars_unit_one,
                 bars_unit_other: options.bars_unit_other,

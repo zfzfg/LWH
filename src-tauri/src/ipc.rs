@@ -63,6 +63,7 @@ pub fn specta_builder() -> Builder<tauri::Wry> {
             commands::project::project_open_package,
             commands::project::recent_list,
             commands::project::recent_clear,
+            commands::project::recent_remove,
             commands::project::recovery_save,
             commands::project::recovery_list,
             commands::project::recovery_load,

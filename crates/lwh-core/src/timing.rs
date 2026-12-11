@@ -54,14 +54,20 @@ pub fn bar_position_sec(grid: &Grid, bar: f64) -> f64 {
     if fraction <= 0.0 {
         return start;
     }
-    start + fraction * (grid.bar_start_sec(whole + 1) - start)
+    // Saturating: an infinite `bar` casts to i64::MAX, whose following bar
+    // is itself; the zero span then returns the saturated start.
+    let span = grid.bar_start_sec(whole.saturating_add(1)) - start;
+    if span <= 0.0 {
+        return start;
+    }
+    start + fraction * span
 }
 
 /// Fractional 0-based bar position of `sec` (inverse of [`bar_position_sec`]).
 pub fn bar_position_at(grid: &Grid, sec: f64) -> f64 {
     let bar = grid.bar_index_at_sec(sec);
     let start = grid.bar_start_sec(bar);
-    let span = grid.bar_start_sec(bar + 1) - start;
+    let span = grid.bar_start_sec(bar.saturating_add(1)) - start;
     if span > 0.0 {
         bar as f64 + (sec - start) / span
     } else {
@@ -72,7 +78,8 @@ pub fn bar_position_at(grid: &Grid, sec: f64) -> f64 {
 /// Start and end time in seconds of a section on `grid`.
 pub fn section_span_sec(grid: &Grid, section: &Section) -> (f64, f64) {
     let start = grid.bar_start_sec(i64::from(section.start_bar));
-    let end = grid.bar_start_sec(i64::from(section.start_bar + section.bar_count));
+    let end_bar = i64::from(section.start_bar) + i64::from(section.bar_count);
+    let end = grid.bar_start_sec(end_bar);
     (start, end)
 }
 
@@ -285,6 +292,74 @@ mod tests {
         let lines = section_timed_lines(&grid, &sec, 0);
         assert!((lines[2].start_sec - 4.5).abs() < 1e-9);
         assert!((lines[3].start_sec - 8.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn section_span_sec_does_not_overflow_u32_near_max() {
+        // Out-of-contract bars near u32::MAX: widening to i64 before the add
+        // keeps the end bar (start + count) reachable without panicking.
+        let grid = test_grid();
+        let mut sec = test_section(4, 1.0, "a");
+        sec.start_bar = u32::MAX - 1;
+        let (start, end) = section_span_sec(&grid, &sec);
+        assert_eq!(start, grid.bar_start_sec(i64::from(u32::MAX - 1)));
+        assert!(end > start);
+        // 4 bars at 2.0 s per bar (120 BPM in 4/4).
+        assert!((end - start - 8.0).abs() < 1e-3, "span was {}", end - start);
+    }
+
+    #[test]
+    fn section_span_sec_beyond_u32_max_uses_last_segment_tempo() {
+        // The section end bar passes u32::MAX; it must extrapolate the
+        // last segment (60 BPM, 4 s per bar) instead of truncating to an
+        // early segment's tempo.
+        let mut grid = test_grid();
+        grid.tempo_segments = vec![
+            TempoSegment {
+                start_bar: 0,
+                bpm: 120.0,
+                start_sec: 0.5,
+            },
+            TempoSegment {
+                start_bar: 8,
+                bpm: 60.0,
+                start_sec: 16.5,
+            },
+        ];
+        let mut sec = test_section(4, 1.0, "a");
+        sec.start_bar = u32::MAX - 1;
+        let (start, end) = section_span_sec(&grid, &sec);
+        assert!(end > start, "span must stay positive: {start}..{end}");
+        assert!(
+            (end - start - 16.0).abs() < 1e-3,
+            "span was {}",
+            end - start
+        );
+    }
+
+    #[test]
+    fn bar_position_sec_saturates_on_infinite_input() {
+        // Out-of-contract input: `bar.floor() as i64` saturates to
+        // i64::MAX, so the following bar must saturate instead of
+        // overflowing, and the degenerate zero span returns the start.
+        let grid = test_grid();
+        assert_eq!(
+            bar_position_sec(&grid, f64::INFINITY),
+            grid.bar_start_sec(i64::MAX)
+        );
+        assert_eq!(
+            bar_position_sec(&grid, f64::NEG_INFINITY),
+            grid.bar_start_sec(i64::MIN)
+        );
+    }
+
+    #[test]
+    fn bar_position_at_saturates_on_infinite_input() {
+        let grid = test_grid();
+        assert_eq!(bar_position_at(&grid, f64::INFINITY), i64::MAX as f64);
+        // At i64::MIN the following bar line rounds to the same f64 start,
+        // so the zero span returns the saturated bar itself.
+        assert_eq!(bar_position_at(&grid, f64::NEG_INFINITY), i64::MIN as f64);
     }
 
     #[test]

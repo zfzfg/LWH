@@ -1,5 +1,5 @@
 import { ChevronDown } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { inputClass } from '@/components/ui/Input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/Popover';
@@ -14,11 +14,13 @@ function InfoField({
   value,
   placeholder,
   onCommit,
+  onDirtyChange,
 }: {
   label: string;
   value: string;
   placeholder?: string;
   onCommit: (value: string) => void;
+  onDirtyChange: (dirty: boolean) => void;
 }) {
   const [draft, setDraft] = useState(value);
   const [shown, setShown] = useState(value);
@@ -27,6 +29,12 @@ function InfoField({
     setShown(value);
     setDraft(value);
   }
+  // Report a dirty draft so the popover can let Escape revert the field
+  // instead of closing (Radix decides on Escape before this field sees it).
+  const dirty = draft !== value;
+  useEffect(() => {
+    onDirtyChange(dirty);
+  }, [dirty, onDirtyChange]);
   return (
     <label className="flex flex-col gap-1">
       <span className="text-footnote text-fg-2">{label}</span>
@@ -45,6 +53,12 @@ function InfoField({
           if (event.key === 'Enter') {
             event.preventDefault();
             if (draft !== value) onCommit(draft);
+          } else if (event.key === 'Escape' && draft !== value) {
+            // Revert the draft so the blur guard cannot commit it; stop the
+            // popover from also closing on this Escape (settings pattern).
+            event.preventDefault();
+            event.stopPropagation();
+            setDraft(value);
           }
         }}
       />
@@ -67,6 +81,12 @@ export function SongInfoPopover({ project }: { project: Project }) {
   const commit = (patch: SongInfoPatch) => {
     updateSongInfo(patch);
   };
+  // True while a field holds an uncommitted draft: its Escape reverts the
+  // draft (InfoField) and must not close the popover.
+  const [fieldDirty, setFieldDirty] = useState(false);
+  const handleFieldDirty = useCallback((dirty: boolean) => {
+    setFieldDirty(dirty);
+  }, []);
 
   return (
     <Popover>
@@ -77,7 +97,16 @@ export function SongInfoPopover({ project }: { project: Project }) {
         <span className="truncate">{meta.title}</span>
         <ChevronDown aria-hidden className="size-3.5 shrink-0 text-fg-2" strokeWidth={1.75} />
       </PopoverTrigger>
-      <PopoverContent align="start" className="flex w-80 flex-col gap-3">
+      <PopoverContent
+        align="start"
+        className="flex w-80 flex-col gap-3"
+        onEscapeKeyDown={(event) => {
+          // Radix handles Escape in a document capture listener, before the
+          // focused field's keydown handler runs, so a dirty field's Escape
+          // has to be kept from closing the popover here.
+          if (fieldDirty) event.preventDefault();
+        }}
+      >
         <h2 className="text-body font-semibold">{t('songInfo.heading')}</h2>
         <InfoField
           label={t('songInfo.title')}
@@ -85,6 +114,7 @@ export function SongInfoPopover({ project }: { project: Project }) {
           onCommit={(title) => {
             commit({ title });
           }}
+          onDirtyChange={handleFieldDirty}
         />
         <InfoField
           label={t('songInfo.artist')}
@@ -92,6 +122,7 @@ export function SongInfoPopover({ project }: { project: Project }) {
           onCommit={(artist) => {
             commit({ artist });
           }}
+          onDirtyChange={handleFieldDirty}
         />
         <div className="flex flex-col gap-1">
           <span className="text-footnote text-fg-2">{t('songInfo.songLanguage')}</span>
@@ -117,6 +148,7 @@ export function SongInfoPopover({ project }: { project: Project }) {
             onCommit={(mood) => {
               commit({ mood });
             }}
+            onDirtyChange={handleFieldDirty}
           />
           <InfoField
             label={t('songInfo.theme')}
@@ -125,6 +157,7 @@ export function SongInfoPopover({ project }: { project: Project }) {
             onCommit={(theme) => {
               commit({ theme });
             }}
+            onDirtyChange={handleFieldDirty}
           />
         </Row>
         <InfoField
@@ -134,6 +167,7 @@ export function SongInfoPopover({ project }: { project: Project }) {
           onCommit={(text) => {
             commit({ keywords: text.split(',') });
           }}
+          onDirtyChange={handleFieldDirty}
         />
       </PopoverContent>
     </Popover>

@@ -13,7 +13,7 @@ macOS and Linux.
 
 ![LWH workspace](docs/screenshots/workspace-dark-de.png)
 
-> **Status:** v1.0.0 – all features (audio, analysis, editor, rhymes,
+> **Status:** v1.1.0 – all features (audio, analysis, editor, rhymes,
 > karaoke/stage, takes, AI, export, updates, portable mode) are implemented
 > and tested.
 

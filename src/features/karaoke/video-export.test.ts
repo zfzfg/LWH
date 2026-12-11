@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  capVideoExportResolution,
   exportKaraokeVideo,
   interleaveToPlanar,
   pickAudioConfig,
   pickVideoConfig,
+  probeVideoExportSupport,
   videoBitrate,
   VideoExportUnsupportedError,
   VIDEO_DIMENSIONS,
+  VIDEO_EXPORT_RESOLUTION_LADDER,
   type AudioEncoderLike,
   type MuxerLike,
   type VideoEncoderLike,
@@ -26,12 +29,14 @@ class FakeAudioData {
 }
 
 let videoSupported = true;
+let videoMaxWidth = Number.POSITIVE_INFINITY;
 let audioSupported = true;
 let audioMaxBitrate = Number.POSITIVE_INFINITY;
 
 function stubWebCodecsGlobals(): void {
   vi.stubGlobal('VideoEncoder', {
-    isConfigSupported: () => Promise.resolve({ supported: videoSupported }),
+    isConfigSupported: (config: VideoEncoderConfig) =>
+      Promise.resolve({ supported: videoSupported && config.width <= videoMaxWidth }),
   });
   vi.stubGlobal('AudioEncoder', {
     isConfigSupported: (config: AudioEncoderConfig) =>
@@ -45,6 +50,7 @@ function stubWebCodecsGlobals(): void {
 
 beforeEach(() => {
   videoSupported = true;
+  videoMaxWidth = Number.POSITIVE_INFINITY;
   audioSupported = true;
   audioMaxBitrate = Number.POSITIVE_INFINITY;
   stubWebCodecsGlobals();
@@ -178,6 +184,80 @@ describe('pickAudioConfig', () => {
   });
 });
 
+describe('probeVideoExportSupport', () => {
+  it('reports the largest resolution when every size encodes', async () => {
+    expect([...VIDEO_EXPORT_RESOLUTION_LADDER]).toEqual(['p1080', 'p720', 'p480', 'p360']);
+    await expect(probeVideoExportSupport()).resolves.toEqual({
+      supported: true,
+      audioBitrateKbps: 320,
+      maxResolution: 'p1080',
+    });
+  });
+
+  it('falls back to the highest supported size below 720p', async () => {
+    videoMaxWidth = 854;
+    await expect(probeVideoExportSupport()).resolves.toEqual({
+      supported: true,
+      audioBitrateKbps: 320,
+      maxResolution: 'p480',
+    });
+  });
+
+  it('reports unsupported with no resolution when nothing encodes', async () => {
+    videoSupported = false;
+    await expect(probeVideoExportSupport()).resolves.toEqual({
+      supported: false,
+      audioBitrateKbps: null,
+      maxResolution: null,
+    });
+  });
+
+  it('probes at the requested fps, so a size that only encodes at 30 fps caps at 60 fps', async () => {
+    const probed: VideoEncoderConfig[] = [];
+    vi.stubGlobal('VideoEncoder', {
+      isConfigSupported: (config: VideoEncoderConfig) => {
+        probed.push({ ...config });
+        // 1080p encodes only up to 30 fps; 720p and below encode at any rate.
+        return Promise.resolve({
+          supported: config.width <= 1280 || (config.framerate ?? 30) <= 30,
+        });
+      },
+    });
+
+    const at60 = await probeVideoExportSupport(60);
+    expect(at60).toEqual({ supported: true, audioBitrateKbps: 320, maxResolution: 'p720' });
+    expect(probed.length).toBeGreaterThan(0);
+    expect(probed.every((config) => config.framerate === 60)).toBe(true);
+    expect(
+      probed.every((config) => config.bitrate === videoBitrate(config.width, config.height, 60)),
+    ).toBe(true);
+
+    probed.length = 0;
+    const atDefault = await probeVideoExportSupport();
+    expect(atDefault.maxResolution).toBe('p1080');
+    expect(probed.every((config) => config.framerate === 30)).toBe(true);
+  });
+
+  it('reports unsupported when only the audio encoder is missing', async () => {
+    audioSupported = false;
+    await expect(probeVideoExportSupport()).resolves.toEqual({
+      supported: false,
+      audioBitrateKbps: null,
+      maxResolution: null,
+    });
+  });
+});
+
+describe('capVideoExportResolution', () => {
+  it('caps a selection above the supported maximum and keeps lower ones', () => {
+    expect(capVideoExportResolution('p720', 'p480')).toBe('p480');
+    expect(capVideoExportResolution('p1080', 'p720')).toBe('p720');
+    expect(capVideoExportResolution('p360', 'p480')).toBe('p360');
+    expect(capVideoExportResolution('p480', 'p480')).toBe('p480');
+    expect(capVideoExportResolution('p720', null)).toBe('p720');
+  });
+});
+
 describe('exportKaraokeVideo', () => {
   it('renders every frame, streams audio chunks and muxes one MP4', async () => {
     const rig = makeRig();
@@ -264,6 +344,26 @@ describe('exportKaraokeVideo', () => {
       signal: new AbortController().signal,
     });
     expect(rig.audioConfig?.bitrate).toBe(192_000);
+  });
+
+  it('encodes below 720p when 720p has no encoder configuration', async () => {
+    // 1080p/720p unsupported, 480p fine: the export must not be gated on 720p.
+    videoMaxWidth = 854;
+    const rig = makeRig();
+    const blob = await exportKaraokeVideo({
+      canvas: document.createElement('canvas'),
+      drawFrame: () => undefined,
+      width: 854,
+      height: 480,
+      fps: 10,
+      durationSec: 1,
+      audio: { sampleRate: 48_000, channels: 2, frames: 48_000 },
+      fetchAudioChunk: (_start, count) => Promise.resolve(new Float32Array(count * 2)),
+      ...rig.deps,
+      signal: new AbortController().signal,
+    });
+    expect(blob.size).toBe(16);
+    expect(rig.videoConfig?.width).toBe(854);
   });
 
   it('rejects as unsupported when the platform cannot encode H.264', async () => {

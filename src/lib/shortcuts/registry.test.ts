@@ -47,4 +47,21 @@ describe('command registry', () => {
     expect(commandKeys('view.fullscreen', 'windows')).toEqual(['F11']);
     expect(commandKeys('help.shortcuts', 'macos')).toEqual(['Cmd+Slash']);
   });
+
+  it('binds Home/End to the transport start/end commands on every platform', () => {
+    for (const platform of ['macos', 'windows', 'linux'] as const) {
+      expect(commandKeys('playback.toStart', platform)).toEqual(['Home']);
+      expect(commandKeys('playback.toEnd', platform)).toEqual(['End']);
+    }
+  });
+
+  it('mirrors the editor line bindings per platform (S18)', () => {
+    for (const platform of ['macos', 'windows', 'linux'] as const) {
+      expect(commandKeys('edit.moveLineUp', platform)).toEqual(['Alt+Up']);
+      expect(commandKeys('edit.moveLineDown', platform)).toEqual(['Alt+Down']);
+    }
+    expect(commandKeys('edit.duplicateLine', 'macos')).toEqual(['Cmd+D']);
+    expect(commandKeys('edit.duplicateLine', 'windows')).toEqual(['Ctrl+D']);
+    expect(commandKeys('edit.duplicateLine', 'linux')).toEqual(['Ctrl+D']);
+  });
 });

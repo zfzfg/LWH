@@ -9,6 +9,181 @@ wird beim Release zu den Release-Notes auf GitHub und im Update-Hinweis der App
 
 ## [Unreleased]
 
+### Behoben / Verbessert
+
+- **Karaoke:** Die Bühnen-Tastaturkürzel werden an den Schaltflächen sichtbar
+  gemacht und feuern bei gehaltener Taste nicht mehrfach, der Video-Export
+  gibt den Fokus beim Schließen an den Auslöser zurück, und nicht
+  unterstützte Encoder melden jetzt, was zu versuchen ist (niedrigere
+  Auflösung oder ein Gerät mit H.264/AAC-Encoder).
+- **Grid & Timing:** Beat-Zeiten folgen jetzt der tatsächlichen Taktlänge an
+  Tempoübergängen (Rust wie TypeScript), exakte Taktlinien liefern stabile
+  Roundtrips statt je nach BPM einen Takt zu wenig, und ungültige
+  BPM-Werte (0, NaN, unendlich) werden in beiden Implementierungen sauber
+  abgelehnt beziehungsweise als leere Timing-Karte behandelt.
+- **Phonetik:** Die deutsche G2P hält die Betonung bei æ/ø-artigen Buchstaben
+  auf dem richtigen Nukleus, NFD-Text (z. B. „résumé“) wird nicht mehr in
+  Wortfragmente zerlegt (Rust und TS-Port), und die TS-Silbenzählung nutzt
+  die Alphabetic-Eigenschaft wie Rust, damit Vokalzeichen arabischer,
+  hebräischer und indischer Wörter nicht mehr Wörter zerreißen.
+- **Grid (Rust):** Exakte Takt- und Schlaglinien runden jetzt auch im
+  Rust-Core auf sich selbst (Float-Epsilon wie im Frontend); Bar- und
+  Beat-Index sowie Sektions-Spannen sättigen bei extremen Eingaben
+  (z. B. unendlich, taktnahe u32-Werte) statt im Debug-Build zu panicken.
+- **KI-Tab:** Vorschläge, die nicht eingefügt werden konnten (z. B. weil
+  der Editor noch nicht bereit war oder kein Cursor gesetzt ist), zeigen
+  jetzt eine erklärende Meldung, statt still nichts zu tun.
+- **Einstellungen:** Tastatur- und Screenreader-Bedienung verbessert
+  (Fokus bleibt nach Eingaben im Feld, Esc verwirft Entwürfe statt das
+  Fenster zu schließen, Modellliste und Farbwahl per Pfeiltasten,
+  erklärende Hinweise für wartende und deaktivierte Bedienelemente).
+- **Raster-Invarianten:** Tempo-Segmente verlangen jetzt monoton steigende
+  Startzeiten (Rust-Validierung und TS-Spiegel mit denselben Meldungen), die
+  TS-Taktdauern spiegeln die Rust-Schutzgrenzen, und Grenzfälle (unendliche
+  Eingaben, Taktnummern über u32::MAX, Tempo ∞) sättigen sauber oder bleiben
+  im gültigen Segment, statt zu panicken oder zu früh zu springen.
+- **Timeline:** Wellenform, Lineal und Take-Spuren passen sich jetzt an den
+  Windows-Modus „Hoher Kontrast“ an und werden beim Umschalten live neu
+  gezeichnet; der Karaoke-Export behält seine Bühnenfarben.
+- **Finden:** Ganzwort-Grenzen berücksichtigen jetzt Unterstriche und
+  kombinierende Zeichen, und das Umschalten von Groß-/Kleinschreibung oder
+  Ganzwort behält den aktuellen Treffer bei oder wählt den nächsten.
+- **Karaoke-Videoexport:** Steuerungen nur vor dem Rendern änderbar; die
+  Encoder-Probe fällt auf die höchste unterstützte Auflösung zurück, statt
+  bei fehlendem 720p ganz auszusperren. Die Probe läuft jetzt mit der
+  gewählten Bildrate statt fest mit 30 fps, sodass die Auflösungsgrenze zur
+  Bildrate passt und der Export nicht erst spät scheitert.
+- **TS-Timing:** Ungültige Tempi und nicht-endliche Eingaben (NaN, ±unendlich)
+  sättigen jetzt wie die Rust-Referenz an den i64-Grenzen statt NaN oder
+  Infinity zu liefern; endliche Eingaben bleiben unverändert.
+- **Grid-Validierung:** Die TS-Grid-Prüfung ist in alle Lade- und
+  Konstruktionspfade verdrahtet — ungültige Grids beim Öffnen fallen auf
+  „kein Grid“ zurück (mit Warnung im Log), ungültige Analyse-Ergebnisse
+  werden abgelehnt statt angewendet, Mock- und Demo-Fixtures schlagen bei
+  ungültigen Grids laut fehl.
+- **Finden:** Die Suche ist kanonisch-äquivalenz-unempfindlich (vorzusammengesetzte
+  Abfrage findet zerlegten Text und umgekehrt, auch Teilstringe wie „e“ vor
+  einem kombinierenden Zeichen); Kompatibilitäts-Äquivalente wie ß/ss oder
+  ﬁ/fi treffen weiterhin nicht.
+- **Reime-Tab:** Reime und Synonyme laden jetzt unabhängig voneinander, ein
+  Ladefehler ist per „Erneut“-Button wiederholbar, und leere
+  Filtertreffer zeigen einen eigenen Hinweis mit Button zum
+  Zurücksetzen der Filter statt „Keine Reime gefunden“.
+- **Struktur-Sidebar:** Im leeren Zustand gibt es einen sichtbaren Button
+  zur Strukturerkennung, ein fehlendes Raster wird erklärt, und die
+  Sektionsliste unterstützt zusätzlich Home/End.
+- **Wort-Popover:** Nach fehlgeschlagener Aussprache-Suche gibt es einen
+  „Wiederholen“-Button; der Aussprachedialog öffnet erst nach
+  erfolgreichem Laden, sodass sich keine leeren Einträge speichern lassen.
+- **Wort-Popover:** Hat ein Wort keine Aussprache, zeigt das Popover jetzt
+  „nicht gefunden“ statt endlos zu laden – und „Aussprache anpassen“ öffnet
+  dann den Dialog zum Eintragen einer eigenen Aussprache, statt gesperrt zu
+  bleiben.
+- **Struktur-Sidebar:** Pfeiltasten- und Home/End-Navigation springen jetzt
+  zur tatsächlich sichtbaren Zeile, auch während eine andere Zeile umbenannt
+  wird (vorher um eine Zeile versetzt).
+- **Startbildschirm:** Fehlende Projekte in der Liste der zuletzt
+  geöffneten Projekte werden nicht mehr als öffnbarer Button gezeigt,
+  sondern als ausgegraute Zeile mit „Fehlt“-Badge; bei mehreren
+  Wiederherstellungs-Einträgen wird die Zahl der älteren Einträge angezeigt.
+- **Timeline:** Sektions- und Take-Namen werden bei sehr schmalen Blöcken
+  (z. B. bei 200 % UI-Skala) nicht mehr auf einen Buchstaben gekürzt, sondern
+  ausgeblendet; der volle Name steht in der Block-Beschriftung und im
+  Tooltip.
+- **Einstellungen:** Schieberegler-Spur und Bildlaufleisten sind jetzt
+  deutlich sichtbar statt kaum erkennbar; die Einstellungsbereiche behalten
+  eine stabile Bildlaufleisten-Rinne, sodass nichts beim Scrollen springt.
+- **Struktur-Sidebar:** Die Taktzahl steht jetzt in der Meta-Zeile unter dem
+  Namen, damit lange Abschnittsnamen die volle erste Zeile für sich haben.
+- **Startbildschirm:** Der Demo-Button wird jetzt als sichtbarer Button mit
+  Rahmen und Hintergrund dargestellt statt als reiner Text.
+- **Wort-Popover:** Das Popover klappt am rechten und unteren Fensterrand
+  zum Wort hin auf, statt Editorzeilen zu verdecken.
+- **Startbildschirm:** Zuletzt geöffnete Projekte lassen sich jetzt einzeln
+  aus der Liste entfernen – auch Einträge mit fehlender Datei.
+- **Einstellungen:** Hinweistexte sind jetzt mit den zugehörigen
+  Steuerelementen verknüpft, sodass Screenreader sie beim Fokussieren
+  mitlesen.
+- **Wort-Popover:** Die Ausrichtung wird jetzt auch bei geöffnetem Popover
+  an eine veränderte Fenstergröße angepasst.
+- **Einstellungen:** Nach dem Abbrechen, Fertigstellen oder Entfernen eines
+  ML-Modells bleibt der Tastaturfokus auf der Ersatz-Schaltfläche der Karte,
+  und die Felder Basis-URL, Modell und API-Schlüssel der KI-Anbieter tragen
+  jetzt den Anbieternamen im zugänglichen Namen, damit Screenreader-Nutzer
+  sie unterscheiden können.
+- **Wort-Popover:** Das Popover richtet seine Öffnungsseite jetzt an der
+  gemessenen statt der geschätzten Inhaltshöhe aus.
+- **Reime-Tab:** Reim- und Synonymzeilen haben jetzt einen Kopier-Button, der
+  den Vorschlag in die Zwischenablage kopiert, ohne den Editor zu verändern.
+- **Scrollen:** Die Bildlaufleisten-Rinne ist jetzt auch auf dem
+  Startbildschirm, im Takes-Tab und in der KI-Vorschlagsliste reserviert,
+  sodass Layouts beim Scrollen nicht springen.
+- **Struktur-Sidebar:** Die Meta-Zeile der Sektionen bricht in der schmalen
+  Sidebar sauber um, statt den Typ-Namen auf zwei Zeichen zu kürzen.
+- **Buttons:** Schaltflächen im Ladezustand (`aria-disabled`) zeigen jetzt
+  keine Hover- oder Press-Optik mehr, solange ihre Aktion noch läuft.
+- **Einstellungen:** Die restlichen Anbieter-Steuerelemente (Name, Art,
+  Temperatur, „Modelle laden“, „Verbindung testen“) tragen jetzt den
+  Anbieternamen in ihrer Bezeichnung für Hilfstechnologien.
+- **Wort-Popover:** Die gemessene Höhe enthält jetzt das Popover-Padding
+  (24 px) — die Schwelle zum Nach-oben-Klappen ist korrekt.
+- **KI-Tab:** Ein Vorschlag, der angeklickt wird, bevor der Editor bereit
+  ist, bleibt vorgemerkt und wird eingefügt, sobald der Editor da ist,
+  statt verloren zu gehen.
+- **Export:** Optional „Silbenzahlen pro Zeile“ im TXT- und
+  Markdown-Export: Jede nicht leere Textzeile erhält am Ende in Klammern
+  ihre Silbenzahl (z. B. „First line in the rain (5)“).
+- **Transport:** Die Pos1- und Ende-Taste springen zum Anfang
+  beziehungsweise Ende der Audiospur, und die Transportleiste hat jetzt
+  einen Button „Sektion loopen“ für die Schleife um die aktuelle Sektion.
+- **Onboarding:** Kurze Erste-Hilfe-Tipps in den Tabs „Aufnahmen“ und
+  „Reime“ erklären die Aufnahme über den Beat und die Reimvorschläge zum
+  Wort unter dem Cursor; die Reimliste reserviert jetzt auch ihre
+  Bildlaufleisten-Rinne.
+- **Editor:** Zeilen lassen sich jetzt mit Alt+Pfeiltasten verschieben und
+  mit Strg+D beziehungsweise Cmd+D duplizieren, auch über das Zeilenmenü
+  (Umschalt+F10); zugehörige Takt-Overrides folgen ihren Zeilen.
+- **Startbildschirm:** Alle Wiederherstellungs-Einträge werden nun einzeln
+  angezeigt und lassen sich jeweils wiederherstellen oder verwerfen, statt
+  nur des neuesten; die Schaltflächen nennen dabei das jeweilige Projekt.
+- **Timeline:** Die Loop-Ränder lassen sich jetzt mit Bild-hoch und
+  Bild-runter um 10 Sekunden verschieben; Screenreader-Tastaturhinweise an
+  der Timeline und an beiden Loop-Rändern ergänzt.
+- **KI-Tab:** Vorschläge lassen sich jetzt einzeln in die Zwischenablage
+  kopieren, ohne sie einzufügen; doppelte Vorschläge erzeugen keine
+  Schlüsselkollision mehr.
+- **Projekt-Dialoge:** Die Dialoge zu ungespeicherten Änderungen,
+  fehlender Audiodatei und geänderter Audiodatei sind gegen Doppelklicks
+  und wiederholtes Drücken der Eingabetaste geschützt; jede Aktion läuft
+  jetzt höchstens einmal, und Abbrechen ist während einer laufenden
+  Suche gesperrt.
+- **Tastenkürzel und Anleitung:** Die Kürzel-Übersicht findet jetzt auch
+  über die Tasten selbst (z. B. „F11“ oder „Strg+Alt+I“), und die
+  Anleitung bietet nach einem Ladefehler einen Erneut-Button, statt den
+  Dialog schließen zu müssen.
+- **Editor:** „Nicht zugeordnet“-Verwerfen-Schaltflächen tragen jetzt
+  die Herkunftssektion im Namen, und der Fokus wandert nach einem
+  Verwerfen zum nächsten Stück statt verloren zu gehen.
+- **Import:** Scheitert der Beat-Import, erhält die Fehlerkarte jetzt
+  den Fokus, sodass Tastaturnutzer direkt zu den
+  Wiederherstellungs-Aktionen gelangen, statt von vorne durch die Seite
+  zu tabben.
+- **Editor:** Zeilen verschieben (Alt+Pfeiltasten) und duplizieren
+  (Strg+D beziehungsweise Cmd+D) stehen jetzt auch in der
+  Tastenkürzel-Übersicht und im Bearbeiten-Menü; das Zeilenmenü heißt
+  jetzt neutral „Zeile N“ statt „Timing von Zeile N“.
+- **Raster:** Schlägt die Tempo-Erkennung fehl, zeigt das Raster-Popover
+  jetzt eine bleibende Fehlermeldung mit Erneut-Button, statt nur einen
+  flüchtigen Hinweis, der beim Schließen des Popovers verloren geht.
+- **Einstellungen:** Auch die Anbieter-Aktionen (Schlüssel speichern und
+  entfernen, als Standard setzen, Anbieter entfernen) tragen jetzt den
+  Anbieternamen in ihrer Bezeichnung für Hilfstechnologien, und der
+  Hinweis zu den Sektionstypen ist mit dem ersten Steuerelement
+  verknüpft.
+- **Song-Info:** Escape verwirft einen ungespeicherten Entwurf in den
+  Titelfeldern jetzt, statt ihn beim Wegklicken doch zu übernehmen;
+  das Popover bleibt dabei geöffnet.
+
 ## [1.1.0] - 2026-12-11
 
 ### Neu

@@ -93,7 +93,10 @@ test('timeline zoom, seek, loop, and volume controls', async ({ page }) => {
     await page.mouse.up();
   }
 
-  await expect(page.getByRole('button', { name: 'Loop' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Loop', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect(page.getByRole('slider', { name: /Loop Start|Loop-Anfang/ })).toBeVisible();
   await page.screenshot(shot('timeline-zoom-loop'));
 
@@ -355,7 +358,8 @@ test('rhyme highlighting, flow gutter and rhymes tab (S11)', async ({ page }) =>
   // The rhymes tab follows typed words and lists demo candidates.
   await page.getByRole('tab', { name: /Reime|Rhymes/ }).click();
   await page.getByLabel(/Wort für Reime|Word for rhymes/).fill('Regen');
-  await expect(page.getByRole('button', { name: /Segen/ })).toBeVisible();
+  // Anchored: the row's copy sibling also carries the candidate word.
+  await expect(page.getByRole('button', { name: /^Segen\s*(Perfect|Perfekt)$/ })).toBeVisible();
   await page.screenshot(shot('rhymes-tab'));
 
   // Mode switch in the editor bar turns highlighting off and back on.
@@ -457,7 +461,9 @@ test('export preview, dirty state, unsaved prompt and welcome recovery (S09)', a
     ),
   ).toBeVisible();
   await page.screenshot(shot('welcome-recovery'));
-  await page.getByRole('button', { name: /^(Restore|Wiederherstellen)$/ }).click();
+  await page
+    .getByRole('button', { name: /Restore.*Wiederhergestellt|Wiederhergestellt.*wiederherstellen/ })
+    .click();
   await expect(page.getByRole('heading', { name: 'Wiederhergestellt', level: 1 })).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -471,6 +477,10 @@ test('AI tab generates and inserts a demo suggestion (S12)', async ({ page }) =>
   await page.getByRole('button', { name: /Next Line|Nächste Zeile/ }).click();
   const insertButtons = page.getByRole('button', { name: /Insert:|Einfügen:/ });
   await expect(insertButtons.first()).toBeVisible();
+  // Insert needs a registered editor view; under parallel load the lazy
+  // editor chunk can lag behind the (mock) suggestions, and a click before
+  // registration silently no-ops. Wait for the first editor to mount.
+  await expect(page.locator('[data-section-editor] .cm-content').first()).toBeVisible();
   await page.screenshot(shot('ai-tab'));
   await insertButtons.first().click();
   await expect(page.getByText(/Suggestion inserted|Vorschlag eingefügt/)).toBeVisible();

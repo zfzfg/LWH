@@ -6,7 +6,7 @@ import { BackendContext } from '@/lib/backend';
 import { MockBackend } from '@/lib/backend/mock-backend';
 import { usePlatformStore } from '@/lib/platform';
 import { resetCommandHistory } from '@/lib/shortcuts/command-bus';
-import { openDemoProject, resetAudioState } from '@/store/audioStore';
+import { openDemoProject, resetAudioState, useAudioStore } from '@/store/audioStore';
 import { useHistoryStore } from '@/store/historyStore';
 import { useProjectStore } from '@/store/projectStore';
 import { bindSettings } from '@/store/settingsStore';
@@ -127,5 +127,56 @@ describe('GridPopover (S05)', () => {
     await user.click(trigger);
     await user.click(await screen.findByRole('button', { name: 'From bar 5: 92 BPM' }));
     expect(await screen.findByText('From Bar 5')).toBeInTheDocument();
+  });
+
+  it('shows the analysis failure with Retry above an existing grid and retries', async () => {
+    const user = userEvent.setup();
+    const { backend } = await renderDemoApp();
+    useAudioStore.setState({ analysisStatus: 'error' });
+
+    await user.click(screen.getByRole('button', { name: /Edit Grid/i }));
+    const failure = await screen.findByText('Tempo detection failed. Please try again.');
+    expect(failure.closest('[role="alert"]')).not.toBeNull();
+    // The existing grid controls stay visible below the banner.
+    expect(screen.getByRole('spinbutton', { name: 'Tempo' })).toBeInTheDocument();
+
+    const before = backend.calls.filter((c) => c === 'analyzeGrid').length;
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => {
+      expect(useAudioStore.getState().analysisStatus).not.toBe('error');
+    });
+    expect(backend.calls.filter((c) => c === 'analyzeGrid').length).toBeGreaterThan(before);
+  });
+
+  it('shows the analysis failure with Retry when there is no grid yet', async () => {
+    const user = userEvent.setup();
+    await renderDemoApp();
+    useProjectStore.getState().setGrid(null);
+    useAudioStore.setState({ analysisStatus: 'error' });
+
+    await user.click(screen.getByRole('button', { name: /Edit Grid/i }));
+    const failure = await screen.findByText('Tempo detection failed. Please try again.');
+    expect(failure.closest('[role="alert"]')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    // The no-grid hint below the banner remains.
+    expect(screen.getByText(/No grid yet/)).toBeInTheDocument();
+  });
+
+  it('shows no failure banner while idle or running', async () => {
+    const user = userEvent.setup();
+    await renderDemoApp();
+
+    await user.click(screen.getByRole('button', { name: /Edit Grid/i }));
+    await screen.findByRole('spinbutton', { name: 'Tempo' });
+    expect(screen.queryByText('Tempo detection failed. Please try again.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+
+    useAudioStore.setState({
+      analysisStatus: 'running',
+      analysisProgress: { stage: 'computingFeatures', percent: 0 },
+    });
+    expect(await screen.findByText(/Finding onsets/)).toBeInTheDocument();
+    expect(screen.queryByText('Tempo detection failed. Please try again.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
   });
 });

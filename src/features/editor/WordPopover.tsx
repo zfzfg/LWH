@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from '@/components/ui/Toaster';
 import { Button } from '@/components/ui/Button';
@@ -37,6 +37,74 @@ interface WordPopoverProps {
   onPinnedChange?: (pinned: boolean) => void;
 }
 
+export interface WordPopoverPlacement {
+  side: 'bottom' | 'top';
+  align: 'start' | 'end';
+}
+
+/** Popover width: mirrors `w-72` (288 px) in the PopoverContent styles. */
+const WORD_POPOVER_WIDTH = 288;
+/** Gap kept to the viewport edge; mirrors `collisionPadding={8}`. */
+const WORD_POPOVER_COLLISION_PADDING = 8;
+/**
+ * Vertical padding of `PopoverContent` (`p-3` = 12 px top + 12 px bottom in
+ * `src/components/ui/Popover.tsx`). The measured inner content div excludes
+ * this padding, so the placement feed adds it back onto the measured height.
+ */
+const WORD_POPOVER_VERTICAL_PADDING = 24;
+/**
+ * Estimated popover height for the flip heuristic only: the content reserves
+ * `min-h-40` (160 px) plus buttons and padding. The popover also caps its
+ * height at the available height and scrolls, so this estimate is not a
+ * layout guarantee – Radix collision handling stays the backstop.
+ */
+const WORD_POPOVER_ESTIMATED_HEIGHT = 280;
+
+/**
+ * Near the right gutter the popover extends left from the word (`align=end`)
+ * instead of being shifted left disconnected from its anchor; near the
+ * bottom it opens upward (`side=top`). Anchor coordinates are viewport
+ * (client) coordinates, matching the fixed anchor span below. Non-finite
+ * inputs fall back to `start`/`bottom` per axis. A viewport narrower than
+ * the popover still yields `end`/`top` as the best effort.
+ *
+ * `measuredHeight` is the total popover height once available (the measured
+ * inner content height plus `WORD_POPOVER_VERTICAL_PADDING`); a non-finite
+ * or non-positive value falls back to the estimate, so callers before the
+ * first measurement (or without `ResizeObserver`) keep the estimated
+ * placement.
+ */
+export function wordPopoverPlacement(
+  anchor: { x: number; y: number },
+  viewport: { width: number; height: number },
+  measuredHeight?: number | null,
+): WordPopoverPlacement {
+  const align =
+    Number.isFinite(anchor.x) &&
+    Number.isFinite(viewport.width) &&
+    anchor.x + WORD_POPOVER_WIDTH + WORD_POPOVER_COLLISION_PADDING > viewport.width
+      ? 'end'
+      : 'start';
+  const effectiveHeight =
+    typeof measuredHeight === 'number' && Number.isFinite(measuredHeight) && measuredHeight > 0
+      ? measuredHeight
+      : WORD_POPOVER_ESTIMATED_HEIGHT;
+  const side =
+    Number.isFinite(anchor.y) &&
+    Number.isFinite(viewport.height) &&
+    anchor.y + effectiveHeight > viewport.height - WORD_POPOVER_COLLISION_PADDING
+      ? 'top'
+      : 'bottom';
+  return { side, align };
+}
+
+/** Viewport size for the placement heuristic; 1024x768 without `window`. */
+function viewportSize(): { width: number; height: number } {
+  return typeof window === 'undefined'
+    ? { width: 1024, height: 768 }
+    : { width: window.innerWidth, height: window.innerHeight };
+}
+
 /** Stress pattern („●○○“) of a word's syllables. */
 export function stressGlyphs(word: WordPhonetics): string {
   if (word.syllables.length === 0) return '';
@@ -68,17 +136,93 @@ export function WordPopover({
     value: WordPhonetics | null;
     failed: boolean;
   } | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  // Viewport size feeds the placement heuristic; kept in state so a window
+  // resize while the popover is open recomputes align/side (the fixed anchor
+  // span itself does not move on resize).
+  const [viewport, setViewport] = useState(viewportSize);
+  // Measured inner content height for the placement heuristic; `null` until
+  // the first measurement (or forever without `ResizeObserver`), in which
+  // case the placement helper falls back to its estimate. The stored value
+  // excludes `PopoverContent` padding; it is added at the placement feed.
+  const [contentHeight, setContentHeight] = useState<number | null>(null);
+  const contentObserverRef = useRef<ResizeObserver | null>(null);
+
+  const updateContentHeight = useCallback((height: number) => {
+    if (!Number.isFinite(height) || height <= 0) return;
+    const rounded = Math.round(height);
+    // Keep the previous value when the rounded height is unchanged: no
+    // re-render loop and no placement churn on duplicate observer reports.
+    setContentHeight((prev) => (prev === rounded ? prev : rounded));
+  }, []);
+
+  // Callback ref on the inner content div (not PopoverContent, whose height
+  // Radix caps at the available height). Measurements are accepted on
+  // either side: the inner div keeps its natural height on both sides (the
+  // width is fixed at `w-72` and PopoverContent scrolls the overflow), so a
+  // side flip cannot feed back into the measurement – and accepting while
+  // `top` is what lets short measured content flip back to `bottom`.
+  const setContentElement = useCallback(
+    (node: HTMLDivElement | null) => {
+      contentObserverRef.current?.disconnect();
+      contentObserverRef.current = null;
+      if (!node) return;
+      updateContentHeight(node.offsetHeight);
+      if (typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver((entries) => {
+        const entryHeight = entries[0]?.contentRect.height;
+        updateContentHeight(
+          typeof entryHeight === 'number' && Number.isFinite(entryHeight)
+            ? entryHeight
+            : node.offsetHeight,
+        );
+      });
+      observer.observe(node);
+      contentObserverRef.current = observer;
+    },
+    [updateContentHeight],
+  );
+
+  useEffect(
+    () => () => {
+      contentObserverRef.current?.disconnect();
+      contentObserverRef.current = null;
+    },
+    [],
+  );
   const [editingFor, setEditingFor] = useState<string | null>(null);
   const [ipaDraft, setIpaDraft] = useState('');
   const [syllableDraft, setSyllableDraft] = useState('');
   const [saving, setSaving] = useState(false);
-  const details = loaded?.word === anchor.word && !loaded.failed ? loaded.value : null;
-  const failed = loaded?.word === anchor.word && loaded.failed;
+  // Four states: still loading (no result for this word yet), failed (the
+  // lookup rejected), not found (resolved null: no pronunciation exists) and
+  // loaded (details present). Only loading and failed block Adjust.
+  const isCurrent = loaded?.word === anchor.word;
+  const details = isCurrent && !loaded.failed ? loaded.value : null;
+  const failed = isCurrent && loaded.failed;
+  const notFound = isCurrent && !loaded.failed && loaded.value === null;
+  const adjustUnavailable = details === null && !notFound;
   const editing = editingFor === anchor.word;
   const setEditing = (open: boolean) => {
     setEditingFor(open ? anchor.word : null);
     onPinnedChange?.(open);
   };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => {
+      const next = viewportSize();
+      // Keep the previous object when nothing changed: no re-render loop and
+      // no placement churn on duplicate resize events.
+      setViewport((prev) =>
+        prev.width === next.width && prev.height === next.height ? prev : next,
+      );
+    };
+    window.addEventListener('resize', onResize, { passive: true });
+    return () => {
+      window.removeEventListener('resize', onResize);
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -93,7 +237,7 @@ export function WordPopover({
     return () => {
       alive = false;
     };
-  }, [anchor.word, anchor.x, anchor.y, songLanguage, backend]);
+  }, [anchor.word, anchor.x, anchor.y, songLanguage, backend, loadAttempt]);
 
   const openRhymes = () => {
     useRhymeStore.getState().setPinnedWord(anchor.word);
@@ -105,6 +249,13 @@ export function WordPopover({
   };
 
   const savePronunciation = async () => {
+    // Still loading or failed: never write. In the not-found state the dialog
+    // starts with empty drafts, so both fields empty must not reach the backend.
+    if (adjustUnavailable) return;
+    if (ipaDraft.trim() === '' && syllableDraft.trim() === '') {
+      toast.error(t('wordPopover.emptyPronunciation'));
+      return;
+    }
     setSaving(true);
     try {
       const syllables = syllableDraft.trim() === '' ? undefined : Number(syllableDraft);
@@ -135,6 +286,13 @@ export function WordPopover({
   };
 
   const stress = details ? stressGlyphs(details) : '';
+  // Fold the `PopoverContent` vertical padding into the measured inner
+  // height so the flip threshold sees the total popover height.
+  const placement = wordPopoverPlacement(
+    { x: anchor.x, y: anchor.y },
+    viewport,
+    contentHeight === null ? null : contentHeight + WORD_POPOVER_VERTICAL_PADDING,
+  );
 
   return (
     <>
@@ -154,8 +312,8 @@ export function WordPopover({
           />
         </PopoverAnchor>
         <PopoverContent
-          side="bottom"
-          align="start"
+          side={placement.side}
+          align={placement.align}
           aria-label={t('wordPopover.title', { word: anchor.word })}
           onOpenAutoFocus={(event) => {
             // Hover must never steal the caret; F2 moves focus in (Tab reaches
@@ -176,7 +334,7 @@ export function WordPopover({
           onMouseLeave={onPanelPointerLeave}
         >
           {/* Reserved height: the buttons must not jump when details arrive. */}
-          <div className="flex min-h-40 flex-col gap-2">
+          <div ref={setContentElement} className="flex min-h-40 flex-col gap-2">
             <p className="text-headline font-semibold break-all">
               {anchor.word}
               {rhymeGroup?.letter && (
@@ -186,8 +344,24 @@ export function WordPopover({
               )}
             </p>
             {failed ? (
-              <p className="text-footnote text-warning">
-                {t('wordPopover.failed', { word: anchor.word })}
+              <div className="flex flex-col items-start gap-2">
+                <p className="text-footnote text-warning">
+                  {t('wordPopover.failed', { word: anchor.word })}
+                </p>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setLoaded(null);
+                    setLoadAttempt((attempt) => attempt + 1);
+                  }}
+                >
+                  {t('wordPopover.retry')}
+                </Button>
+              </div>
+            ) : notFound ? (
+              <p className="text-footnote text-fg-2">
+                {t('wordPopover.notFound', { word: anchor.word })}
               </p>
             ) : details === null ? (
               <p className="text-footnote text-fg-3">{t('wordPopover.loading')}</p>
@@ -233,9 +407,15 @@ export function WordPopover({
               </dl>
             )}
             <div className="flex gap-2 pt-1">
+              {/* aria-disabled, not disabled: an F2-opened popover keeps focus
+                  on this button while the lookup runs (S13b); the click guard
+                  keeps the dialog closed while loading or failed. In the
+                  not-found state it opens with empty drafts instead. */}
               <Button
                 size="sm"
+                aria-disabled={adjustUnavailable ? true : undefined}
                 onClick={() => {
+                  if (adjustUnavailable) return;
                   setIpaDraft(details?.ipa ?? '');
                   setSyllableDraft(details ? String(details.syllableCount) : '');
                   setEditing(true);

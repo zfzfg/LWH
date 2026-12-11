@@ -19,6 +19,7 @@ import { Input } from '@/components/ui/Input';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Select } from '@/components/ui/Select';
 import { Slider } from '@/components/ui/Slider';
+import { ContextTip } from '@/features/onboarding/ContextTip';
 import { useBackend } from '@/lib/backend';
 import type { InputDeviceInfo, RecordingMode } from '@/lib/backend';
 import { describeError } from '@/lib/errors';
@@ -229,7 +230,7 @@ export function TakesTab() {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-3">
+    <div className="lwh-scroll-gutter flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-3">
       <div className="flex flex-col gap-1">
         <label htmlFor="takes-input-device" className="text-body text-fg-1">
           {t('settings.audio.inputDevice')}
@@ -254,6 +255,8 @@ export function TakesTab() {
           <p className="text-footnote text-fg-3">{t('takes.levelHint')}</p>
         )}
       </div>
+
+      <ContextTip id="takes-record">{t('tips.takesRecord')}</ContextTip>
 
       <div className="flex flex-col gap-2">
         <fieldset disabled={recording} className="contents">

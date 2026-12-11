@@ -367,6 +367,13 @@ export async function jumpToStart(backend: Backend): Promise<void> {
   await seekAudio(backend, target);
 }
 
+/** Jumps to the end of the track. */
+export async function jumpToEnd(backend: Backend): Promise<void> {
+  const { durationSec } = useAudioStore.getState();
+  if (durationSec <= 0) return;
+  await seekAudio(backend, durationSec);
+}
+
 /**
  * Runs grid analysis for the imported audio and applies the result as an
  * undoable edit. When the current grid was edited manually, the caller must

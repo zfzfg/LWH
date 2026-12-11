@@ -149,6 +149,7 @@ function GeneralPane() {
         <div className="flex w-full max-w-72 items-center gap-3">
           <Slider
             label={t('settings.general.uiScale')}
+            aria-describedby="settings-ui-scale-hint"
             valueText={t('units.percent', { value: liveScale })}
             min={SETTINGS_LIMITS.uiScale[0]}
             max={SETTINGS_LIMITS.uiScale[1]}
@@ -166,7 +167,9 @@ function GeneralPane() {
             {t('units.percent', { value: liveScale })}
           </span>
         </div>
-        <p className="max-w-80 text-footnote text-fg-2">{t('settings.general.uiScaleHint')}</p>
+        <p id="settings-ui-scale-hint" className="max-w-80 text-footnote text-fg-2">
+          {t('settings.general.uiScaleHint')}
+        </p>
       </Row>
 
       <Row label={t('settings.general.folders')}>
@@ -181,7 +184,9 @@ function GeneralPane() {
       </Row>
 
       <Row label={t('settings.general.videoFolder')}>
-        <p className="max-w-80 text-footnote text-fg-2">{t('settings.general.videoFolderHint')}</p>
+        <p id="settings-video-folder-hint" className="max-w-80 text-footnote text-fg-2">
+          {t('settings.general.videoFolderHint')}
+        </p>
         {videoExportDir ? (
           <p className="lwh-selectable max-w-80 font-mono text-caption break-all">
             {videoExportDir}
@@ -193,6 +198,7 @@ function GeneralPane() {
         )}
         <div className="flex flex-wrap gap-2">
           <Button
+            aria-describedby="settings-video-folder-hint"
             onClick={() => {
               void backend.pickDirectory(t('settings.general.videoFolder')).then((picked) => {
                 if (picked) save({ videoExportDir: picked });
@@ -204,6 +210,7 @@ function GeneralPane() {
           {videoExportDir && (
             <Button
               variant="secondary"
+              aria-describedby="settings-video-folder-hint"
               onClick={() => {
                 save({ videoExportDir: null });
               }}
@@ -242,13 +249,14 @@ function GeneralPane() {
             <Button
               size="sm"
               variant="secondary"
+              aria-describedby="settings-tips-reset-hint"
               onClick={() => {
                 save({ tipsEnabled: true, dismissedTips: [] });
               }}
             >
               {t('settings.general.tipsReset')}
             </Button>
-            <p className="max-w-80 text-footnote text-fg-2">
+            <p id="settings-tips-reset-hint" className="max-w-80 text-footnote text-fg-2">
               {t('settings.general.tipsResetHint')}
             </p>
           </div>
@@ -323,11 +331,12 @@ function EditorPane() {
               if (Number.isFinite(value)) save({ flowWarnPerSecond: Math.round(value) });
             }}
             label={t('settings.editor.flowWarnPerSecond')}
+            aria-describedby="settings-flow-warn-per-second-hint"
             min={SETTINGS_LIMITS.flowWarnPerSecond[0]}
             max={SETTINGS_LIMITS.flowWarnPerSecond[1]}
             step={1}
           />
-          <p className="max-w-80 text-footnote text-fg-2">
+          <p id="settings-flow-warn-per-second-hint" className="max-w-80 text-footnote text-fg-2">
             {t('settings.editor.flowWarnPerSecondHint')}
           </p>
         </div>
@@ -339,8 +348,11 @@ function EditorPane() {
         <h2 id="settings-section-types-title" className="text-headline text-fg-1">
           {t('settings.sections.title')}
         </h2>
-        <p className="max-w-[40rem] text-footnote text-fg-2">{t('settings.sections.hint')}</p>
+        <p id="settings-sections-hint" className="max-w-[40rem] text-footnote text-fg-2">
+          {t('settings.sections.hint')}
+        </p>
         <SectionTypesEditor
+          aria-describedby="settings-sections-hint"
           value={sectionTypes}
           onChange={(next) => {
             save({ sectionTypes: next });
@@ -455,6 +467,7 @@ function AudioPane() {
       <Row label={t('settings.audio.outputDevice')} htmlFor="settings-audio-device">
         <Select<string>
           id="settings-audio-device"
+          aria-describedby="settings-audio-device-hint"
           value={selectValue}
           onValueChange={(next) => {
             setDeviceError(null);
@@ -472,7 +485,7 @@ function AudioPane() {
           options={options}
           className="max-w-80 min-w-56"
         />
-        <p className="max-w-80 text-footnote text-fg-2">
+        <p id="settings-audio-device-hint" className="max-w-80 text-footnote text-fg-2">
           {outputLoaded && devices.length === 0
             ? t('settings.audio.noDevices')
             : t('settings.audio.deviceHint')}
@@ -482,6 +495,7 @@ function AudioPane() {
       <Row label={t('settings.audio.inputDevice')} htmlFor="settings-audio-input-device">
         <Select<string>
           id="settings-audio-input-device"
+          aria-describedby="settings-audio-input-device-hint"
           value={selectedInputDevice ?? DEFAULT_AUDIO_DEVICE_VALUE}
           onValueChange={(next) => {
             setDeviceError(null);
@@ -499,7 +513,7 @@ function AudioPane() {
           options={inputOptions}
           className="max-w-80 min-w-56"
         />
-        <p className="max-w-80 text-footnote text-fg-2">
+        <p id="settings-audio-input-device-hint" className="max-w-80 text-footnote text-fg-2">
           {inputLoaded && inputDevices.length === 0
             ? t('settings.audio.noInputDevices')
             : t('settings.audio.inputDeviceHint')}
@@ -514,12 +528,13 @@ function AudioPane() {
               if (Number.isFinite(value)) save({ recordingOffsetMs: Math.round(value) });
             }}
             label={t('settings.audio.recordingOffset')}
+            aria-describedby="settings-recording-offset-hint"
             min={SETTINGS_LIMITS.recordingOffsetMs[0]}
             max={SETTINGS_LIMITS.recordingOffsetMs[1]}
             step={1}
             unit="ms"
           />
-          <p className="max-w-80 text-footnote text-fg-2">
+          <p id="settings-recording-offset-hint" className="max-w-80 text-footnote text-fg-2">
             {t('settings.audio.recordingOffsetHint')}
           </p>
         </div>
@@ -529,6 +544,7 @@ function AudioPane() {
         <div className="flex w-full max-w-72 items-center gap-3">
           <Slider
             label={t('settings.audio.volume')}
+            aria-describedby="settings-audio-volume-hint"
             valueText={t('units.percent', { value: liveVolume })}
             min={SETTINGS_LIMITS.audioVolume[0]}
             max={SETTINGS_LIMITS.audioVolume[1]}
@@ -549,12 +565,15 @@ function AudioPane() {
             {t('units.percent', { value: liveVolume })}
           </span>
         </div>
-        <p className="max-w-80 text-footnote text-fg-2">{t('settings.audio.volumeHint')}</p>
+        <p id="settings-audio-volume-hint" className="max-w-80 text-footnote text-fg-2">
+          {t('settings.audio.volumeHint')}
+        </p>
       </Row>
 
       <Row label={t('settings.audio.countIn')}>
         <SegmentedControl
           label={t('settings.audio.countIn')}
+          aria-describedby="settings-audio-count-in-hint"
           value={String(countInBars) as '1' | '2'}
           onValueChange={(value) => {
             save({ countInBars: Number(value) });
@@ -564,7 +583,9 @@ function AudioPane() {
             { value: '2', label: t('units.bars', { count: 2 }) },
           ]}
         />
-        <p className="max-w-80 text-footnote text-fg-2">{t('settings.audio.countInHint')}</p>
+        <p id="settings-audio-count-in-hint" className="max-w-80 text-footnote text-fg-2">
+          {t('settings.audio.countInHint')}
+        </p>
       </Row>
 
       <SaveError message={deviceError ?? error} />
@@ -586,6 +607,16 @@ function PreciseAnalysisSection() {
   const [status, setStatus] = useState<MlStatus | null>(null);
   const [progress, setProgress] = useState<Partial<Record<MlModelVariant, number>>>({});
   const [feedback, setFeedback] = useState<Partial<Record<MlModelVariant, MlFeedback>>>({});
+  // Focus restoration for the model cards: the action button (Download /
+  // Cancel / Remove) is replaced whenever the card state flips, and the
+  // focused button unmounting drops keyboard focus to the body. Remember the
+  // card whose action button last had focus; when its state flips and focus
+  // was actually lost, move it to the replacement action button of the same
+  // card (or to the model name when there is no available action button).
+  const cardRefs = useRef<Partial<Record<MlModelVariant, HTMLLIElement | null>>>({});
+  const modelNameRefs = useRef<Partial<Record<MlModelVariant, HTMLSpanElement | null>>>({});
+  const focusedVariantRef = useRef<MlModelVariant | null>(null);
+  const previousBranchRef = useRef<Partial<Record<MlModelVariant, string>>>({});
 
   useEffect(() => {
     let active = true;
@@ -599,6 +630,43 @@ function PreciseAnalysisSection() {
       active = false;
     };
   }, [backend]);
+
+  useEffect(() => {
+    if (!status) return;
+    let restoreVariant: MlModelVariant | null = null;
+    for (const model of status.models) {
+      const branch =
+        model.downloading || progress[model.variant] !== undefined
+          ? 'downloading'
+          : model.installed
+            ? 'installed'
+            : 'idle';
+      const previous = previousBranchRef.current[model.variant];
+      previousBranchRef.current[model.variant] = branch;
+      if (
+        previous !== undefined &&
+        previous !== branch &&
+        focusedVariantRef.current === model.variant
+      ) {
+        restoreVariant = model.variant;
+      }
+    }
+    if (restoreVariant === null) return;
+    focusedVariantRef.current = null;
+    // Only move focus when it was actually lost with the unmounted button –
+    // never steal it from wherever the user went in the meantime.
+    const activeElement = document.activeElement;
+    if (activeElement !== null && activeElement !== document.body && activeElement.isConnected) {
+      return;
+    }
+    const button = cardRefs.current[restoreVariant]?.querySelector('button');
+    if (button instanceof HTMLButtonElement && !button.disabled) {
+      focusedVariantRef.current = restoreVariant;
+      button.focus();
+    } else {
+      modelNameRefs.current[restoreVariant]?.focus();
+    }
+  }, [progress, status]);
 
   const megabytes = (bytes: number) =>
     t('units.megabytes', {
@@ -660,14 +728,17 @@ function PreciseAnalysisSection() {
       className="flex flex-col gap-4 border-t border-line pt-5"
     >
       <div className="flex flex-col gap-1.5">
-        <h3 id="settings-ml-heading" className="text-headline text-fg-1">
+        <h2 id="settings-ml-heading" className="text-headline text-fg-1">
           {t('settings.audio.ml.heading')}
-        </h3>
+        </h2>
         <p className="max-w-xl text-footnote text-fg-2">{t('settings.audio.ml.intro')}</p>
       </div>
 
       {status && !supported && (
-        <p className="max-w-xl rounded-panel bg-fill-subtle p-3 text-footnote text-fg-2">
+        <p
+          id="settings-ml-unsupported"
+          className="max-w-xl rounded-panel bg-fill-subtle p-3 text-footnote text-fg-2"
+        >
           {t('settings.audio.ml.unsupported')}
         </p>
       )}
@@ -678,7 +749,7 @@ function PreciseAnalysisSection() {
             id="settings-ml-enabled"
             checked={enabled && supported}
             disabled={!supported}
-            aria-describedby="settings-ml-enabled-hint"
+            aria-describedby={supported ? 'settings-ml-enabled-hint' : 'settings-ml-unsupported'}
             onCheckedChange={(checked) => {
               save({ mlAnalysisEnabled: checked });
             }}
@@ -720,10 +791,21 @@ function PreciseAnalysisSection() {
             return (
               <li
                 key={model.variant}
+                ref={(element) => {
+                  cardRefs.current[model.variant] = element;
+                }}
                 className="flex flex-col gap-2 rounded-panel border border-line bg-raised p-3"
               >
                 <div className="flex items-baseline justify-between gap-3">
-                  <span className="text-body font-semibold text-fg-1">{name}</span>
+                  <span
+                    ref={(element) => {
+                      modelNameRefs.current[model.variant] = element;
+                    }}
+                    tabIndex={-1}
+                    className="text-body font-semibold text-fg-1"
+                  >
+                    {name}
+                  </span>
                   <span
                     aria-live="polite"
                     className={cn(
@@ -762,6 +844,10 @@ function PreciseAnalysisSection() {
                     </div>
                     <Button
                       size="sm"
+                      aria-label={t('settings.audio.ml.cancelNamed', { name })}
+                      onFocus={() => {
+                        focusedVariantRef.current = model.variant;
+                      }}
                       onClick={() => {
                         void backend.mlCancelInstall(model.variant);
                       }}
@@ -775,6 +861,10 @@ function PreciseAnalysisSection() {
                       <Button
                         size="sm"
                         variant="destructive"
+                        aria-label={t('settings.audio.ml.removeNamed', { name })}
+                        onFocus={() => {
+                          focusedVariantRef.current = model.variant;
+                        }}
                         onClick={() => {
                           void backend
                             .mlRemoveModel(model.variant)
@@ -794,6 +884,14 @@ function PreciseAnalysisSection() {
                       <Button
                         size="sm"
                         disabled={!supported}
+                        onFocus={() => {
+                          focusedVariantRef.current = model.variant;
+                        }}
+                        aria-label={t('settings.audio.ml.installNamed', {
+                          name,
+                          size: megabytes(model.bytes),
+                        })}
+                        aria-describedby={supported ? undefined : 'settings-ml-unsupported'}
                         onClick={() => {
                           install(model.variant, model.bytes);
                         }}
@@ -861,9 +959,14 @@ function DraftInput({
       }}
       onKeyDown={(event) => {
         if (event.key === 'Enter') {
+          // Commit in place: blurring here would drop keyboard focus to the
+          // document body, so the field keeps focus like the number field.
           event.preventDefault();
           if (draft !== value) onCommit(draft);
-          (event.target as HTMLInputElement).blur();
+        } else if (event.key === 'Escape' && draft !== value) {
+          // Esc restores the saved value instead of closing the window.
+          event.preventDefault();
+          setDraft(value);
         }
       }}
     />
@@ -937,6 +1040,12 @@ function ProviderRow({
   const [dragTemperature, setDragTemperature] = useState<number | null>(null);
   const temperature = dragTemperature ?? provider.temperature;
   const needsKey = AI_PROVIDER_PRESETS[provider.kind].needsKey;
+  // Accessible names only: every provider card repeats the same field labels
+  // and button names, so qualify them with the provider name (the kind when
+  // unnamed) to keep screen-reader form/navigation lists unambiguous.
+  // Visible labels stay put.
+  const providerName = provider.name.trim() || t(`settings.ai.kinds.${provider.kind}`);
+  const fieldLabel = (field: string) => t('settings.ai.fieldNamed', { field, name: providerName });
   const modelHint = AI_PROVIDER_TEMPLATES.find(
     (template) => template.kind === provider.kind && template.baseUrl === provider.baseUrl,
   )?.modelHint;
@@ -973,7 +1082,7 @@ function ProviderRow({
             onCommit={(name) => {
               onUpdate({ name });
             }}
-            aria-label={t('settings.ai.name')}
+            aria-label={fieldLabel(t('settings.ai.name'))}
             placeholder={t('settings.ai.name')}
             className="font-semibold"
           />
@@ -989,7 +1098,7 @@ function ProviderRow({
       <div className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
         <span className="text-right text-fg-1">{t('settings.ai.kind')}</span>
         <Select<AiProviderKind>
-          label={t('settings.ai.kind')}
+          label={fieldLabel(t('settings.ai.kind'))}
           value={provider.kind}
           onValueChange={(kind) => {
             const oldPreset = AI_PROVIDER_PRESETS[provider.kind].baseUrl;
@@ -1013,6 +1122,7 @@ function ProviderRow({
         <span className="flex min-w-0 flex-col gap-1">
           <DraftInput
             id={`ai-base-${provider.id}`}
+            aria-label={fieldLabel(t('settings.ai.baseUrl'))}
             value={provider.baseUrl}
             onCommit={(baseUrl) => {
               onUpdate({ baseUrl });
@@ -1031,7 +1141,7 @@ function ProviderRow({
         <span className="flex min-w-0 flex-col gap-1.5">
           <span className="flex items-center gap-1.5">
             <Combobox
-              label={t('settings.ai.model')}
+              label={fieldLabel(t('settings.ai.model'))}
               value={provider.model}
               onValueChange={(model) => {
                 onUpdate({ model });
@@ -1043,8 +1153,12 @@ function ProviderRow({
             <Button
               size="sm"
               className="shrink-0"
-              disabled={loadingModels}
+              aria-disabled={loadingModels || undefined}
+              aria-label={fieldLabel(
+                loadingModels ? t('settings.ai.modelsLoading') : t('settings.ai.loadModels'),
+              )}
               onClick={() => {
+                if (loadingModels) return;
                 void handleLoadModels();
               }}
             >
@@ -1057,14 +1171,57 @@ function ProviderRow({
                 {t('settings.ai.modelsDetected', { count: models.length })}
               </span>
               <ul
+                role="listbox"
                 aria-label={t('settings.ai.detectedModels')}
-                className="flex max-h-36 w-full flex-col gap-0.5 overflow-auto rounded-panel border border-line bg-raised p-1"
+                onKeyDown={(event) => {
+                  // One tab stop for the list; arrows move inside it (the
+                  // combobox above follows the same pattern). Enter/Space on
+                  // the focused option picks it through its click handler.
+                  if (
+                    event.key !== 'ArrowDown' &&
+                    event.key !== 'ArrowUp' &&
+                    event.key !== 'Home' &&
+                    event.key !== 'End'
+                  ) {
+                    return;
+                  }
+                  const options = Array.from(
+                    event.currentTarget.querySelectorAll<HTMLElement>('[role="option"]'),
+                  );
+                  const current = options.indexOf(document.activeElement as HTMLElement);
+                  if (current < 0) return;
+                  event.preventDefault();
+                  const next =
+                    event.key === 'ArrowDown'
+                      ? Math.min(options.length - 1, current + 1)
+                      : event.key === 'ArrowUp'
+                        ? Math.max(0, current - 1)
+                        : event.key === 'Home'
+                          ? 0
+                          : options.length - 1;
+                  options[next]?.focus();
+                }}
+                className="lwh-scroll-gutter flex max-h-36 w-full flex-col gap-0.5 overflow-auto rounded-panel border border-line bg-raised p-1"
               >
-                {models.map((model) => (
-                  <li key={model}>
+                {models.map((model, index) => (
+                  <li key={model} role="presentation">
                     <button
                       type="button"
-                      aria-current={model === provider.model || undefined}
+                      role="option"
+                      aria-selected={model === provider.model}
+                      tabIndex={index === Math.max(0, models.indexOf(provider.model)) ? 0 : -1}
+                      onFocus={(event) => {
+                        // Keep the single tab stop on the focused option.
+                        event.currentTarget
+                          .closest('[role="listbox"]')
+                          ?.querySelectorAll('[role="option"]')
+                          .forEach((option) => {
+                            option.setAttribute(
+                              'tabindex',
+                              option === event.currentTarget ? '0' : '-1',
+                            );
+                          });
+                      }}
                       onClick={() => {
                         onUpdate({ model });
                       }}
@@ -1091,7 +1248,7 @@ function ProviderRow({
         {providerTemperatureSupported(provider) ? (
           <span className="flex items-center gap-2">
             <Slider
-              label={t('settings.ai.temperature')}
+              label={fieldLabel(t('settings.ai.temperature'))}
               valueText={new Intl.NumberFormat(i18n.language, {
                 minimumFractionDigits: 1,
                 maximumFractionDigits: 1,
@@ -1126,6 +1283,7 @@ function ProviderRow({
           <span className="flex items-center gap-1">
             <Input
               id={`ai-key-${provider.id}`}
+              aria-label={fieldLabel(t('settings.ai.apiKey'))}
               type="password"
               autoComplete="off"
               value={keyDraft}
@@ -1139,6 +1297,7 @@ function ProviderRow({
               <Button
                 size="sm"
                 className="shrink-0"
+                aria-label={fieldLabel(t('settings.ai.saveKey'))}
                 onClick={() => {
                   // With AI already on, saving the key also refreshes the
                   // detected models right away; with AI off nothing is sent.
@@ -1158,7 +1317,12 @@ function ProviderRow({
           </span>
           {hasKey && (
             <span>
-              <Button size="sm" variant="ghost" onClick={onRemoveKey}>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={fieldLabel(t('settings.ai.removeKey'))}
+                onClick={onRemoveKey}
+              >
                 {t('settings.ai.removeKey')}
               </Button>
             </span>
@@ -1185,20 +1349,38 @@ function ProviderRow({
       <div className="flex flex-wrap items-center gap-1">
         <Button
           size="sm"
-          disabled={loadingModels}
+          aria-disabled={loadingModels || undefined}
+          aria-label={fieldLabel(t('settings.ai.test'))}
+          aria-describedby={loadingModels ? `ai-test-hint-${provider.id}` : undefined}
           onClick={() => {
+            if (loadingModels) return;
             void handleTest();
           }}
         >
           {t('settings.ai.test')}
         </Button>
+        {loadingModels && (
+          <span id={`ai-test-hint-${provider.id}`} className="sr-only">
+            {t('settings.ai.testWaitHint')}
+          </span>
+        )}
         {!isDefault && (
-          <Button size="sm" variant="ghost" onClick={onMakeDefault}>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={fieldLabel(t('settings.ai.makeDefault'))}
+            onClick={onMakeDefault}
+          >
             {t('settings.ai.makeDefault')}
           </Button>
         )}
         <span className="flex-1" />
-        <Button size="sm" variant="ghost" onClick={onRemove}>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label={fieldLabel(t('settings.ai.removeProvider'))}
+          onClick={onRemove}
+        >
           <Trash2 className="size-3.5" strokeWidth={1.75} aria-hidden />{' '}
           {t('settings.ai.removeProvider')}
         </Button>
@@ -1356,7 +1538,7 @@ function AiPane() {
       <p className="max-w-xl text-footnote text-fg-2">{t('settings.ai.privacy')}</p>
 
       <div className="flex flex-col gap-3">
-        <h3 className="text-headline text-fg-1">{t('settings.ai.providers')}</h3>
+        <h2 className="text-headline text-fg-1">{t('settings.ai.providers')}</h2>
         {/* The template picker has its own caption – next to the heading it read
             as the provider currently in use (S14e). */}
         <div className="flex flex-wrap items-center gap-2">
@@ -1531,23 +1713,26 @@ export function SettingsApp() {
           </TabsPrimitive.Trigger>
         ))}
       </TabsPrimitive.List>
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="lwh-scroll-gutter min-h-0 flex-1 overflow-auto">
         {/* Centered column: wide windows get a readable width instead of a
             narrow strip at the left edge or lines stretched edge to edge. */}
         <div className="mx-auto w-full max-w-4xl px-5 py-6 sm:px-7">
-          <TabsPrimitive.Content value="general" className="outline-none">
+          {/* No `outline-none` here: it sits in the utilities layer and would
+              override the global `:focus-visible` ring (base layer), leaving
+              the Radix tab panel (tabIndex 0) without visible focus. */}
+          <TabsPrimitive.Content value="general">
             <GeneralPane />
           </TabsPrimitive.Content>
-          <TabsPrimitive.Content value="editor" className="outline-none">
+          <TabsPrimitive.Content value="editor">
             <EditorPane />
           </TabsPrimitive.Content>
-          <TabsPrimitive.Content value="audio" className="outline-none">
+          <TabsPrimitive.Content value="audio">
             <AudioPane />
           </TabsPrimitive.Content>
-          <TabsPrimitive.Content value="ai" className="outline-none">
+          <TabsPrimitive.Content value="ai">
             <AiPane />
           </TabsPrimitive.Content>
-          <TabsPrimitive.Content value="updates" className="outline-none">
+          <TabsPrimitive.Content value="updates">
             <UpdatesPane />
           </TabsPrimitive.Content>
         </div>

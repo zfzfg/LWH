@@ -64,6 +64,8 @@ function buildSections(): Section[] {
 
 /** The worst-case project: long title/meta, 24 sections, long lines, takes. */
 export function createWorstCaseProject(): Project {
+  // The grid is inherited unchanged from `createDemoProject`, which
+  // assert-validates it with `validateGrid` (see `validation.ts` header).
   const base = createDemoProject();
   const sections = buildSections();
   const bars = sections.reduce((sum, s) => sum + s.barCount, 0);

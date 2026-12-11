@@ -67,7 +67,7 @@ export function clampIntoSection(
 
 /** Timed lines of one section (song order, monotonic). */
 export function sectionTimedLines(grid: Grid, section: Section, sectionIndex = 0): TimedLine[] {
-  if (section.lyrics === '') return [];
+  if (section.lyrics === '' || !Number.isFinite(grid.bpm) || grid.bpm <= 0) return [];
   const { startSec: sectionStart, endSec: sectionEnd } = sectionSpanSec(grid, section);
   const overrides = new Map(section.timing.map((t) => [t.line, t.startSec]));
   const texts = lyricLines(section.lyrics);
@@ -108,7 +108,7 @@ export function sectionTimedLines(grid: Grid, section: Section, sectionIndex = 0
 
 /** Builds the timing map of a song (`null` grid → no timing). */
 export function buildTimingMap(grid: Grid | null, sections: readonly Section[]): TimingMap {
-  if (!grid || !(grid.bpm > 0)) return EMPTY_MAP;
+  if (!grid || !Number.isFinite(grid.bpm) || grid.bpm <= 0) return EMPTY_MAP;
   const lines = sections.flatMap((section, index) => sectionTimedLines(grid, section, index));
   return { lines, starts: Float64Array.from(lines, (l) => l.startSec) };
 }

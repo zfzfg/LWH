@@ -28,6 +28,13 @@ interface BoundaryDrag {
 }
 
 /**
+ * Below this block width the name truncates to a single letter plus ellipsis
+ * (seen at 200 % UI scale), which reads as a rendering error. The coloured
+ * block itself — with its aria-label and title — still identifies the section.
+ */
+const MIN_LABEL_WIDTH = 40;
+
+/**
  * Interactive section track over the waveform (plan S06): blocks with labels,
  * draggable boundaries snapped to bars (Alt shows the beat-snapped time;
  * sections reference bars per D09/D10 so the committed boundary is the
@@ -165,6 +172,7 @@ export function SectionTrack({
             tabIndex={-1}
             aria-current={selected || undefined}
             aria-label={t('structureUi.sectionMenu', { name: section.name })}
+            title={section.name}
             className="absolute inset-y-0 flex items-center overflow-hidden border-t-[3px] border-r border-r-line px-1.5 text-caption whitespace-nowrap text-fg-1"
             style={{
               left,
@@ -224,9 +232,9 @@ export function SectionTrack({
                 }}
                 onBlur={commitRename}
               />
-            ) : (
+            ) : blockWidth >= MIN_LABEL_WIDTH ? (
               <span className="min-w-0 truncate">{section.name}</span>
-            )}
+            ) : null}
           </div>
         );
       })}

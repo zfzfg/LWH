@@ -1,6 +1,6 @@
 # LWH – Architecture (Ist-Stand)
 
-This document describes the architecture as built (v1.0.0, steps S00–S16
+This document describes the architecture as built (v1.1.0, steps S00–S16
 all completed). The design intent lives in the archived concept
 [`lwh_konzept_architektur.md`](archive/lwh_konzept_architektur.md); the
 step-by-step build record with measurements lives in the archived
@@ -182,8 +182,11 @@ from the embedded public key.
 - No code-signing certificates yet: SmartScreen/Gatekeeper warn on first
   launch (B39). macOS microphone permission and Linux secret service are
   CI-verified, not locally exercised on those platforms.
-- Canvas artwork (waveform) does not adapt to Windows forced-colors mode;
-  text, focus and controls do (S16).
+- Windows forced-colors mode: the timeline canvases (waveform, ruler, take
+  lanes) switch to system colors (CanvasText, GrayText, Highlight) and redraw
+  when the mode toggles, and the playhead/loop markers stay visible in
+  Highlight; the karaoke export canvas keeps its authored stage palette
+  instead of adapting.
 - The karaoke video export needs platform H.264/AAC encoders via WebCodecs;
   environments without them (notably some Linux WebKitGTK builds) get an
   explanation in the dialog instead of a file. Windows (WebView2) and macOS

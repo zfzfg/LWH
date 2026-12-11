@@ -108,6 +108,10 @@ export function buildMenuModel(
     cmd('edit.find'),
     cmd('edit.replace'),
     cmd('edit.wordInfo'),
+    sep,
+    cmd('edit.moveLineUp'),
+    cmd('edit.moveLineDown'),
+    cmd('edit.duplicateLine'),
   ]);
 
   const view = sub('menu.view', [
@@ -143,6 +147,7 @@ export function buildMenuModel(
   const playback = sub('menu.playback', [
     cmd('playback.playPause'),
     cmd('playback.toStart'),
+    cmd('playback.toEnd'),
     sep,
     cmd('playback.toggleLoop'),
     cmd('playback.loopSection'),

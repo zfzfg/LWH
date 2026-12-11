@@ -12,6 +12,7 @@ export { applySettingsPatch };
 import { renderMockTextExport } from '@/lib/export/text-export';
 import { beatTimeSec, countInSeconds } from '@/lib/grid/grid-math';
 import { barStartSec, type Grid, type Project, type SongLanguage } from '@/lib/project/types';
+import { validateGrid } from '@/lib/project/validation';
 import { analyzeLineHeuristic } from '@/lib/phonetics/heuristic-syllables';
 import {
   demoPhoneticsWord,
@@ -349,6 +350,33 @@ function commandError(code: string, message: string, details?: string): MockComm
   return new MockCommandError(code, message, details);
 }
 
+/** First `validateGrid` error for a project grid, or `null` (see `validation.ts`). */
+function projectGridError(project: Project): string | null {
+  return project.grid ? validateGrid(project.grid) : null;
+}
+
+/** Assert-style guard for test/demo fixtures: an invalid grid throws loudly. */
+function assertValidProjectGrid(project: Project, where: string): void {
+  const error = projectGridError(project);
+  if (error) throw new Error(`${where}: ${error}`);
+}
+
+/** Rejects a detected grid the normalizers would never hand to the store. */
+function assertValidGridAnalysis(result: GridAnalysis): void {
+  const error = validateGrid({
+    bpm: result.bpm,
+    beatsPerBar: result.beatsPerBar,
+    beatUnit: result.beatUnit as Grid['beatUnit'],
+    firstDownbeatSec: result.firstDownbeatSec,
+    source: 'analysis',
+    locked: false,
+    tempoSegments: result.tempoSegments,
+  });
+  if (error) {
+    throw commandError('invalidArgument', `invalid grid analysis: ${error}`);
+  }
+}
+
 function buildMockPeakPyramid(
   durationSec: number,
   seedOffset = 0,
@@ -649,7 +677,23 @@ export class MockBackend implements Backend {
             string,
             { project: Project; filePath: string | null; savedAt: string },
           ][];
-          for (const [id, entry] of parsed) this.recoverySnapshots.set(id, entry);
+          for (const [id, entry] of parsed) {
+            // Persisted demo storage is user-writable: drop an invalid grid
+            // like the IPC load path instead of resurrecting it.
+            const gridError = entry.project.grid ? validateGrid(entry.project.grid) : null;
+            if (gridError) {
+              this.log(
+                'warn',
+                `dropping invalid grid of recovered project ${entry.project.id}: ${gridError}`,
+              );
+              this.recoverySnapshots.set(id, {
+                ...entry,
+                project: { ...entry.project, grid: null },
+              });
+            } else {
+              this.recoverySnapshots.set(id, entry);
+            }
+          }
         }
       } catch {
         // Ignore corrupt demo localStorage state.
@@ -1214,6 +1258,7 @@ export class MockBackend implements Backend {
         if (signal.cancelled) {
           throw commandError('cancelled', 'Grid analysis cancelled');
         }
+        assertValidGridAnalysis(result);
         return result;
       }
       const stages: AnalysisProgress[] = [
@@ -1230,10 +1275,12 @@ export class MockBackend implements Backend {
         onProgress?.(step);
         await Promise.resolve();
       }
-      return {
+      const analysis: GridAnalysis = {
         ...(this.presetGridAnalysis ?? MOCK_GRID_ANALYSIS),
         method: this.mlSelectedMethod(),
       };
+      assertValidGridAnalysis(analysis);
+      return analysis;
     } finally {
       if (this.activeAnalysisSignal === signal) {
         this.activeAnalysisSignal = null;
@@ -1388,6 +1435,8 @@ export class MockBackend implements Backend {
   }
 
   engineSetGrid(grid: Grid | null): Promise<void> {
+    // Sink, deliberately not validated: the mock records what the store
+    // sent (producers are guarded; Rust validates on the real engine).
     this.calls.push(`engineSetGrid:${grid ? String(grid.bpm) : 'none'}`);
     this.engineGrid = grid ? { ...grid } : null;
     return Promise.resolve();
@@ -1592,6 +1641,7 @@ export class MockBackend implements Backend {
     project: Project,
     audioStatus: ProjectAudioStatus = 'ok',
   ): void {
+    assertValidProjectGrid(project, 'seedMockProjectFile');
     this.savedProjects.set(path, { project, audioStatus });
   }
 
@@ -1600,6 +1650,7 @@ export class MockBackend implements Backend {
     filePath: string | null = null,
     audioStatus: ProjectAudioStatus = 'ok',
   ): void {
+    assertValidProjectGrid(project, 'seedMockRecovery');
     this.recoverySnapshots.set(project.id, {
       project,
       filePath,
@@ -1684,6 +1735,10 @@ export class MockBackend implements Backend {
 
   saveProject(project: Project, path: string): Promise<Project> {
     this.calls.push(`saveProject:${path}`);
+    const gridError = projectGridError(project);
+    if (gridError) {
+      return Promise.reject(commandError('invalidArgument', `invalid grid: ${gridError}`));
+    }
     const saved: Project = {
       ...project,
       audio: {
@@ -1734,6 +1789,10 @@ export class MockBackend implements Backend {
 
   exportPackage(project: Project, destPath: string, takesDir: string | null): Promise<void> {
     this.calls.push(`exportPackage:${destPath}:${takesDir ?? ''}`);
+    const gridError = projectGridError(project);
+    if (gridError) {
+      return Promise.reject(commandError('invalidArgument', `invalid grid: ${gridError}`));
+    }
     this.savedProjects.set(destPath, { project, audioStatus: 'ok' });
     return Promise.resolve();
   }
@@ -1767,6 +1826,15 @@ export class MockBackend implements Backend {
     return Promise.resolve([]);
   }
 
+  removeRecent(path: string): Promise<RecentProjectEntry[]> {
+    this.recents = this.recents.filter((r) => r.path.toLowerCase() !== path.toLowerCase());
+    this.persistRecents();
+    for (const listener of this.recentsListeners) {
+      listener(this.recents.map((r) => ({ ...r })));
+    }
+    return Promise.resolve(this.recents.map((r) => ({ ...r })));
+  }
+
   onRecentsChanged(listener: (entries: RecentProjectEntry[]) => void): Promise<Unlisten> {
     this.recentsListeners.add(listener);
     return Promise.resolve(() => {
@@ -1776,6 +1844,10 @@ export class MockBackend implements Backend {
 
   saveRecovery(project: Project, filePath: string | null): Promise<void> {
     this.calls.push(`saveRecovery:${project.id}`);
+    const gridError = projectGridError(project);
+    if (gridError) {
+      return Promise.reject(commandError('invalidArgument', `invalid grid: ${gridError}`));
+    }
     this.recoverySnapshots.set(project.id, {
       project,
       filePath,

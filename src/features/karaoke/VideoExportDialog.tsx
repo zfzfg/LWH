@@ -32,6 +32,7 @@ import {
 } from './karaoke-model';
 import { KaraokeVideoRenderer } from './video-render';
 import {
+  capVideoExportResolution,
   defaultVideoEncodeDeps,
   exportKaraokeVideo,
   probeVideoExportSupport,
@@ -99,24 +100,65 @@ export function VideoExportDialog({
   const [fileName, setFileName] = useState(() => videoExportFileName(project.meta.title));
   const [scene, setScene] = useState<VideoExportScene | null>(null);
   const [supported, setSupported] = useState<boolean | null>(null);
+  const [maxResolution, setMaxResolution] = useState<VideoExportResolution | null>(null);
   const [audioBitrateKbps, setAudioBitrateKbps] = useState(320);
   const [phase, setPhase] = useState<ExportPhase>('idle');
   const [progress, setProgress] = useState(0);
   const [errorText, setErrorText] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  // The Inspector mounts this dialog only while open, so the content unmounts
+  // together with the close and Radix cannot hand focus back by itself –
+  // remember the opener at mount and restore focus when the dialog goes away.
+  const [returnFocusTo] = useState<HTMLElement | null>(() =>
+    document.activeElement instanceof HTMLElement ? document.activeElement : null,
+  );
+  useEffect(() => {
+    const target = returnFocusTo;
+    return () => {
+      if (target && target !== document.body && target.isConnected) target.focus();
+    };
+  }, [returnFocusTo]);
+  // While busy, the resolution/fps/destination controls are disabled: the
+  // running render already captured them, so changing them could not take
+  // effect and would only mislead. Progress and cancel stay available.
   const busy = phase !== 'idle';
 
   const numberFormat = useMemo(() => new Intl.NumberFormat(i18n.language), [i18n.language]);
   const hasScene = scene !== null && scene.items.length > 0;
+  // The encoder may only handle sizes below the selection; the export then
+  // runs at the highest supported size (with a hint) instead of failing.
+  const effectiveResolution = capVideoExportResolution(resolution, maxResolution);
+  const isResolutionCapped = effectiveResolution !== resolution;
+  const resolutionLabel = (value: VideoExportResolution): string =>
+    ({
+      p360: t('videoExport.res360'),
+      p480: t('videoExport.res480'),
+      p720: t('videoExport.res720'),
+      p1080: t('videoExport.res1080'),
+    })[value];
+
+  // The encoder maximum depends on the frame rate (a size may encode at
+  // 30 fps but not at 60 fps), so re-probe whenever the fps selection
+  // changes. While a re-probe is in flight the last known cap stays in
+  // place instead of flickering to no cap; the active flag drops the
+  // stale result of a superseded probe.
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    void probeVideoExportSupport(fps).then((support) => {
+      if (!active) return;
+      setSupported(support.supported);
+      setMaxResolution(support.maxResolution);
+      if (support.audioBitrateKbps !== null) setAudioBitrateKbps(support.audioBitrateKbps);
+    });
+    return () => {
+      active = false;
+    };
+  }, [open, fps]);
 
   useEffect(() => {
     if (!open) return;
     let active = true;
-    void probeVideoExportSupport().then((support) => {
-      if (!active) return;
-      setSupported(support.supported);
-      if (support.audioBitrateKbps !== null) setAudioBitrateKbps(support.audioBitrateKbps);
-    });
     const language = project.meta.songLanguage;
     const items = buildKaraokeItems(timingMapFor(project));
     const service = syllableServiceFor(backend);
@@ -154,7 +196,7 @@ export function VideoExportDialog({
     try {
       const audio = await backend.audioExportPrepare();
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- noUncheckedIndexedAccess in tsconfig.app
-      const { width, height } = VIDEO_DIMENSIONS[resolution] ?? VIDEO_DIMENSIONS.p720;
+      const { width, height } = VIDEO_DIMENSIONS[effectiveResolution] ?? VIDEO_DIMENSIONS.p720;
       const canvas = document.createElement('canvas');
       canvas.width = width;
       canvas.height = height;
@@ -234,7 +276,9 @@ export function VideoExportDialog({
       if (error instanceof DOMException && error.name === 'AbortError') {
         backend.log('info', 'karaoke video export cancelled by user');
       } else if (error instanceof VideoExportUnsupportedError) {
-        setErrorText(t('videoExport.unsupported'));
+        // The probe at open passed, so this failure is about the chosen
+        // configuration (resolution or audio) – say what to try next.
+        setErrorText(t('videoExport.unsupportedLower'));
       } else if (isCommandError(error) && error.code === 'invalidArgument') {
         backend.log('error', `karaoke video export failed: ${errorForLog(error)}`);
         setErrorText(t('videoExport.needsAudio'));
@@ -266,6 +310,7 @@ export function VideoExportDialog({
             <SegmentedControl<VideoExportResolution>
               label={t('videoExport.resolution')}
               value={resolution}
+              disabled={busy}
               onValueChange={setResolution}
               options={[
                 { value: 'p360', label: t('videoExport.res360') },
@@ -277,6 +322,7 @@ export function VideoExportDialog({
             <SegmentedControl<string>
               label={t('videoExport.fps')}
               value={String(fps)}
+              disabled={busy}
               onValueChange={(value) => {
                 setFps(Number(value));
               }}
@@ -290,6 +336,19 @@ export function VideoExportDialog({
             </span>
           </div>
 
+          {isResolutionCapped && maxResolution !== null && (
+            <div className="flex items-start gap-2 rounded-control border border-line bg-surface p-3 text-body text-fg-2">
+              <Info
+                className="mt-0.5 size-4 shrink-0 text-warning"
+                strokeWidth={1.75}
+                aria-hidden
+              />
+              <span>
+                {t('videoExport.cappedAt', { resolution: resolutionLabel(maxResolution) })}
+              </span>
+            </div>
+          )}
+
           <div className="flex flex-col gap-1.5">
             <label htmlFor="video-export-dir" className="text-body text-fg-1">
               {t('videoExport.destination')}
@@ -298,6 +357,7 @@ export function VideoExportDialog({
               <Input
                 id="video-export-dir"
                 value={destDir}
+                disabled={busy}
                 placeholder={t('videoExport.defaultFolder')}
                 onChange={(event) => {
                   setDestDir(event.target.value);
@@ -324,6 +384,7 @@ export function VideoExportDialog({
             <Input
               id="video-export-name"
               value={fileName}
+              disabled={busy}
               aria-label={t('videoExport.fileName')}
               onChange={(event) => {
                 setFileName(event.target.value);

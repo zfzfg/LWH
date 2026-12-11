@@ -156,6 +156,12 @@ pub struct Grid {
     pub tempo_segments: Vec<TempoSegment>,
 }
 
+/// Tolerance added to dimensionless bar/beat quotients before `floor()`:
+/// at exact bar/beat lines the quotient can land a few ulp below the
+/// integer, which would otherwise report the previous bar/beat. Mirrors
+/// `LINE_EPSILON` in the frontend grid math.
+const LINE_EPSILON: f64 = 1e-9;
+
 impl Grid {
     /// Effective tempo segments (a synthetic constant segment when empty).
     pub fn segments(&self) -> Vec<TempoSegment> {
@@ -172,10 +178,17 @@ impl Grid {
 
     /// Segment governing `bar` (greatest `start_bar` ≤ `bar`).
     pub fn segment_at_bar(&self, bar: u32) -> TempoSegment {
+        self.segment_at_bar_wide(i64::from(bar))
+    }
+
+    /// Wide variant of [`Grid::segment_at_bar`] for `i64` bars beyond
+    /// `u32::MAX` (section ends near the limit): every segment qualifies,
+    /// so the last segment governs instead of truncating the bar.
+    fn segment_at_bar_wide(&self, bar: i64) -> TempoSegment {
         let segments = self.segments();
         let mut best: Option<&TempoSegment> = None;
         for seg in &segments {
-            if seg.start_bar <= bar {
+            if i64::from(seg.start_bar) <= bar {
                 best = Some(seg);
             }
         }
@@ -204,19 +217,34 @@ impl Grid {
             let dur = self.bar_duration_for_bpm(seg.bpm);
             return seg.start_sec + bar as f64 * dur;
         }
-        let seg = self.segment_at_bar(bar as u32);
+        let seg = self.segment_at_bar_wide(bar);
         let dur = self.bar_duration_for_bpm(seg.bpm);
         seg.start_sec + (bar as f64 - f64::from(seg.start_bar)) * dur
     }
 
     /// Time of global 0-based beat `beat_index` (0 = first downbeat's beat 1).
+    ///
+    /// Beats subdivide the bar's actual span (`bar_start_sec(bar + 1)` minus
+    /// `bar_start_sec(bar)`), so a bar stretched or truncated at a tempo
+    /// change (S06c) still maps linearly, matching `bar_position_sec`.
     pub fn beat_time_sec(&self, beat_index: i64) -> f64 {
         let per_bar = i64::from(self.beats_per_bar.max(1));
         let bar = beat_index.div_euclid(per_bar);
         let in_bar = beat_index.rem_euclid(per_bar);
-        let seg = self.segment_at_bar(bar.max(0) as u32);
-        let unit = 60.0 / seg.bpm.max(1e-9);
+        let unit = self.beat_unit_sec(bar);
         self.bar_start_sec(bar) + in_bar as f64 * unit
+    }
+
+    /// Seconds per beat inside `bar`: the actual span divided by the beats
+    /// per bar, falling back to the segment tempo for degenerate spans.
+    fn beat_unit_sec(&self, bar: i64) -> f64 {
+        let per_bar = f64::from(self.beats_per_bar.max(1));
+        let span = self.bar_start_sec(bar.saturating_add(1)) - self.bar_start_sec(bar);
+        if span > 0.0 {
+            span / per_bar
+        } else {
+            60.0 / self.segment_at_bar_wide(bar.max(0)).bpm.max(1e-9)
+        }
     }
 
     /// All bar start times from bar 0 while `start < duration_sec`
@@ -253,12 +281,14 @@ impl Grid {
         let seg = &segments[idx];
         let dur = self.bar_duration_for_bpm(seg.bpm);
         if dur <= 0.0 {
-            return 0;
+            // Zero-length bars (infinite BPM only): stay at the governing
+            // segment's first bar, like the frontend `barIndexAtSec`.
+            return i64::from(seg.start_bar);
         }
-        let rel = (sec - seg.start_sec) / dur;
+        let rel = (sec - seg.start_sec) / dur + LINE_EPSILON;
         #[allow(clippy::cast_possible_truncation)]
         let bars_in = rel.floor() as i64;
-        let bar = i64::from(seg.start_bar) + bars_in;
+        let bar = i64::from(seg.start_bar).saturating_add(bars_in);
         // A gap between this segment's last bar line and the next segment's
         // start stretches the last bar (S06c), matching `bar_start_sec`.
         match segments.get(idx + 1) {
@@ -270,14 +300,14 @@ impl Grid {
     /// Global 0-based beat index containing `sec` (may be negative).
     pub fn beat_index_at_sec(&self, sec: f64) -> i64 {
         let bar = self.bar_index_at_sec(sec);
-        let seg = self.segment_at_bar(bar.max(0) as u32);
-        let unit = 60.0 / seg.bpm.max(1e-9);
+        let unit = self.beat_unit_sec(bar);
         if unit <= 0.0 {
-            return bar * i64::from(self.beats_per_bar.max(1));
+            return bar.saturating_mul(i64::from(self.beats_per_bar.max(1)));
         }
-        let in_bar = ((sec - self.bar_start_sec(bar)) / unit).floor() as i64;
+        let in_bar = ((sec - self.bar_start_sec(bar)) / unit + LINE_EPSILON).floor() as i64;
         let in_bar = in_bar.clamp(0, i64::from(self.beats_per_bar.max(1)) - 1);
-        bar * i64::from(self.beats_per_bar.max(1)) + in_bar
+        bar.saturating_mul(i64::from(self.beats_per_bar.max(1)))
+            .saturating_add(in_bar)
     }
 }
 
@@ -618,6 +648,7 @@ fn validate_grid(grid: &Grid) -> Result<()> {
             ));
         }
         let mut prev_bar: Option<u32> = None;
+        let mut prev_sec: Option<f64> = None;
         for seg in &grid.tempo_segments {
             if !seg.bpm.is_finite() || seg.bpm <= 0.0 {
                 return Err(Error::InvalidProject(
@@ -636,7 +667,15 @@ fn validate_grid(grid: &Grid) -> Result<()> {
                     "tempo segments must have strictly increasing startBar".into(),
                 ));
             }
+            if let Some(prev) = prev_sec
+                && seg.start_sec <= prev
+            {
+                return Err(Error::InvalidProject(
+                    "tempo segments must have strictly increasing startSec".into(),
+                ));
+            }
             prev_bar = Some(seg.start_bar);
+            prev_sec = Some(seg.start_sec);
         }
     }
     Ok(())
@@ -976,6 +1015,80 @@ mod tests {
     }
 
     #[test]
+    fn validate_rejects_non_monotonic_segment_start_sec() {
+        // Rust grid lookups follow the stored segment order while the
+        // frontend sorts by startBar, so start times that do not grow in
+        // stored order make both sides disagree (pathological grids only:
+        // fitted gaps/overlaps keep startSec increasing and stay valid).
+        fn project_with_segments(segments: Vec<TempoSegment>) -> Project {
+            let mut project = sample_project();
+            project.grid = Some(Grid {
+                bpm: 120.0,
+                beats_per_bar: 4,
+                beat_unit: 4,
+                first_downbeat_sec: 0.5,
+                source: GridSource::Manual,
+                locked: false,
+                tempo_segments: segments,
+            });
+            project
+        }
+
+        let decreasing = project_with_segments(vec![
+            TempoSegment {
+                start_bar: 0,
+                bpm: 120.0,
+                start_sec: 8.5,
+            },
+            TempoSegment {
+                start_bar: 4,
+                bpm: 90.0,
+                start_sec: 0.5,
+            },
+        ]);
+        let err = serialize_project_json(&decreasing).unwrap_err();
+        assert_eq!(err.code(), crate::ErrorCode::InvalidProject);
+        assert!(
+            err.to_string().contains("strictly increasing startSec"),
+            "unexpected error: {err}"
+        );
+
+        let equal = project_with_segments(vec![
+            TempoSegment {
+                start_bar: 0,
+                bpm: 120.0,
+                start_sec: 0.5,
+            },
+            TempoSegment {
+                start_bar: 4,
+                bpm: 90.0,
+                start_sec: 0.5,
+            },
+        ]);
+        let err = serialize_project_json(&equal).unwrap_err();
+        assert_eq!(err.code(), crate::ErrorCode::InvalidProject);
+        assert!(err.to_string().contains("strictly increasing startSec"));
+
+        // Fitted phases (S06c): segment 1 starts late (gap) or early
+        // (overlap) but still after segment 0, so the grid stays valid.
+        for next_start in [17.0_f64, 16.2] {
+            let fitted = project_with_segments(vec![
+                TempoSegment {
+                    start_bar: 0,
+                    bpm: 120.0,
+                    start_sec: 0.5,
+                },
+                TempoSegment {
+                    start_bar: 8,
+                    bpm: 60.0,
+                    start_sec: next_start,
+                },
+            ]);
+            assert!(serialize_project_json(&fitted).is_ok());
+        }
+    }
+
+    #[test]
     fn migration_framework_upgrades_v1_to_v2() {
         fn migrate_v1_to_v2(map: &mut Map<String, Value>) -> Result<()> {
             map.entry("migratedFromV1")
@@ -1085,6 +1198,21 @@ mod tests {
     }
 
     #[test]
+    fn beat_times_subdivide_stretched_and_truncated_bars() {
+        // S06c: segment 1 fitted 0.5 s late stretches bar 7 (14.5..17.0 s);
+        // beats inside it must follow the actual span, not the nominal
+        // 2 s bar (matching `bar_position_sec` and the frontend engine).
+        let mut grid = grid_with_segments();
+        grid.tempo_segments[1].start_sec = 17.0;
+        assert!((grid.beat_time_sec(29) - 15.125).abs() < 1e-9);
+        assert_eq!(grid.beat_index_at_sec(16.1), 30);
+        // Fitted early instead: bar 7 is truncated to 14.5..16.2 s.
+        grid.tempo_segments[1].start_sec = 16.2;
+        assert!((grid.beat_time_sec(29) - 14.925).abs() < 1e-9);
+        assert_eq!(grid.beat_index_at_sec(15.0), 29);
+    }
+
+    #[test]
     fn grid_without_segments_is_constant() {
         let grid = Grid {
             bpm: 92.0,
@@ -1099,6 +1227,127 @@ mod tests {
         assert!((grid.bar_start_sec(10) - (0.5 + 10.0 * bar)).abs() < 1e-9);
         assert_eq!(grid.bar_index_at_sec(0.5 + 10.0 * bar + 0.01), 10);
         assert_eq!(grid.segments().len(), 1);
+    }
+
+    fn constant_grid(bpm: f64, beats_per_bar: u32, first_downbeat_sec: f64) -> Grid {
+        Grid {
+            bpm,
+            beats_per_bar,
+            beat_unit: 4,
+            first_downbeat_sec,
+            source: GridSource::Manual,
+            locked: false,
+            tempo_segments: vec![],
+        }
+    }
+
+    #[test]
+    fn exact_bar_and_beat_lines_round_trip_ts_regressions() {
+        // Mirrors grid-math.test.ts: quotients at these lines land a few ulp
+        // below the integer, so a plain floor reports the previous bar/beat.
+        for &(bpm, beats_per_bar, first, bar) in &[
+            (30.0, 2, 0.37, 2i64),
+            (33.0, 2, 0.0, 333),
+            (33.0, 2, 0.0, 1000),
+        ] {
+            let grid = constant_grid(bpm, beats_per_bar, first);
+            let at = grid.bar_start_sec(bar);
+            assert_eq!(
+                grid.bar_index_at_sec(at),
+                bar,
+                "bar line: bpm={bpm} beats_per_bar={beats_per_bar} first={first} bar={bar} at={at:?}"
+            );
+            assert_eq!(grid.beat_index_at_sec(at), bar * i64::from(beats_per_bar));
+        }
+        let odd = constant_grid(31.0, 2, 0.0);
+        assert_eq!(odd.beat_index_at_sec(odd.beat_time_sec(15)), 15);
+    }
+
+    #[test]
+    fn exact_bar_and_beat_lines_round_trip_sweep() {
+        // Deterministic sweep mirroring the TS property test ranges
+        // (BPM 30..320, meters 2,3,4,5,6,7,12, offsets 0..2, bars to 2000).
+        let bars = [0i64, 1, 2, 3, 17, 333, 1000, 2000];
+        let mut bpm_x100 = 3000u32;
+        while bpm_x100 <= 32000 {
+            let bpm = f64::from(bpm_x100) / 100.0;
+            for &beats_per_bar in &[2u32, 3, 4, 5, 6, 7, 12] {
+                for &first in &[0.0f64, 0.37, 0.5, 1.13, 1.99] {
+                    let grid = constant_grid(bpm, beats_per_bar, first);
+                    for &bar in &bars {
+                        let at = grid.bar_start_sec(bar);
+                        assert_eq!(
+                            grid.bar_index_at_sec(at),
+                            bar,
+                            "bar: bpm={bpm} beats={beats_per_bar} first={first} bar={bar}"
+                        );
+                        let beat_in_bar = (bar * 7 + 3).rem_euclid(i64::from(beats_per_bar));
+                        let beat = bar * i64::from(beats_per_bar) + beat_in_bar;
+                        assert_eq!(
+                            grid.beat_index_at_sec(grid.beat_time_sec(beat)),
+                            beat,
+                            "beat: bpm={bpm} beats={beats_per_bar} first={first} beat={beat}"
+                        );
+                    }
+                }
+            }
+            bpm_x100 += 37;
+        }
+    }
+
+    #[test]
+    fn just_before_a_line_stays_in_the_previous_bar_and_beat() {
+        // The line epsilon is dimensionless (~1e-9 bars); a position a
+        // clearly visible fraction of a bar before the line must not be
+        // pulled across it.
+        let grid = constant_grid(30.0, 2, 0.37);
+        let bar_dur = grid.bar_duration_for_bpm(grid.bpm);
+        let at = grid.bar_start_sec(2);
+        assert_eq!(grid.bar_index_at_sec(at - bar_dur * 0.001), 1);
+        assert_eq!(grid.beat_index_at_sec(at - bar_dur * 0.001), 3);
+        let beat_at = grid.beat_time_sec(5);
+        assert_eq!(grid.beat_index_at_sec(beat_at - bar_dur * 0.001), 4);
+    }
+
+    #[test]
+    fn bar_index_at_sec_with_infinite_segment_bpm_returns_segment_start_bar() {
+        // BPM = infinity makes the bar duration zero (only reachable with
+        // an out-of-contract infinite tempo): like the frontend
+        // (`barIndexAtSec`), the position stays at the governing segment's
+        // first bar instead of jumping back to bar 0.
+        let mut grid = grid_with_segments();
+        grid.tempo_segments[1].bpm = f64::INFINITY;
+        assert_eq!(grid.bar_index_at_sec(15.0), 7);
+        assert_eq!(grid.bar_index_at_sec(20.0), 8);
+        let constant = constant_grid(f64::INFINITY, 4, 0.5);
+        assert_eq!(constant.bar_index_at_sec(10.0), 0);
+    }
+
+    #[test]
+    fn bar_start_sec_beyond_u32_max_uses_last_segment() {
+        // Bars beyond u32::MAX (the i64 end of a section near the limit)
+        // must keep the last segment's tempo instead of truncating the
+        // lookup bar via `bar as u32` and landing in an early segment.
+        let grid = grid_with_segments();
+        let beyond = i64::from(u32::MAX) + 2;
+        let expected = 16.5 + (beyond - 8) as f64 * grid.bar_duration_for_bpm(60.0);
+        let actual = grid.bar_start_sec(beyond);
+        assert!(
+            (actual - expected).abs() < 1e-3,
+            "bar_start_sec({beyond}) was {actual}, expected {expected}"
+        );
+    }
+
+    #[test]
+    fn bar_and_beat_index_at_infinite_sec_saturate_without_panicking() {
+        // Out-of-contract input: the float->int cast saturates to i64::MAX,
+        // so adding the segment start bar must saturate instead of overflow.
+        let segmented = grid_with_segments();
+        assert_eq!(segmented.bar_index_at_sec(f64::INFINITY), i64::MAX);
+        let constant = constant_grid(120.0, 4, 0.5);
+        assert_eq!(constant.bar_index_at_sec(f64::INFINITY), i64::MAX);
+        assert_eq!(constant.bar_index_at_sec(f64::NEG_INFINITY), i64::MIN);
+        assert_eq!(constant.beat_index_at_sec(f64::INFINITY), i64::MAX);
     }
 
     fn sample_take() -> Take {

@@ -1,5 +1,6 @@
 //! Text exports (TXT, Markdown, LRC) with golden-file tests (plan D22, S09).
 
+use crate::phonetics::{PhoneticBackend, engine};
 use crate::project::{Grid, Project};
 use crate::timing::{build_timing_map, timed_words_for_line};
 use crate::{Error, Result};
@@ -11,6 +12,8 @@ pub struct TxtExportOptions {
     pub include_metadata: bool,
     /// Include sections that contain no lyrics yet.
     pub include_empty_sections: bool,
+    /// Append each non-empty lyric line's syllable count (` (N)`).
+    pub include_syllable_counts: bool,
     /// Pre-formatted musical key label (e.g. `"A minor"` / `"a-Moll"`).
     pub key_label: Option<String>,
 }
@@ -20,6 +23,7 @@ impl Default for TxtExportOptions {
         Self {
             include_metadata: true,
             include_empty_sections: true,
+            include_syllable_counts: false,
             key_label: None,
         }
     }
@@ -34,6 +38,9 @@ pub struct MarkdownExportOptions {
     pub include_bar_counts: bool,
     /// Include sections that contain no lyrics yet.
     pub include_empty_sections: bool,
+    /// Append each non-empty lyric line's syllable count (` (N)`), before any
+    /// hard-break trailing spaces.
+    pub include_syllable_counts: bool,
     /// Pre-formatted musical key label.
     pub key_label: Option<String>,
     /// Singular bar label for `bar_count == 1`.
@@ -48,6 +55,7 @@ impl Default for MarkdownExportOptions {
             include_metadata: true,
             include_bar_counts: true,
             include_empty_sections: true,
+            include_syllable_counts: false,
             key_label: None,
             bars_unit_one: "bar".into(),
             bars_unit_other: "bars".into(),
@@ -130,6 +138,16 @@ fn metadata_line(project: &Project, key_label: Option<&str>) -> Option<String> {
     }
 }
 
+/// Syllable total of one lyric line, summed like `timed_words_for_line` weights.
+fn line_syllable_count(project: &Project, line: &str) -> u32 {
+    engine()
+        .analyze_line(project.meta.song_language, line)
+        .words
+        .iter()
+        .map(|w| w.syllables.max(1))
+        .sum()
+}
+
 /// Exports `project` as plain text (`.txt`) with `[Section]` headings.
 pub fn export_txt(project: &Project, options: &TxtExportOptions) -> String {
     let mut out = String::new();
@@ -153,7 +171,11 @@ pub fn export_txt(project: &Project, options: &TxtExportOptions) -> String {
         out.push_str("]\n");
         if !section.lyrics.is_empty() {
             for line in section.lyrics.split('\n') {
-                out.push_str(line.trim_end());
+                let trimmed = line.trim_end();
+                out.push_str(trimmed);
+                if options.include_syllable_counts && !line.trim().is_empty() {
+                    out.push_str(&format!(" ({})", line_syllable_count(project, line)));
+                }
                 out.push('\n');
             }
         }
@@ -204,6 +226,9 @@ pub fn export_markdown(project: &Project, options: &MarkdownExportOptions) -> St
                     out.push('\n');
                 } else {
                     out.push_str(trimmed);
+                    if options.include_syllable_counts {
+                        out.push_str(&format!(" ({})", line_syllable_count(project, line)));
+                    }
                     let next_non_empty = lines.get(idx + 1).is_some_and(|n| !n.trim().is_empty());
                     if next_non_empty {
                         out.push_str("  ");
@@ -396,6 +421,66 @@ mod tests {
             takes: Vec::new(),
             ui: None,
         }
+    }
+
+    #[test]
+    fn txt_export_appends_syllable_counts_to_non_empty_lines() {
+        let mut proj = fixture_project();
+        proj.sections[1].lyrics = "First line in the rain\n   \nThird line with timing".into();
+        let txt = export_txt(
+            &proj,
+            &TxtExportOptions {
+                include_metadata: false,
+                include_empty_sections: true,
+                include_syllable_counts: true,
+                key_label: None,
+            },
+        );
+        assert!(txt.contains("First line in the rain (5)\n"), "{txt}");
+        assert!(txt.contains("\n\nThird line with timing (5)\n"), "{txt}");
+        assert!(!txt.contains("(0)"), "{txt}");
+    }
+
+    #[test]
+    fn markdown_export_puts_syllable_counts_before_hard_breaks() {
+        let mut proj = fixture_project();
+        proj.sections[1].lyrics =
+            "First line in the rain\nThird line with timing\n\nFirst line in the rain".into();
+        let md = export_markdown(
+            &proj,
+            &MarkdownExportOptions {
+                include_metadata: false,
+                include_bar_counts: true,
+                include_empty_sections: true,
+                include_syllable_counts: true,
+                key_label: None,
+                bars_unit_one: "bar".into(),
+                bars_unit_other: "bars".into(),
+            },
+        );
+        assert!(
+            md.contains("First line in the rain (5)  \nThird line with timing (5)\n\n"),
+            "{md}"
+        );
+        assert!(md.contains("\nFirst line in the rain (5)\n"), "{md}");
+        assert!(!md.contains("(0)"), "{md}");
+    }
+
+    #[test]
+    fn txt_export_counts_a_german_fixture_line() {
+        let mut proj = fixture_project();
+        proj.meta.song_language = SongLanguage::De;
+        proj.sections[1].lyrics = "Und die Nacht ist lang".into();
+        let txt = export_txt(
+            &proj,
+            &TxtExportOptions {
+                include_metadata: false,
+                include_empty_sections: true,
+                include_syllable_counts: true,
+                key_label: None,
+            },
+        );
+        assert!(txt.contains("Und die Nacht ist lang (5)\n"), "{txt}");
     }
 
     #[test]

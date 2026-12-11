@@ -7,6 +7,7 @@ import { errorForLog } from '@/lib/errors';
 import { useCommand } from '@/lib/shortcuts/command-bus';
 import {
   importBeatFromPath,
+  jumpToEnd,
   jumpToStart,
   toggleLoop,
   togglePlayback,
@@ -44,6 +45,8 @@ export function useAudioBridge(backend: Backend): void {
   );
 
   useCommand('playback.toStart', () => void jumpToStart(backend), { enabled: hasTimelineAudio });
+
+  useCommand('playback.toEnd', () => void jumpToEnd(backend), { enabled: hasTimelineAudio });
 
   useCommand('playback.toggleLoop', () => void toggleLoop(backend), {
     enabled: hasTimelineAudio,

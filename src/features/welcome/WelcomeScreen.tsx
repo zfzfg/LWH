@@ -9,6 +9,7 @@ import {
   Timer,
   X,
 } from 'lucide-react';
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
@@ -24,6 +25,7 @@ import {
   clearRecentProjects,
   discardRecoveryEntry,
   openRecentProject,
+  removeRecentProject,
   restoreRecovery,
   useProjectLifecycleStore,
 } from '@/store/project-actions';
@@ -59,7 +61,18 @@ export function WelcomeScreen() {
   const tipsEnabled = useSetting('tipsEnabled');
   const dismissedTips = useSetting('dismissedTips');
   const showWelcomeHints = isTipVisible(tipsEnabled, dismissedTips, WELCOME_TIP_ID);
-  const latestRecovery = recoveries[0];
+  // Focus targets after a per-entry removal unmounts the clicked button:
+  // the surviving entry's Restore button, else the welcome heading.
+  const recentHeadingRef = useRef<HTMLHeadingElement>(null);
+  const welcomeHeadingRef = useRef<HTMLHeadingElement>(null);
+  const recoveryRestoreRefs = useRef(new Map<string, HTMLButtonElement>());
+  const setRecoveryRestoreRef = (id: string) => (el: HTMLButtonElement | null) => {
+    if (el) {
+      recoveryRestoreRefs.current.set(id, el);
+    } else {
+      recoveryRestoreRefs.current.delete(id);
+    }
+  };
   // The demo project is a development aid: browser demo and `tauri dev` only.
   const showDemo = backend.kind === 'mock' || import.meta.env.DEV;
 
@@ -69,7 +82,10 @@ export function WelcomeScreen() {
       <UpdateBanner />
       {/* Auto margins centre the content but, unlike `justify-center`, never push
           it above the scroll origin when it is taller than the window (200 %, S14e). */}
-      <main className="flex min-h-0 flex-1 overflow-auto p-8" data-testid="welcome-scroll">
+      <main
+        className="lwh-scroll-gutter flex min-h-0 flex-1 overflow-auto p-8"
+        data-testid="welcome-scroll"
+      >
         {importStatus === 'error' && importError ? (
           <div className="m-auto flex w-full justify-center">
             <ImportErrorView
@@ -83,46 +99,67 @@ export function WelcomeScreen() {
           </div>
         ) : (
           <div className="m-auto flex w-full max-w-md flex-col items-center gap-6 text-center">
-            {latestRecovery && (
+            {recoveries.length > 0 && (
               <section
                 aria-label={t('welcome.recovery.label')}
-                className="flex w-full flex-col gap-2.5 rounded-panel border border-line-strong bg-surface p-3.5 text-left"
+                className="flex w-full flex-col gap-2.5 text-left"
               >
-                <div className="flex items-start gap-2.5">
-                  <RotateCcw
-                    aria-hidden
-                    className="mt-0.5 size-4 shrink-0 text-ink"
-                    strokeWidth={1.75}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-body font-medium text-fg-1">
-                      {t('welcome.recovery.prompt', { name: latestRecovery.title })}
-                    </p>
-                    <p className="text-caption text-fg-3">
-                      {formatShortDate(latestRecovery.savedAt, i18n.language)}
-                    </p>
+                {recoveries.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="flex flex-col gap-2.5 rounded-panel border border-line-strong bg-surface p-3.5"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <RotateCcw
+                        aria-hidden
+                        className="mt-0.5 size-4 shrink-0 text-ink"
+                        strokeWidth={1.75}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-body font-medium text-fg-1">
+                          {t('welcome.recovery.prompt', { name: entry.title })}
+                        </p>
+                        <p className="text-caption text-fg-3">
+                          {formatShortDate(entry.savedAt, i18n.language)}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={t('welcome.recovery.discardNamed', { name: entry.title })}
+                        onClick={() => {
+                          const index = recoveries.findIndex((r) => r.id === entry.id);
+                          void discardRecoveryEntry(backend, entry.id).then(() => {
+                            const remaining = useProjectLifecycleStore.getState().recoveries;
+                            // Discard failed and the entry stayed: its button
+                            // keeps focus, so there is nothing to move.
+                            if (remaining.some((r) => r.id === entry.id)) return;
+                            const survivor = remaining[index] ?? remaining[index - 1];
+                            const target = survivor
+                              ? recoveryRestoreRefs.current.get(survivor.id)
+                              : undefined;
+                            (target ?? welcomeHeadingRef.current)?.focus();
+                          });
+                        }}
+                      >
+                        {t('welcome.recovery.discard')}
+                      </Button>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        aria-label={t('welcome.recovery.restoreNamed', { name: entry.title })}
+                        ref={setRecoveryRestoreRef(entry.id)}
+                        onClick={() => {
+                          void restoreRecovery(backend, entry.id);
+                        }}
+                      >
+                        {t('welcome.recovery.restore')}
+                      </Button>
+                    </div>
                   </div>
-                </div>
-                <div className="flex justify-end gap-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      void discardRecoveryEntry(backend, latestRecovery.id);
-                    }}
-                  >
-                    {t('welcome.recovery.discard')}
-                  </Button>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => {
-                      void restoreRecovery(backend, latestRecovery.id);
-                    }}
-                  >
-                    {t('welcome.recovery.restore')}
-                  </Button>
-                </div>
+                ))}
               </section>
             )}
 
@@ -130,7 +167,9 @@ export function WelcomeScreen() {
               <AudioLines />
             </span>
             <div className="flex flex-col gap-2">
-              <h1 className="text-title-2 font-semibold">{t('welcome.title')}</h1>
+              <h1 ref={welcomeHeadingRef} tabIndex={-1} className="text-title-2 font-semibold">
+                {t('welcome.title')}
+              </h1>
               <p className="text-fg-2">{t('welcome.subtitle')}</p>
               <p className="text-footnote text-fg-3">{t('welcome.formats')}</p>
             </div>
@@ -211,6 +250,8 @@ export function WelcomeScreen() {
               <div className="flex items-center justify-between border-b border-line pb-1">
                 <h2
                   id="welcome-recent"
+                  ref={recentHeadingRef}
+                  tabIndex={-1}
                   className="text-left text-caption font-semibold tracking-wide text-fg-2 uppercase"
                 >
                   {t('welcome.recent')}
@@ -231,15 +272,9 @@ export function WelcomeScreen() {
                 <p className="py-2 text-left text-footnote text-fg-3">{t('welcome.recentEmpty')}</p>
               ) : (
                 <ul className="flex flex-col gap-1 text-left">
-                  {recents.map((entry) => (
-                    <li key={entry.path}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          openRecentProject(backend, entry.path);
-                        }}
-                        className="lwh-press flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left transition-colors hover:bg-fill-hover"
-                      >
+                  {recents.map((entry) => {
+                    const rowContent = (
+                      <>
                         {entry.exists ? (
                           <FolderOpen
                             aria-hidden
@@ -277,16 +312,45 @@ export function WelcomeScreen() {
                         <span className="shrink-0 text-caption text-fg-3">
                           {formatShortDate(entry.modifiedAt, i18n.language)}
                         </span>
-                      </button>
-                    </li>
-                  ))}
+                      </>
+                    );
+                    return (
+                      <li key={entry.path} className="flex items-center gap-1">
+                        {entry.exists ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              openRecentProject(backend, entry.path);
+                            }}
+                            className="lwh-press flex min-w-0 flex-1 items-center gap-2.5 rounded-control px-2.5 py-2 text-left transition-colors hover:bg-fill-hover"
+                          >
+                            {rowContent}
+                          </button>
+                        ) : (
+                          <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-control px-2.5 py-2 text-left opacity-60">
+                            {rowContent}
+                          </div>
+                        )}
+                        <IconButton
+                          size="sm"
+                          label={t('welcome.recentRemove', { title: entry.title })}
+                          icon={<X strokeWidth={1.75} aria-hidden />}
+                          onClick={() => {
+                            void removeRecentProject(backend, entry.path).then(() => {
+                              recentHeadingRef.current?.focus();
+                            });
+                          }}
+                        />
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </section>
 
             {showDemo && (
               <Button
-                variant="ghost"
+                variant="secondary"
                 size="sm"
                 onClick={() => {
                   void openDemoProject(backend);

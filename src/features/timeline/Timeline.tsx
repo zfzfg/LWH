@@ -3,6 +3,7 @@ import { sectionKindLabel } from '@/lib/structure/section-types';
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -70,6 +71,7 @@ import {
   type TimelineViewport,
 } from './viewport';
 import {
+  FORCED_COLORS_QUERY,
   computeGridLines,
   drawRulerCanvas,
   drawWaveformLayers,
@@ -202,6 +204,11 @@ export function Timeline({ project, height }: TimelineProps) {
   const [contextPointSec, setContextPointSec] = useState<number | null>(null);
   const [contextSectionId, setContextSectionId] = useState<string | null>(null);
 
+  // Screen-reader keyboard hints (one shared edge hint for both loop handles).
+  const hintBaseId = useId();
+  const timelineHintId = `${hintBaseId}-keys`;
+  const loopEdgeHintId = `${hintBaseId}-loop-edge-keys`;
+
   const containerRef = useRef<HTMLElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
   const rulerCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -257,6 +264,8 @@ export function Timeline({ project, height }: TimelineProps) {
     const queries = [
       window.matchMedia('(prefers-color-scheme: light)'),
       window.matchMedia('(prefers-contrast: more)'),
+      // Toggling Windows forced-colors redraws the canvases in system colours.
+      window.matchMedia(FORCED_COLORS_QUERY),
     ];
     for (const mq of queries) mq.addEventListener('change', bump);
     return () => {
@@ -726,12 +735,18 @@ export function Timeline({ project, height }: TimelineProps) {
     const dur = durationRef.current;
     if (dur <= 0) return;
     const step = event.shiftKey ? 2 : 0.5;
+    // Page step is 10 s, matching the main timeline slider, so PageUp/PageDown
+    // cover the same absolute distance whichever slider has focus. The
+    // computeEdgeUpdate path below keeps the range and minimum-span clamps.
+    const pageStep = 10;
     const minSpan = clampLoopSpan(dur);
     let nextVal: number | null = null;
     const base = edge === 'start' ? cur.startSec : cur.endSec;
 
     if (event.key === 'ArrowLeft') nextVal = base - step;
     else if (event.key === 'ArrowRight') nextVal = base + step;
+    else if (event.key === 'PageDown') nextVal = base - pageStep;
+    else if (event.key === 'PageUp') nextVal = base + pageStep;
     else if (event.key === 'Home') nextVal = edge === 'start' ? 0 : cur.startSec + minSpan;
     else if (event.key === 'End') nextVal = edge === 'start' ? cur.endSec - minSpan : dur;
 
@@ -914,12 +929,21 @@ export function Timeline({ project, height }: TimelineProps) {
             />
           )}
 
+          {/* Screen-reader keyboard hints for the timeline and loop-edge sliders */}
+          <span id={timelineHintId} className="sr-only">
+            {t('shell.timeline.keyboardHint')}
+          </span>
+          <span id={loopEdgeHintId} className="sr-only">
+            {t('shell.timeline.loopEdgeKeyboardHint')}
+          </span>
+
           {/* Waveform track (accessible slider: keyboard seek + click/drag scrub) */}
           <div
             ref={trackRef}
             role="slider"
             tabIndex={0}
             aria-label={t('shell.timeline.label')}
+            aria-describedby={timelineHintId}
             aria-valuemin={0}
             aria-valuemax={Math.round(durationSec * 100) / 100}
             aria-valuenow={0}
@@ -956,19 +980,25 @@ export function Timeline({ project, height }: TimelineProps) {
               width={size.width}
               height={VOCAL_HEIGHT}
               durationSec={durationSec}
+              themeEpoch={themeEpoch}
             />
           )}
 
           {/* Scratch-take lanes under the beat (S13) */}
           {project.takes.length > 0 && (
-            <TakeLanes project={project} viewport={viewport} width={size.width} />
+            <TakeLanes
+              project={project}
+              viewport={viewport}
+              width={size.width}
+              themeEpoch={themeEpoch}
+            />
           )}
 
           {/* Loop overlay spanning the full timeline */}
           {loopVisible && (
             <div
               aria-hidden={!loop.enabled}
-              className="pointer-events-none absolute inset-y-0 z-10"
+              className="lwh-loop-region pointer-events-none absolute inset-y-0 z-10"
               style={{
                 left: loopLeft,
                 width: loopRight - loopLeft,
@@ -979,8 +1009,8 @@ export function Timeline({ project, height }: TimelineProps) {
             >
               {loop.enabled && (
                 <>
-                  <div className="absolute inset-y-0 left-0 w-px bg-ink" />
-                  <div className="absolute inset-y-0 right-0 w-px bg-ink" />
+                  <div className="lwh-loop-edge absolute inset-y-0 left-0 w-px bg-ink" />
+                  <div className="lwh-loop-edge absolute inset-y-0 right-0 w-px bg-ink" />
                 </>
               )}
             </div>
@@ -992,6 +1022,7 @@ export function Timeline({ project, height }: TimelineProps) {
               role="slider"
               tabIndex={0}
               aria-label={t('shell.timeline.loopStart')}
+              aria-describedby={loopEdgeHintId}
               aria-valuemin={0}
               aria-valuemax={Math.round(loop.endSec * 100) / 100}
               aria-valuenow={Math.round(loop.startSec * 100) / 100}
@@ -1010,7 +1041,7 @@ export function Timeline({ project, height }: TimelineProps) {
             >
               <span
                 aria-hidden
-                className="rounded-tr absolute top-[18px] left-1.5 h-2.5 w-2 bg-ink"
+                className="lwh-loop-edge rounded-tr absolute top-[18px] left-1.5 h-2.5 w-2 bg-ink"
               />
             </div>
           )}
@@ -1019,6 +1050,7 @@ export function Timeline({ project, height }: TimelineProps) {
               role="slider"
               tabIndex={0}
               aria-label={t('shell.timeline.loopEnd')}
+              aria-describedby={loopEdgeHintId}
               aria-valuemin={Math.round(loop.startSec * 100) / 100}
               aria-valuemax={Math.round(durationSec * 100) / 100}
               aria-valuenow={Math.round(loop.endSec * 100) / 100}
@@ -1037,7 +1069,7 @@ export function Timeline({ project, height }: TimelineProps) {
             >
               <span
                 aria-hidden
-                className="rounded-tl absolute top-[18px] right-1.5 h-2.5 w-2 bg-ink"
+                className="lwh-loop-edge rounded-tl absolute top-[18px] right-1.5 h-2.5 w-2 bg-ink"
               />
             </div>
           )}
@@ -1049,7 +1081,7 @@ export function Timeline({ project, height }: TimelineProps) {
             style={{
               willChange: playbackState === 'playing' ? 'transform' : 'auto',
             }}
-            className="pointer-events-none absolute inset-y-0 left-0 z-20 -ml-px w-[2px] bg-ink"
+            className="lwh-playhead pointer-events-none absolute inset-y-0 left-0 z-20 -ml-px w-[2px] bg-ink"
           >
             <div className="-ml-[3px] h-2 w-2 rounded-b-[2px] bg-ink" />
           </div>
