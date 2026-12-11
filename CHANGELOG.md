@@ -65,6 +65,16 @@ wird beim Release zu den Release-Notes auf GitHub und im Update-Hinweis der App
   Abfrage findet zerlegten Text und umgekehrt, auch Teilstringe wie „e“ vor
   einem kombinierenden Zeichen); Kompatibilitäts-Äquivalente wie ß/ss oder
   ﬁ/fi treffen weiterhin nicht.
+- **Reime-Tab:** Reime und Synonyme laden jetzt unabhängig voneinander, ein
+  Ladefehler ist per „Erneut“-Button wiederholbar, und leere
+  Filtertreffer zeigen einen eigenen Hinweis mit Button zum
+  Zurücksetzen der Filter statt „Keine Reime gefunden“.
+- **Struktur-Sidebar:** Im leeren Zustand gibt es einen sichtbaren Button
+  zur Strukturerkennung, ein fehlendes Raster wird erklärt, und die
+  Sektionsliste unterstützt zusätzlich Home/End.
+- **Wort-Popover:** Nach fehlgeschlagener Aussprache-Suche gibt es einen
+  „Wiederholen“-Button; der Aussprachedialog öffnet erst nach
+  erfolgreichem Laden, sodass sich keine leeren Einträge speichern lassen.
 
 ## [1.1.0] - 2026-12-11
 
