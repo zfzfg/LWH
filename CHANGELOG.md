@@ -50,7 +50,21 @@ wird beim Release zu den Release-Notes auf GitHub und im Update-Hinweis der App
   Ganzwort behält den aktuellen Treffer bei oder wählt den nächsten.
 - **Karaoke-Videoexport:** Steuerungen nur vor dem Rendern änderbar; die
   Encoder-Probe fällt auf die höchste unterstützte Auflösung zurück, statt
-  bei fehlendem 720p ganz auszusperren.
+  bei fehlendem 720p ganz auszusperren. Die Probe läuft jetzt mit der
+  gewählten Bildrate statt fest mit 30 fps, sodass die Auflösungsgrenze zur
+  Bildrate passt und der Export nicht erst spät scheitert.
+- **TS-Timing:** Ungültige Tempi und nicht-endliche Eingaben (NaN, ±unendlich)
+  sättigen jetzt wie die Rust-Referenz an den i64-Grenzen statt NaN oder
+  Infinity zu liefern; endliche Eingaben bleiben unverändert.
+- **Grid-Validierung:** Die TS-Grid-Prüfung ist in alle Lade- und
+  Konstruktionspfade verdrahtet — ungültige Grids beim Öffnen fallen auf
+  „kein Grid“ zurück (mit Warnung im Log), ungültige Analyse-Ergebnisse
+  werden abgelehnt statt angewendet, Mock- und Demo-Fixtures schlagen bei
+  ungültigen Grids laut fehl.
+- **Finden:** Die Suche ist kanonisch-äquivalenz-unempfindlich (vorzusammengesetzte
+  Abfrage findet zerlegten Text und umgekehrt, auch Teilstringe wie „e“ vor
+  einem kombinierenden Zeichen); Kompatibilitäts-Äquivalente wie ß/ss oder
+  ﬁ/fi treffen weiterhin nicht.
 
 ## [1.1.0] - 2026-12-11
 
