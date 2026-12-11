@@ -26,6 +26,17 @@ wird beim Release zu den Release-Notes auf GitHub und im Update-Hinweis der App
   Wortfragmente zerlegt (Rust und TS-Port), und die TS-Silbenzählung nutzt
   die Alphabetic-Eigenschaft wie Rust, damit Vokalzeichen arabischer,
   hebräischer und indischer Wörter nicht mehr Wörter zerreißen.
+- **Grid (Rust):** Exakte Takt- und Schlaglinien runden jetzt auch im
+  Rust-Core auf sich selbst (Float-Epsilon wie im Frontend); Bar- und
+  Beat-Index sowie Sektions-Spannen sättigen bei extremen Eingaben
+  (z. B. unendlich, taktnahe u32-Werte) statt im Debug-Build zu panicken.
+- **KI-Tab:** Vorschläge, die nicht eingefügt werden konnten (z. B. weil
+  der Editor noch nicht bereit war oder kein Cursor gesetzt ist), zeigen
+  jetzt eine erklärende Meldung, statt still nichts zu tun.
+- **Einstellungen:** Tastatur- und Screenreader-Bedienung verbessert
+  (Fokus bleibt nach Eingaben im Feld, Esc verwirft Entwürfe statt das
+  Fenster zu schließen, Modellliste und Farbwahl per Pfeiltasten,
+  erklärende Hinweise für wartende und deaktivierte Bedienelemente).
 
 ## [1.1.0] - 2026-12-11
 
