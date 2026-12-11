@@ -9,8 +9,19 @@ export interface SliderProps extends ComponentProps<typeof Primitive.Root> {
   valueText?: string;
 }
 
-/** Horizontal slider; arrow keys step, Page Up/Down jump, Home/End go to the limits. */
-export function Slider({ className, label, valueText, ...props }: SliderProps) {
+/**
+ * Horizontal slider; arrow keys step, Page Up/Down jump, Home/End go to the limits.
+ * `id` and `aria-describedby` go to the thumb — the focusable element screen
+ * readers land on — not to the Root wrapper.
+ */
+export function Slider({
+  className,
+  label,
+  valueText,
+  id,
+  'aria-describedby': describedBy,
+  ...props
+}: SliderProps) {
   return (
     <Primitive.Root
       className={cn(
@@ -23,7 +34,9 @@ export function Slider({ className, label, valueText, ...props }: SliderProps) {
         <Primitive.Range className="absolute h-full bg-ink" />
       </Primitive.Track>
       <Primitive.Thumb
+        id={id}
         aria-label={label}
+        aria-describedby={describedBy}
         aria-valuetext={valueText}
         className="block size-4 rounded-full border border-line-strong bg-raised shadow-[0_1px_2px_rgb(0_0_0/0.25)] transition-transform duration-[120ms] ease-out active:scale-110"
       />

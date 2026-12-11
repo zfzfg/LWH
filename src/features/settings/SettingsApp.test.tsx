@@ -30,6 +30,14 @@ async function renderSettings(backend = new MockBackend({ window: 'settings' }))
   return backend;
 }
 
+/** A hint paragraph must be the control's accessible description, not only visible text. */
+function expectHintLinked(control: HTMLElement, hint: RegExp) {
+  const hintId = control.getAttribute('aria-describedby');
+  expect(hintId).toBeTruthy();
+  expect(document.getElementById(hintId ?? '')).toHaveTextContent(hint);
+  expect(control).toHaveAccessibleDescription(hint);
+}
+
 afterEach(async () => {
   await i18n.changeLanguage('en');
 });
@@ -179,6 +187,73 @@ describe('settings window', () => {
     await waitFor(async () => {
       expect((await backend.getSettings()).tipsEnabled).toBe(false);
     });
+  });
+
+  it('links the General pane hints to their controls for screen readers', async () => {
+    await renderSettings(
+      new MockBackend({
+        window: 'settings',
+        settings: { videoExportDir: 'C:\\videos' },
+      }),
+    );
+    expectHintLinked(
+      screen.getByRole('slider', { name: 'Interface Size' }),
+      /Enlarges the whole interface/,
+    );
+    expectHintLinked(
+      screen.getByRole('button', { name: /Choose Folder/ }),
+      /Video exports start here/,
+    );
+    expectHintLinked(
+      screen.getByRole('button', { name: 'Reset Default' }),
+      /Video exports start here/,
+    );
+    expectHintLinked(
+      screen.getByRole('button', { name: 'Reset Tips' }),
+      /Shows every tip you already closed/,
+    );
+  });
+
+  it('links the Editor pane hints to their controls for screen readers', async () => {
+    await renderSettings(
+      new MockBackend({ window: 'settings', settings: { settingsPane: 'editor' } }),
+    );
+    expectHintLinked(screen.getByRole('spinbutton', { name: /Flow Warning/ }), /barely rappable/);
+    // The sections hint describes the whole editor block, so it is the
+    // section landmark's description (the editor itself holds many controls).
+    expectHintLinked(
+      screen.getByRole('region', { name: 'Section Types' }),
+      /bars per line for new sections/,
+    );
+  });
+
+  it('links the Audio pane hints to their controls for screen readers', async () => {
+    await renderSettings(
+      new MockBackend({ window: 'settings', settings: { settingsPane: 'audio' } }),
+    );
+    // Wait for the device lists so the hints show their loaded text.
+    expect(await screen.findByText(/Disconnecting an active device/)).toBeInTheDocument();
+    expect(await screen.findByText(/microphone for scratch recordings/)).toBeInTheDocument();
+    expectHintLinked(
+      screen.getByRole('combobox', { name: 'Output Device' }),
+      /Disconnecting an active device/,
+    );
+    expectHintLinked(
+      screen.getByRole('combobox', { name: /Input device/ }),
+      /microphone for scratch recordings/,
+    );
+    expectHintLinked(
+      screen.getByRole('spinbutton', { name: 'Manual recording offset' }),
+      /audibly late/,
+    );
+    expectHintLinked(
+      screen.getByRole('slider', { name: 'Volume' }),
+      /relative to your system volume/,
+    );
+    expectHintLinked(
+      screen.getByRole('radiogroup', { name: 'Count-In' }),
+      /count-in when it is switched on/,
+    );
   });
 
   it('saves an AI api key without ever showing it back (S12)', async () => {
