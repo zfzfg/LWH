@@ -54,14 +54,20 @@ pub fn bar_position_sec(grid: &Grid, bar: f64) -> f64 {
     if fraction <= 0.0 {
         return start;
     }
-    start + fraction * (grid.bar_start_sec(whole + 1) - start)
+    // Saturating: an infinite `bar` casts to i64::MAX, whose following bar
+    // is itself; the zero span then returns the saturated start.
+    let span = grid.bar_start_sec(whole.saturating_add(1)) - start;
+    if span <= 0.0 {
+        return start;
+    }
+    start + fraction * span
 }
 
 /// Fractional 0-based bar position of `sec` (inverse of [`bar_position_sec`]).
 pub fn bar_position_at(grid: &Grid, sec: f64) -> f64 {
     let bar = grid.bar_index_at_sec(sec);
     let start = grid.bar_start_sec(bar);
-    let span = grid.bar_start_sec(bar + 1) - start;
+    let span = grid.bar_start_sec(bar.saturating_add(1)) - start;
     if span > 0.0 {
         bar as f64 + (sec - start) / span
     } else {
@@ -300,6 +306,31 @@ mod tests {
         assert!(end > start);
         // 4 bars at 2.0 s per bar (120 BPM in 4/4).
         assert!((end - start - 8.0).abs() < 1e-3, "span was {}", end - start);
+    }
+
+    #[test]
+    fn bar_position_sec_saturates_on_infinite_input() {
+        // Out-of-contract input: `bar.floor() as i64` saturates to
+        // i64::MAX, so the following bar must saturate instead of
+        // overflowing, and the degenerate zero span returns the start.
+        let grid = test_grid();
+        assert_eq!(
+            bar_position_sec(&grid, f64::INFINITY),
+            grid.bar_start_sec(i64::MAX)
+        );
+        assert_eq!(
+            bar_position_sec(&grid, f64::NEG_INFINITY),
+            grid.bar_start_sec(i64::MIN)
+        );
+    }
+
+    #[test]
+    fn bar_position_at_saturates_on_infinite_input() {
+        let grid = test_grid();
+        assert_eq!(bar_position_at(&grid, f64::INFINITY), i64::MAX as f64);
+        // At i64::MIN the following bar line rounds to the same f64 start,
+        // so the zero span returns the saturated bar itself.
+        assert_eq!(bar_position_at(&grid, f64::NEG_INFINITY), i64::MIN as f64);
     }
 
     #[test]
