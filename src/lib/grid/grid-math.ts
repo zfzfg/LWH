@@ -1,7 +1,9 @@
 import {
   barSeconds,
   barSecondsAt,
+  barSecondsForBpm,
   barStartSec,
+  saturateBarIndex,
   tempoSegmentAtBar,
   tempoSegmentsOf,
   type Grid,
@@ -19,6 +21,11 @@ const LINE_EPSILON = 1e-9;
 function clampBpm(bpm: number): number {
   const clamped = Math.min(MAX_BPM, Math.max(MIN_BPM, bpm));
   return Math.round(clamped * 10000) / 10000;
+}
+
+/** Beats per bar as Rust counts it (`max(1, beats_per_bar)`); non-finite → 1. */
+function effectiveBeatsPerBar(grid: Grid): number {
+  return Number.isFinite(grid.beatsPerBar) && grid.beatsPerBar > 1 ? grid.beatsPerBar : 1;
 }
 
 /**
@@ -104,9 +111,15 @@ export function barIndexAtSec(grid: Grid, sec: number): number {
     if (candidate.startSec <= sec) index = i;
   });
   const seg = segments[index] ?? { startBar: 0, bpm: grid.bpm, startSec: grid.firstDownbeatSec };
-  const barDur = grid.beatsPerBar * (60 / seg.bpm);
+  // Guarded duration like Rust `bar_duration_for_bpm` (via barSecondsForBpm):
+  // beats count at least 1 and bpm floors at 1e-9, so invalid tempos yield
+  // a huge finite bar instead of Inf/NaN. Only BPM +Inf gives duration 0.
+  const barDur = barSecondsForBpm(grid.beatsPerBar, seg.bpm);
   if (!(barDur > 0)) return seg.startBar;
-  const bar = seg.startBar + Math.floor((sec - seg.startSec) / barDur + LINE_EPSILON);
+  // Saturate like Rust's i64 cast + saturating add: ±Inf sec → ±2^63 bars,
+  // NaN sec → the segment's start bar (its quotient casts to 0 in Rust).
+  const barsIn = saturateBarIndex(Math.floor((sec - seg.startSec) / barDur + LINE_EPSILON));
+  const bar = saturateBarIndex(seg.startBar + barsIn);
   const next = segments[index + 1];
   return next && sec < next.startSec ? Math.min(bar, next.startBar - 1) : bar;
 }
@@ -118,33 +131,39 @@ function barSpanSec(grid: Grid, barIndex: number): number {
 
 /** Time of global 0-based beat `beatIndex` (0 = first downbeat beat 1). */
 export function beatTimeSec(grid: Grid, beatIndex: number): number {
-  const perBar = Math.max(1, grid.beatsPerBar);
-  const bar = Math.floor(beatIndex / perBar);
-  const inBar = beatIndex - bar * perBar;
+  const perBar = effectiveBeatsPerBar(grid);
+  // Saturate like Rust's i64 beat index: ±Inf → ±2^63 beats, NaN → beat 0.
+  const beat = saturateBarIndex(beatIndex);
+  const bar = Math.floor(beat / perBar);
+  const inBar = beat - bar * perBar;
   return barStartSec(grid, bar) + inBar * (barSpanSec(grid, bar) / perBar);
 }
 
 /** Global 0-based beat index containing `sec` (may be negative). */
 export function beatIndexAtSec(grid: Grid, sec: number): number {
   const bar = barIndexAtSec(grid, sec);
-  const unit = barSpanSec(grid, bar) / grid.beatsPerBar;
-  if (!(unit > 0)) return bar * grid.beatsPerBar;
-  const inBar = Math.floor((sec - barStartSec(grid, bar)) / unit + LINE_EPSILON);
-  const clamped = Math.min(grid.beatsPerBar - 1, Math.max(0, inBar));
-  return bar * grid.beatsPerBar + clamped;
+  const perBar = effectiveBeatsPerBar(grid);
+  const unit = barSpanSec(grid, bar) / perBar;
+  if (!(unit > 0)) return saturateBarIndex(bar * perBar);
+  const rawInBar = Math.floor((sec - barStartSec(grid, bar)) / unit + LINE_EPSILON);
+  // A NaN quotient (NaN sec) casts to 0 in Rust; ±Inf saturate via the clamp.
+  const inBar = Number.isNaN(rawInBar) ? 0 : rawInBar;
+  const clamped = Math.min(perBar - 1, Math.max(0, inBar));
+  return saturateBarIndex(bar * perBar + clamped);
 }
 
 /** Musical position of `sec` in `grid`. */
 export function positionAt(grid: Grid, sec: number): GridPosition {
   const barIndex = barIndexAtSec(grid, sec);
+  const perBar = effectiveBeatsPerBar(grid);
   const barStart = barStartSec(grid, barIndex);
   const barDur = barSpanSec(grid, barIndex);
-  const unit = barDur / grid.beatsPerBar;
+  const unit = barDur / perBar;
   const inBar = sec - barStart;
-  const beatIndex = Math.min(
-    grid.beatsPerBar - 1,
-    Math.max(0, Math.floor(inBar / unit + LINE_EPSILON)),
-  );
+  // NaN sec lands on the segment start bar (see barIndexAtSec): its beat
+  // quotient is NaN and counts as beat 0 here, like Rust's cast to 0.
+  const rawBeat = Math.floor(inBar / unit + LINE_EPSILON);
+  const beatIndex = Math.min(perBar - 1, Math.max(0, Number.isNaN(rawBeat) ? 0 : rawBeat));
   const seg = tempoSegmentAtBar(grid, barIndex);
   return {
     preRoll: sec < grid.firstDownbeatSec,
@@ -152,8 +171,8 @@ export function positionAt(grid: Grid, sec: number): GridPosition {
     bar: Math.max(1, barIndex + 1),
     beat: beatIndex + 1,
     beatsPerBar: grid.beatsPerBar,
-    beatPhase: unit > 0 ? ((inBar - beatIndex * unit) / unit + 1) % 1 : 0,
-    barPhase: barDur > 0 ? inBar / barDur : 0,
+    beatPhase: unit > 0 && Number.isFinite(inBar) ? ((inBar - beatIndex * unit) / unit + 1) % 1 : 0,
+    barPhase: barDur > 0 && Number.isFinite(inBar) ? inBar / barDur : 0,
     bpm: seg.bpm,
   };
 }
