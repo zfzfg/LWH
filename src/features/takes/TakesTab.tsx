@@ -229,7 +229,7 @@ export function TakesTab() {
   }
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-3">
+    <div className="lwh-scroll-gutter flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-3">
       <div className="flex flex-col gap-1">
         <label htmlFor="takes-input-device" className="text-body text-fg-1">
           {t('settings.audio.inputDevice')}
