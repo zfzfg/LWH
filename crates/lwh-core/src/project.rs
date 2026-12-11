@@ -210,13 +210,28 @@ impl Grid {
     }
 
     /// Time of global 0-based beat `beat_index` (0 = first downbeat's beat 1).
+    ///
+    /// Beats subdivide the bar's actual span (`bar_start_sec(bar + 1)` minus
+    /// `bar_start_sec(bar)`), so a bar stretched or truncated at a tempo
+    /// change (S06c) still maps linearly, matching `bar_position_sec`.
     pub fn beat_time_sec(&self, beat_index: i64) -> f64 {
         let per_bar = i64::from(self.beats_per_bar.max(1));
         let bar = beat_index.div_euclid(per_bar);
         let in_bar = beat_index.rem_euclid(per_bar);
-        let seg = self.segment_at_bar(bar.max(0) as u32);
-        let unit = 60.0 / seg.bpm.max(1e-9);
+        let unit = self.beat_unit_sec(bar);
         self.bar_start_sec(bar) + in_bar as f64 * unit
+    }
+
+    /// Seconds per beat inside `bar`: the actual span divided by the beats
+    /// per bar, falling back to the segment tempo for degenerate spans.
+    fn beat_unit_sec(&self, bar: i64) -> f64 {
+        let per_bar = f64::from(self.beats_per_bar.max(1));
+        let span = self.bar_start_sec(bar.saturating_add(1)) - self.bar_start_sec(bar);
+        if span > 0.0 {
+            span / per_bar
+        } else {
+            60.0 / self.segment_at_bar(bar.max(0) as u32).bpm.max(1e-9)
+        }
     }
 
     /// All bar start times from bar 0 while `start < duration_sec`
@@ -270,8 +285,7 @@ impl Grid {
     /// Global 0-based beat index containing `sec` (may be negative).
     pub fn beat_index_at_sec(&self, sec: f64) -> i64 {
         let bar = self.bar_index_at_sec(sec);
-        let seg = self.segment_at_bar(bar.max(0) as u32);
-        let unit = 60.0 / seg.bpm.max(1e-9);
+        let unit = self.beat_unit_sec(bar);
         if unit <= 0.0 {
             return bar * i64::from(self.beats_per_bar.max(1));
         }
@@ -1082,6 +1096,21 @@ mod tests {
         grid.tempo_segments[1].start_sec = 16.2;
         assert_eq!(grid.bar_index_at_sec(16.1), 7);
         assert_eq!(grid.bar_index_at_sec(16.3), 8);
+    }
+
+    #[test]
+    fn beat_times_subdivide_stretched_and_truncated_bars() {
+        // S06c: segment 1 fitted 0.5 s late stretches bar 7 (14.5..17.0 s);
+        // beats inside it must follow the actual span, not the nominal
+        // 2 s bar (matching `bar_position_sec` and the frontend engine).
+        let mut grid = grid_with_segments();
+        grid.tempo_segments[1].start_sec = 17.0;
+        assert!((grid.beat_time_sec(29) - 15.125).abs() < 1e-9);
+        assert_eq!(grid.beat_index_at_sec(16.1), 30);
+        // Fitted early instead: bar 7 is truncated to 14.5..16.2 s.
+        grid.tempo_segments[1].start_sec = 16.2;
+        assert!((grid.beat_time_sec(29) - 14.925).abs() < 1e-9);
+        assert_eq!(grid.beat_index_at_sec(15.0), 29);
     }
 
     #[test]

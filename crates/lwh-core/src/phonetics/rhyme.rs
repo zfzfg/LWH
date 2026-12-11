@@ -59,18 +59,21 @@ fn nuclei(pron: &Pron) -> Vec<usize> {
         .collect()
 }
 
-/// Index (into `nuclei`) of the last stressed nucleus (primary or secondary).
-fn last_stressed(pron: &Pron) -> usize {
+/// Index (into the nuclei) of the last stressed nucleus (primary or
+/// secondary), clamped into `nuclei` so a `Pron` whose stress entries do
+/// not line up with its nuclei cannot point past the last vowel.
+fn last_stressed(pron: &Pron, nuclei: usize) -> usize {
     pron.stress
         .iter()
         .rposition(|s| *s != Stress::None)
-        .unwrap_or_else(|| pron.stress.len().saturating_sub(1))
+        .unwrap_or_else(|| nuclei.saturating_sub(1))
+        .min(nuclei.saturating_sub(1))
 }
 
 /// Phonemes from the last stressed vowel to the end.
 pub fn rhyme_tail(pron: &Pron) -> &[Ph] {
     let nuclei = nuclei(pron);
-    match nuclei.get(last_stressed(pron)) {
+    match nuclei.get(last_stressed(pron, nuclei.len())) {
         Some(&start) => &pron.phones[start..],
         None => &pron.phones[..],
     }
@@ -132,8 +135,8 @@ pub fn rhyme_score(a: &Pron, b: &Pron) -> RhymeScore {
     }
     let syllables = u32::try_from(matched).unwrap_or(0);
     let multi = (matched.min(4) - 1) as f32;
-    let tail_a = va.len() - last_stressed(a);
-    let tail_b = vb.len() - last_stressed(b);
+    let tail_a = va.len() - last_stressed(a, va.len());
+    let tail_b = vb.len() - last_stressed(b, vb.len());
     if rhyme_tail(a) == rhyme_tail(b) {
         return RhymeScore {
             score: (0.85 + 0.05 * multi).min(1.0),
@@ -198,6 +201,19 @@ mod tests {
             perfect_key(&parse_ipa("ˈreː.ɡən.boː.ɡən").unwrap()),
             "eːɡənboːɡən"
         );
+    }
+
+    #[test]
+    fn inconsistent_stress_len_does_not_panic() {
+        // `Pron` fields are pub, so a stress vec longer than the nuclei
+        // count must clamp instead of underflowing the tail length.
+        let bad = Pron {
+            phones: vec![Ph::from_symbol("æ").unwrap()],
+            stress: vec![Stress::None, Stress::None, Stress::Primary],
+            breaks: Vec::new(),
+        };
+        assert_eq!(rhyme_tail(&bad).len(), 1);
+        assert_eq!(rhyme_score(&bad, &parse_ipa("vɛlt").unwrap()).syllables, 1);
     }
 
     #[test]

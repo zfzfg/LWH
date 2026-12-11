@@ -7,6 +7,7 @@
 //! `tests/fixtures/syllables.json`.
 
 use super::PhoneticBackend;
+use super::tokenize::is_combining_mark;
 use crate::project::SongLanguage;
 
 /// Heuristic backend: no data files, works for any word.
@@ -44,6 +45,7 @@ pub fn tokenize_words(line: &str) -> Vec<WordToken<'_>> {
     let mut current: Option<(usize, u32)> = None;
     for (i, &(byte, c)) in chars.iter().enumerate() {
         let joins = c.is_alphanumeric()
+            || (is_combining_mark(c) && current.is_some())
             || (is_apostrophe(c)
                 && current.is_some()
                 && chars.get(i + 1).is_some_and(|&(_, n)| n.is_alphanumeric()));
@@ -274,6 +276,21 @@ mod tests {
     fn numbers_count_digits_and_punctuation_counts_nothing() {
         assert_eq!(count_word_syllables(SongLanguage::En, "24"), 2);
         assert_eq!(count_word_syllables(SongLanguage::De, "…"), 0);
+    }
+
+    #[test]
+    fn combining_marks_join_the_word() {
+        // NFD text: a combining accent must not split the token.
+        let texts: Vec<&str> = tokenize_words("re\u{301}sume\u{301}")
+            .iter()
+            .map(|t| t.text)
+            .collect();
+        assert_eq!(texts, ["re\u{301}sume\u{301}"]);
+        let texts: Vec<&str> = tokenize_words("\u{301}abc")
+            .iter()
+            .map(|t| t.text)
+            .collect();
+        assert_eq!(texts, ["abc"]);
     }
 
     #[test]

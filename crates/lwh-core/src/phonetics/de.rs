@@ -777,6 +777,12 @@ fn phonemes(graphemes: &[Grapheme], nuclei: &[usize], stressed: usize) -> Pron {
                         // Doubled or unknown letters: map the first letter.
                         let first: String = t.chars().take(1).collect();
                         if let Some(p) = Ph::from_symbol(&first) {
+                            if p.is_vowel() {
+                                // Letters like æ/ø segment as consonants but
+                                // sound as vowels: keep one unstressed entry
+                                // per nucleus so stress stays aligned.
+                                stress.push(Stress::None);
+                            }
                             out.push(p);
                         }
                     }
@@ -822,5 +828,19 @@ mod tests {
         assert_eq!(ipa("italien"), "i.ˈtaː.li.ən");
         assert_eq!(ipa("polizei"), "po.li.ˈtsaɪ");
         assert_eq!(ipa("beobachten"), "bə.ˈoː.bax.tən");
+    }
+
+    #[test]
+    fn unknown_vowel_letters_keep_stress_aligned() {
+        // æ segments as a consonant grapheme but sounds as a vowel phone;
+        // the nucleus must still carry its own (unstressed) stress entry,
+        // or stress shifts onto the wrong syllable.
+        let pron = g2p("æon").unwrap();
+        assert_eq!(pron.stress, [Stress::None, Stress::Primary]);
+        assert_eq!(pron.stress.len(), pron.syllable_count());
+        for word in ["søren", "åse", "regen", "café"] {
+            let pron = g2p(word).unwrap();
+            assert_eq!(pron.stress.len(), pron.syllable_count(), "{word}");
+        }
     }
 }
