@@ -361,3 +361,128 @@ describe('find properties', () => {
     );
   });
 });
+
+describe('find canonical equivalence', () => {
+  const acute = '\u0301';
+  const diaeresis = '\u0308';
+  const tilde = '\u0303';
+  const dotBelow = '\u0323';
+  const sensitive = { caseSensitive: true, wholeWord: false };
+
+  it('precomposed query matches decomposed text and vice versa (ä, é, ñ)', () => {
+    const nfdText = `Ma${diaeresis}dchen`;
+    expect(matchesIn(nfdText, '\u00e4', plain)).toEqual([[1, 3]]);
+    expect(nfdText.slice(1, 3).normalize('NFC')).toBe('\u00e4');
+    expect(matchesIn('M\u00e4dchen', `a${diaeresis}`, plain)).toEqual([[1, 2]]);
+    expect(matchesIn(`cafe${acute}`, '\u00e9', plain)).toEqual([[3, 5]]);
+    expect(matchesIn(`cafe${acute}`, 'caf\u00e9', plain)).toEqual([[0, 5]]);
+    expect(matchesIn(`Espan${tilde}a`, '\u00f1', plain)).toEqual([[4, 6]]);
+    expect(matchesIn('Espa\u00f1a', `n${tilde}`, plain)).toEqual([[4, 5]]);
+  });
+
+  it('case sensitivity applies to the canonically matched letters', () => {
+    expect(matchesIn(`cafe${acute}`, '\u00c9', plain)).toEqual([[3, 5]]);
+    expect(matchesIn(`cafe${acute}`, '\u00c9', sensitive)).toEqual([]);
+    expect(matchesIn('\u00e9', `E${acute}`, plain)).toEqual([[0, 1]]);
+    expect(matchesIn('\u00e9', `E${acute}`, sensitive)).toEqual([]);
+  });
+
+  it('canonical reordering of multiple combining marks matches', () => {
+    const canonicalOrder = `a${dotBelow}${acute}`;
+    const reordered = `a${acute}${dotBelow}`;
+    expect(canonicalOrder.normalize('NFC')).toBe(reordered.normalize('NFC'));
+    expect(matchesIn(reordered, canonicalOrder, plain)).toEqual([[0, 3]]);
+    expect(matchesIn(canonicalOrder, reordered, plain)).toEqual([[0, 3]]);
+    expect(matchesIn(reordered, '\u1ea1\u0301', plain)).toEqual([[0, 3]]);
+    expect(matchesIn(`x${reordered}x ${canonicalOrder}`, canonicalOrder, plain)).toEqual([
+      [1, 4],
+      [6, 9],
+    ]);
+  });
+
+  it('does not report matches whose slice would split a combining sequence', () => {
+    // No original substring NFC-equals the query here, so nothing is faithful to report.
+    expect(matchesIn(`a${acute}${dotBelow}`, '\u1ea1', plain)).toEqual([]);
+    expect(matchesIn(`e${acute}`, 'e', sensitive)).toEqual([]);
+    expect(matchesIn(`e${acute}`, acute, sensitive)).toEqual([]);
+  });
+
+  it('compatibility equivalents do not match (ß, ligatures, full-width)', () => {
+    expect(matchesIn('stra\u00dfe', 'ss', plain)).toEqual([]);
+    expect(matchesIn('strasse', '\u00df', plain)).toEqual([]);
+    expect(matchesIn('stra\u00dfe', '\u00df', plain)).toEqual([[4, 5]]);
+    expect(matchesIn('\ufb01le', 'fi', plain)).toEqual([]);
+    expect(matchesIn('file', '\ufb01', plain)).toEqual([]);
+    expect(matchesIn('\ufb01le', '\ufb01', plain)).toEqual([[0, 1]]);
+    expect(matchesIn('\uff41', 'a', plain)).toEqual([]);
+  });
+
+  it('whole words are respected across normalization', () => {
+    const word = { ...plain, wholeWord: true };
+    expect(matchesIn('x\u00e1 a\u0301', '\u00e1', word)).toEqual([[3, 5]]);
+    expect(matchesIn(`a${acute}x a${acute}`, '\u00e1', word)).toEqual([[4, 6]]);
+    expect(matchesIn('x\u00e1 \u00e1', `a${acute}`, word)).toEqual([[3, 4]]);
+  });
+
+  it('emoji and ZWJ offsets stay correct next to combining marks', () => {
+    const grinning = '\u{1F600}';
+    const technologist = '\u{1F469}\u{1F3FD}\u200D\u{1F4BB}';
+    const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}';
+    expect(matchesIn(`${grinning}e${acute}${technologist}`, '\u00e9', plain)).toEqual([[2, 4]]);
+    expect(matchesIn(family, '\u{1F469}', plain)).toEqual([[3, 5]]);
+    expect(matchesIn(`${family} cafe${acute}`, 'caf\u00e9', plain)).toEqual([[9, 14]]);
+    expect(matchesIn(`${technologist}e${acute}`, technologist, plain)).toEqual([[0, 7]]);
+  });
+
+  it('replaceAllIn replaces decomposed occurrences and preserves other original bytes', () => {
+    expect(replaceAllIn(`cafe${acute} und cafe${acute}`, 'caf\u00e9', 'X', plain)).toEqual({
+      text: 'X und X',
+      count: 2,
+    });
+    const keep = `a${dotBelow}${acute} b`;
+    const kept = replaceAllIn(keep, 'b', 'B', plain);
+    expect(kept).toEqual({ text: `a${dotBelow}${acute} B`, count: 1 });
+    expect(kept.text.normalize('NFC')).not.toBe(kept.text);
+    expect(replaceAllIn(`cafe${acute} cafe${acute}`, 'caf\u00e9', '$& $1', plain)).toEqual({
+      text: '$& $1 $& $1',
+      count: 2,
+    });
+    expect(replaceAllIn('caf\u00e9', `cafe${acute}`, 'x', plain)).toEqual({ text: 'x', count: 1 });
+    expect(replaceAllIn('x\u00e1 a\u0301', '\u00e1', 'o', { ...plain, wholeWord: true })).toEqual({
+      text: 'x\u00e1 o',
+      count: 1,
+    });
+  });
+
+  it('every reported match NFC-equals the query and spans stay ordered (property)', () => {
+    const piece = fc.constantFrom(
+      'a',
+      'e',
+      'b',
+      '\u00e4',
+      '\u00e9',
+      '\u00f1',
+      acute,
+      dotBelow,
+      diaeresis,
+      '\u{1F600}',
+      ' ',
+    );
+    const textArb = fc.array(piece, { maxLength: 20 }).map((parts) => parts.join(''));
+    const queryArb = fc.array(piece, { minLength: 1, maxLength: 4 }).map((parts) => parts.join(''));
+    fc.assert(
+      fc.property(textArb, queryArb, (text, query) => {
+        const spans = matchesIn(text, query, sensitive);
+        const queryNfc = query.normalize('NFC');
+        let previousTo = 0;
+        for (const [from, to] of spans) {
+          expect(from).toBeGreaterThanOrEqual(previousTo);
+          expect(to).toBeGreaterThan(from);
+          expect(to).toBeLessThanOrEqual(text.length);
+          expect(text.slice(from, to).normalize('NFC')).toBe(queryNfc);
+          previousTo = to;
+        }
+      }),
+    );
+  });
+});
