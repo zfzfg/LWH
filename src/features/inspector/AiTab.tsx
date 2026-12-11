@@ -285,11 +285,20 @@ export function AiTab() {
   }, [running, backend]);
 
   const insertSuggestion = (suggestion: AiSuggestion) => {
+    setNotice(null);
+    setInserted(false);
     const task = useAiStore.getState().lastRequest?.task ?? 'nextLine';
     const cursorNow = resolveCursor();
-    if (!cursorNow) return;
+    if (!cursorNow) {
+      setNotice(t('aiTab.needCursor'));
+      return;
+    }
     const view = focusedEditor()?.view ?? editorFor(cursorNow.section.id);
-    if (!view) return;
+    if (!view) {
+      // Lazy editors may not be registered yet; never swallow the click.
+      setNotice(t('aiTab.insertNoEditor'));
+      return;
+    }
     const mode = insertModeForTask(task);
     const rhyme = useRhymeStore.getState().cursorWord;
     let range: { from: number; to: number } | undefined;
@@ -298,6 +307,8 @@ export function AiTab() {
     }
     if (insertAiSuggestion(view, mode, suggestion.text, range)) {
       setInserted(true);
+    } else {
+      setNotice(t('aiTab.insertFailed'));
     }
   };
 

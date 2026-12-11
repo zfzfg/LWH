@@ -234,7 +234,9 @@
     "needProject": "Open a project to use the AI.",
     "needCursor": "Place the cursor in a line.",
     "needWord": "For rhymes in context, the cursor must be on a word.",
-    "syllableRange": "{{target}} ±{{tolerance}}"
+    "syllableRange": "{{target}} ±{{tolerance}}",
+    "insertNoEditor": "The editor is not ready yet. Click into the text, then try again.",
+    "insertFailed": "The suggestion could not be inserted. Place the cursor in a line and try again."
   },
   "units": {
     "bars_one": "{{count}} bar",

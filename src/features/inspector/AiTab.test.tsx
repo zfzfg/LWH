@@ -7,6 +7,7 @@ import { BackendContext, DEFAULT_SETTINGS, type AiProviderConfig } from '@/lib/b
 import { MockBackend } from '@/lib/backend/mock-backend';
 import { createDemoProject } from '@/lib/demo/demo-project';
 import { LyricsEditor } from '@/features/editor/LyricsEditor';
+import { editorFor } from '@/features/editor/cm/editor-registry';
 import { useAiStore } from '@/store/aiStore';
 import { useProjectStore } from '@/store/projectStore';
 import { useRhymeStore } from '@/store/rhymeStore';
@@ -22,22 +23,22 @@ const PROVIDER: AiProviderConfig = {
   temperature: 0.7,
 };
 
-function Harness(): ReactNode {
+function Harness({ showEditor = true }: { showEditor?: boolean }): ReactNode {
   const project = useProjectStore((s) => s.project);
   return (
     <>
-      {project ? <LyricsEditor project={project} /> : null}
+      {showEditor && project ? <LyricsEditor project={project} /> : null}
       <AiTab />
     </>
   );
 }
 
-async function renderTab(backend: MockBackend) {
+async function renderTab(backend: MockBackend, showEditor = true) {
   await bindSettings(backend, await backend.getSettings());
   render(
     <BackendContext value={backend}>
       <TooltipProvider>
-        <Harness />
+        <Harness showEditor={showEditor} />
       </TooltipProvider>
     </BackendContext>,
   );
@@ -143,6 +144,30 @@ describe('AiTab (S12)', () => {
     await user.click(first);
     expect(screen.getByText(/Suggestion inserted|Vorschlag eingefügt/)).toBeInTheDocument();
     expect(document.body.textContent).toContain(suggestion.text);
+  });
+
+  it('tells the user instead of silently doing nothing when no editor is mounted yet', async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend({
+      settings: {
+        aiEnabled: true,
+        aiProviders: [PROVIDER],
+        aiDefaultProviderId: 'p1',
+      },
+      aiKeys: { p1: 'demo-key' },
+    });
+    // No LyricsEditor: the lazy editor chunk has not mounted, so no view is
+    // registered (the round-1 e2e flake). Suggestions still arrive.
+    await renderTab(backend, false);
+    const firstSectionId = useProjectStore.getState().project?.sections[0]?.id;
+    if (!firstSectionId) throw new Error('demo project has no first section');
+    expect(editorFor(firstSectionId)).toBeUndefined();
+    await user.click(screen.getByRole('button', { name: 'Next Line' }));
+    const first = (await screen.findAllByRole('button', { name: /Insert:/ }))[0];
+    if (!first) throw new Error('no insert button rendered');
+    await user.click(first);
+    expect(screen.getByText(/editor is not ready yet/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Suggestion inserted|Vorschlag eingefügt/)).not.toBeInTheDocument();
   });
 
   it('cancels on a free Esc but not on one a popover or editor claimed (S13b)', async () => {
