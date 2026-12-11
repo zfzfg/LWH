@@ -251,20 +251,24 @@ export interface VideoExportSupport {
   /** Best supported AAC bitrate in kbit/s (`null` when unsupported). */
   audioBitrateKbps: number | null;
   /**
-   * Highest offered resolution this environment can encode, or `null` when
-   * the export is unsupported overall (no video size, or no AAC encoder).
+   * Highest offered resolution this environment can encode at the probed
+   * frame rate, or `null` when the export is unsupported overall (no video
+   * size, or no AAC encoder). The value is fps-specific: an encoder may
+   * handle a size at 30 fps but not at 60 fps.
    */
   maxResolution: VideoExportResolution | null;
 }
 
 /**
- * Probes WebCodecs video + audio encode support (globals must exist). The
- * offered sizes are tried largest first; the first size with a supported
- * H.264 configuration is the export maximum, so an encoder that only
- * handles sub-720p sizes still enables a capped export instead of locking
- * the export out entirely.
+ * Probes WebCodecs video + audio encode support (globals must exist) at
+ * the given frame rate (30 fps by default). The offered sizes are tried
+ * largest first; the first size with a supported H.264 configuration at
+ * `fps` is the export maximum for that frame rate, so an encoder that
+ * only handles sub-720p sizes (or a size only up to a lower frame rate)
+ * still enables a capped export instead of locking the export out
+ * entirely.
  */
-export async function probeVideoExportSupport(): Promise<VideoExportSupport> {
+export async function probeVideoExportSupport(fps = 30): Promise<VideoExportSupport> {
   const unsupported: VideoExportSupport = {
     supported: false,
     audioBitrateKbps: null,
@@ -282,7 +286,7 @@ export async function probeVideoExportSupport(): Promise<VideoExportSupport> {
   for (const candidate of VIDEO_EXPORT_RESOLUTION_LADDER) {
     const { width, height } = VIDEO_DIMENSIONS[candidate];
     try {
-      await pickVideoConfig(width, height, 30, videoBitrate(width, height, 30), (config) =>
+      await pickVideoConfig(width, height, fps, videoBitrate(width, height, fps), (config) =>
         VideoEncoder.isConfigSupported(config),
       );
       maxResolution = candidate;
@@ -306,9 +310,9 @@ export async function probeVideoExportSupport(): Promise<VideoExportSupport> {
   }
 }
 
-/** Whether this environment can encode H.264 + AAC via WebCodecs. */
-export async function videoExportSupported(): Promise<boolean> {
-  return (await probeVideoExportSupport()).supported;
+/** Whether this environment can encode H.264 + AAC via WebCodecs at `fps` (30 by default). */
+export async function videoExportSupported(fps = 30): Promise<boolean> {
+  return (await probeVideoExportSupport(fps)).supported;
 }
 
 export async function exportKaraokeVideo(deps: KaraokeVideoEncodeDeps): Promise<Blob> {

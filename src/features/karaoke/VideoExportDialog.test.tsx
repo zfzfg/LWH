@@ -245,6 +245,43 @@ describe('VideoExportDialog', () => {
     expect(screen.queryByText(/lower resolution/i)).toBeNull();
   });
 
+  it('re-probes at the selected fps and updates the resolution cap', async () => {
+    // 1080p encodes at 30 fps but not at 60 fps; 720p encodes at any rate.
+    const probedFramerates: number[] = [];
+    vi.stubGlobal('VideoEncoder', {
+      isConfigSupported: (config: VideoEncoderConfig) => {
+        probedFramerates.push(config.framerate ?? 30);
+        return Promise.resolve({
+          supported: config.width <= 1280 || (config.framerate ?? 30) <= 30,
+        });
+      },
+    });
+    vi.stubGlobal('AudioEncoder', {
+      isConfigSupported: () => Promise.resolve({ supported: true }),
+    });
+    vi.stubGlobal('VideoFrame', FakeVideoFrame);
+    vi.stubGlobal('AudioData', FakeAudioData);
+    const project = createDemoProject();
+    await renderDialog(project);
+    const user = userEvent.setup();
+    const exportButton = await screen.findByRole('button', { name: 'Export Video' });
+    await waitFor(() => {
+      expect(exportButton).not.toBeDisabled();
+    });
+    // At the default 30 fps the selected 1080p is supported, so no cap hint.
+    await user.click(screen.getByRole('radio', { name: '1080p' }));
+    expect(screen.queryByText(/supports at most/)).toBeNull();
+
+    await user.click(screen.getByRole('radio', { name: '60' }));
+    expect(await screen.findByText(/supports at most 720p/)).toBeInTheDocument();
+    expect(probedFramerates).toContain(60);
+
+    await user.click(screen.getByRole('radio', { name: '30' }));
+    await waitFor(() => {
+      expect(screen.queryByText(/supports at most/)).toBeNull();
+    });
+  });
+
   it('stays blocked when no offered size has an encoder', async () => {
     vi.stubGlobal('VideoEncoder', {
       isConfigSupported: () => Promise.resolve({ supported: false }),
