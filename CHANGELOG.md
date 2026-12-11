@@ -9,6 +9,8 @@ wird beim Release zu den Release-Notes auf GitHub und im Update-Hinweis der App
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-11
+
 ### Behoben / Verbessert
 
 - **Karaoke:** Die Bühnen-Tastaturkürzel werden an den Schaltflächen sichtbar
