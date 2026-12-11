@@ -160,7 +160,8 @@
   "wordPopover": {
     "title": "Wortdetails: {{word}}",
     "rhymeGroup": "Reimgruppe {{letter}}",
-    "failed": "Keine Aussprache für „{{word}}“ gefunden.",
+    "failed": "Die Aussprache für „{{word}}“ konnte nicht geladen werden.",
+    "notFound": "Für „{{word}}“ ist keine Aussprache verfügbar. Du kannst unten eine eigene hinzufügen.",
     "retry": "Wiederholen",
     "loading": "Suche Aussprache…",
     "ipa": "IPA",
@@ -180,7 +181,8 @@
     "cancel": "Abbrechen",
     "save": "Speichern",
     "saved": "Aussprache gespeichert",
-    "invalidSyllables": "Die Silbenzahl muss zwischen 1 und 20 liegen."
+    "invalidSyllables": "Die Silbenzahl muss zwischen 1 und 20 liegen.",
+    "emptyPronunciation": "Gib eine Aussprache in IPA oder eine Silbenzahl ein."
   },
   "rhymesTab": {
     "placeholder": "Wort suchen …",

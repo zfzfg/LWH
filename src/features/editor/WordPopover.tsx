@@ -73,8 +73,14 @@ export function WordPopover({
   const [ipaDraft, setIpaDraft] = useState('');
   const [syllableDraft, setSyllableDraft] = useState('');
   const [saving, setSaving] = useState(false);
-  const details = loaded?.word === anchor.word && !loaded.failed ? loaded.value : null;
-  const failed = loaded?.word === anchor.word && loaded.failed;
+  // Four states: still loading (no result for this word yet), failed (the
+  // lookup rejected), not found (resolved null: no pronunciation exists) and
+  // loaded (details present). Only loading and failed block Adjust.
+  const isCurrent = loaded?.word === anchor.word;
+  const details = isCurrent && !loaded.failed ? loaded.value : null;
+  const failed = isCurrent && loaded.failed;
+  const notFound = isCurrent && !loaded.failed && loaded.value === null;
+  const adjustUnavailable = details === null && !notFound;
   const editing = editingFor === anchor.word;
   const setEditing = (open: boolean) => {
     setEditingFor(open ? anchor.word : null);
@@ -106,8 +112,13 @@ export function WordPopover({
   };
 
   const savePronunciation = async () => {
-    // No details (still loading or failed): never write an empty lexicon entry.
-    if (details === null) return;
+    // Still loading or failed: never write. In the not-found state the dialog
+    // starts with empty drafts, so both fields empty must not reach the backend.
+    if (adjustUnavailable) return;
+    if (ipaDraft.trim() === '' && syllableDraft.trim() === '') {
+      toast.error(t('wordPopover.emptyPronunciation'));
+      return;
+    }
     setSaving(true);
     try {
       const syllables = syllableDraft.trim() === '' ? undefined : Number(syllableDraft);
@@ -204,6 +215,10 @@ export function WordPopover({
                   {t('wordPopover.retry')}
                 </Button>
               </div>
+            ) : notFound ? (
+              <p className="text-footnote text-fg-2">
+                {t('wordPopover.notFound', { word: anchor.word })}
+              </p>
             ) : details === null ? (
               <p className="text-footnote text-fg-3">{t('wordPopover.loading')}</p>
             ) : (
@@ -250,14 +265,15 @@ export function WordPopover({
             <div className="flex gap-2 pt-1">
               {/* aria-disabled, not disabled: an F2-opened popover keeps focus
                   on this button while the lookup runs (S13b); the click guard
-                  keeps the dialog closed until details exist. */}
+                  keeps the dialog closed while loading or failed. In the
+                  not-found state it opens with empty drafts instead. */}
               <Button
                 size="sm"
-                aria-disabled={details === null ? true : undefined}
+                aria-disabled={adjustUnavailable ? true : undefined}
                 onClick={() => {
-                  if (details === null) return;
-                  setIpaDraft(details.ipa);
-                  setSyllableDraft(String(details.syllableCount));
+                  if (adjustUnavailable) return;
+                  setIpaDraft(details?.ipa ?? '');
+                  setSyllableDraft(details ? String(details.syllableCount) : '');
                   setEditing(true);
                 }}
               >
