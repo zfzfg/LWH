@@ -83,19 +83,23 @@ function fakeEncodeDeps() {
       this.finalized = true;
     },
   };
+  const captured: { videoConfig: VideoEncoderConfig | null } = { videoConfig: null };
   const deps = {
     createVideoEncoder: (
-      _config: VideoEncoderConfig,
+      config: VideoEncoderConfig,
       output: (chunk: EncodedVideoChunk, meta?: EncodedVideoChunkMetadata) => void,
-    ): VideoEncoderLike => ({
-      encodeQueueSize: 0,
-      configure: () => undefined,
-      encode: () => {
-        output({} as EncodedVideoChunk);
-      },
-      flush: () => Promise.resolve(),
-      close: () => undefined,
-    }),
+    ): VideoEncoderLike => {
+      captured.videoConfig = config;
+      return {
+        encodeQueueSize: 0,
+        configure: () => undefined,
+        encode: () => {
+          output({} as EncodedVideoChunk);
+        },
+        flush: () => Promise.resolve(),
+        close: () => undefined,
+      };
+    },
     createAudioEncoder: (
       _config: AudioEncoderConfig,
       output: (chunk: EncodedAudioChunk, meta?: EncodedAudioChunkMetadata) => void,
@@ -110,7 +114,7 @@ function fakeEncodeDeps() {
     }),
     createMuxer: () => muxer,
   };
-  return { deps, muxer };
+  return { deps, muxer, captured };
 }
 
 async function renderDialog(project: Project) {
@@ -194,8 +198,9 @@ describe('VideoExportDialog', () => {
     expect(screen.getByRole('button', { name: 'Export Video' })).toBeDisabled();
   });
 
-  it('tells the user to lower the resolution when the chosen size has no encoder', async () => {
-    // The probe size (720p) encodes fine, the chosen 1080p does not.
+  it('caps a selection above the supported maximum instead of failing', async () => {
+    // 720p encodes fine, the chosen 1080p does not: the hint names the cap
+    // and the export runs at 720p rather than erroring.
     vi.stubGlobal('VideoEncoder', {
       isConfigSupported: (config: VideoEncoderConfig) =>
         Promise.resolve({ supported: config.width <= 1280 }),
@@ -206,16 +211,100 @@ describe('VideoExportDialog', () => {
     vi.stubGlobal('VideoFrame', FakeVideoFrame);
     vi.stubGlobal('AudioData', FakeAudioData);
     stubCanvasContext();
+    const { deps, captured } = fakeEncodeDeps();
     const user = userEvent.setup();
-    const project = createDemoProject();
-    await renderDialog(project);
+    const base = createDemoProject();
+    const project: Project = { ...base, audio: { ...base.audio, durationSec: 2 } };
+    const backend = new MockBackend();
+    backend.seedLoadedAudio(2);
+    await bindSettings(backend, await backend.getSettings());
+    useProjectStore.getState().open(project, { filePath: '/songs/Nachtlicht.lwh' });
+    const onOpenChange = vi.fn();
+    render(
+      <BackendContext value={backend}>
+        <VideoExportDialog
+          open
+          onOpenChange={onOpenChange}
+          project={project}
+          encodeDepsOverride={deps}
+        />
+      </BackendContext>,
+    );
     const exportButton = await screen.findByRole('button', { name: 'Export Video' });
     await waitFor(() => {
       expect(exportButton).not.toBeDisabled();
     });
     await user.click(screen.getByRole('radio', { name: '1080p' }));
+    expect(await screen.findByText(/supports at most 720p/)).toBeInTheDocument();
     await user.click(exportButton);
-    expect(await screen.findByText(/lower resolution/i)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+    expect(captured.videoConfig?.width).toBe(1280);
+    expect(captured.videoConfig?.height).toBe(720);
+    expect(screen.queryByText(/lower resolution/i)).toBeNull();
+  });
+
+  it('stays blocked when no offered size has an encoder', async () => {
+    vi.stubGlobal('VideoEncoder', {
+      isConfigSupported: () => Promise.resolve({ supported: false }),
+    });
+    vi.stubGlobal('AudioEncoder', {
+      isConfigSupported: () => Promise.resolve({ supported: true }),
+    });
+    vi.stubGlobal('VideoFrame', FakeVideoFrame);
+    vi.stubGlobal('AudioData', FakeAudioData);
+    const project = createDemoProject();
+    await renderDialog(project);
+    expect(await screen.findByText(/WebCodecs/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Export Video' })).toBeDisabled();
+    expect(screen.queryByText(/supports at most/)).toBeNull();
+  });
+
+  it('caps the export at the highest supported size below the selection', async () => {
+    // 720p (the persisted default selection) has no encoder, 480p does.
+    vi.stubGlobal('VideoEncoder', {
+      isConfigSupported: (config: VideoEncoderConfig) =>
+        Promise.resolve({ supported: config.width <= 854 }),
+    });
+    vi.stubGlobal('AudioEncoder', {
+      isConfigSupported: () => Promise.resolve({ supported: true }),
+    });
+    vi.stubGlobal('VideoFrame', FakeVideoFrame);
+    vi.stubGlobal('AudioData', FakeAudioData);
+    stubCanvasContext();
+    const { deps, captured } = fakeEncodeDeps();
+    const user = userEvent.setup();
+    const base = createDemoProject();
+    const project: Project = { ...base, audio: { ...base.audio, durationSec: 2 } };
+    const backend = new MockBackend();
+    backend.seedLoadedAudio(2);
+    await bindSettings(backend, await backend.getSettings());
+    useProjectStore.getState().open(project, { filePath: '/songs/Nachtlicht.lwh' });
+    const onOpenChange = vi.fn();
+    render(
+      <BackendContext value={backend}>
+        <VideoExportDialog
+          open
+          onOpenChange={onOpenChange}
+          project={project}
+          encodeDepsOverride={deps}
+        />
+      </BackendContext>,
+    );
+
+    expect(await screen.findByText(/supports at most 480p/)).toBeInTheDocument();
+    const exportButton = screen.getByRole('button', { name: 'Export Video' });
+    await waitFor(() => {
+      expect(exportButton).not.toBeDisabled();
+    });
+    await user.click(exportButton);
+    await waitFor(() => {
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+    expect(captured.videoConfig?.width).toBe(854);
+    expect(captured.videoConfig?.height).toBe(480);
+    expect(backend.getMockExportedFile('/songs/Nachtlicht Karaoke.mp4')).toBeInstanceOf(Uint8Array);
   });
 
   it('exports an MP4 to the default folder beside the project and remembers settings', async () => {

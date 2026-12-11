@@ -32,6 +32,7 @@ import {
 } from './karaoke-model';
 import { KaraokeVideoRenderer } from './video-render';
 import {
+  capVideoExportResolution,
   defaultVideoEncodeDeps,
   exportKaraokeVideo,
   probeVideoExportSupport,
@@ -99,6 +100,7 @@ export function VideoExportDialog({
   const [fileName, setFileName] = useState(() => videoExportFileName(project.meta.title));
   const [scene, setScene] = useState<VideoExportScene | null>(null);
   const [supported, setSupported] = useState<boolean | null>(null);
+  const [maxResolution, setMaxResolution] = useState<VideoExportResolution | null>(null);
   const [audioBitrateKbps, setAudioBitrateKbps] = useState(320);
   const [phase, setPhase] = useState<ExportPhase>('idle');
   const [progress, setProgress] = useState(0);
@@ -120,6 +122,17 @@ export function VideoExportDialog({
 
   const numberFormat = useMemo(() => new Intl.NumberFormat(i18n.language), [i18n.language]);
   const hasScene = scene !== null && scene.items.length > 0;
+  // The encoder may only handle sizes below the selection; the export then
+  // runs at the highest supported size (with a hint) instead of failing.
+  const effectiveResolution = capVideoExportResolution(resolution, maxResolution);
+  const isResolutionCapped = effectiveResolution !== resolution;
+  const resolutionLabel = (value: VideoExportResolution): string =>
+    ({
+      p360: t('videoExport.res360'),
+      p480: t('videoExport.res480'),
+      p720: t('videoExport.res720'),
+      p1080: t('videoExport.res1080'),
+    })[value];
 
   useEffect(() => {
     if (!open) return;
@@ -127,6 +140,7 @@ export function VideoExportDialog({
     void probeVideoExportSupport().then((support) => {
       if (!active) return;
       setSupported(support.supported);
+      setMaxResolution(support.maxResolution);
       if (support.audioBitrateKbps !== null) setAudioBitrateKbps(support.audioBitrateKbps);
     });
     const language = project.meta.songLanguage;
@@ -166,7 +180,7 @@ export function VideoExportDialog({
     try {
       const audio = await backend.audioExportPrepare();
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- noUncheckedIndexedAccess in tsconfig.app
-      const { width, height } = VIDEO_DIMENSIONS[resolution] ?? VIDEO_DIMENSIONS.p720;
+      const { width, height } = VIDEO_DIMENSIONS[effectiveResolution] ?? VIDEO_DIMENSIONS.p720;
       const canvas = document.createElement('canvas');
       canvas.width = width;
       canvas.height = height;
@@ -303,6 +317,19 @@ export function VideoExportDialog({
               {t('videoExport.audio', { bitrate: audioBitrateKbps })}
             </span>
           </div>
+
+          {isResolutionCapped && maxResolution !== null && (
+            <div className="flex items-start gap-2 rounded-control border border-line bg-surface p-3 text-body text-fg-2">
+              <Info
+                className="mt-0.5 size-4 shrink-0 text-warning"
+                strokeWidth={1.75}
+                aria-hidden
+              />
+              <span>
+                {t('videoExport.cappedAt', { resolution: resolutionLabel(maxResolution) })}
+              </span>
+            </div>
+          )}
 
           <div className="flex flex-col gap-1.5">
             <label htmlFor="video-export-dir" className="text-body text-fg-1">
