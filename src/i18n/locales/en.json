@@ -161,6 +161,7 @@
     "title": "Word Details: {{word}}",
     "rhymeGroup": "Rhyme Group {{letter}}",
     "failed": "No pronunciation found for “{{word}}”.",
+    "retry": "Try Again",
     "loading": "Looking up pronunciation…",
     "ipa": "IPA",
     "syllables": "Syllables",

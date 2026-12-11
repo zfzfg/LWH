@@ -161,6 +161,7 @@
     "title": "Wortdetails: {{word}}",
     "rhymeGroup": "Reimgruppe {{letter}}",
     "failed": "Keine Aussprache für „{{word}}“ gefunden.",
+    "retry": "Wiederholen",
     "loading": "Suche Aussprache…",
     "ipa": "IPA",
     "syllables": "Silben",

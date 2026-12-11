@@ -68,6 +68,7 @@ export function WordPopover({
     value: WordPhonetics | null;
     failed: boolean;
   } | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [editingFor, setEditingFor] = useState<string | null>(null);
   const [ipaDraft, setIpaDraft] = useState('');
   const [syllableDraft, setSyllableDraft] = useState('');
@@ -93,7 +94,7 @@ export function WordPopover({
     return () => {
       alive = false;
     };
-  }, [anchor.word, anchor.x, anchor.y, songLanguage, backend]);
+  }, [anchor.word, anchor.x, anchor.y, songLanguage, backend, loadAttempt]);
 
   const openRhymes = () => {
     useRhymeStore.getState().setPinnedWord(anchor.word);
@@ -105,6 +106,8 @@ export function WordPopover({
   };
 
   const savePronunciation = async () => {
+    // No details (still loading or failed): never write an empty lexicon entry.
+    if (details === null) return;
     setSaving(true);
     try {
       const syllables = syllableDraft.trim() === '' ? undefined : Number(syllableDraft);
@@ -186,9 +189,21 @@ export function WordPopover({
               )}
             </p>
             {failed ? (
-              <p className="text-footnote text-warning">
-                {t('wordPopover.failed', { word: anchor.word })}
-              </p>
+              <div className="flex flex-col items-start gap-2">
+                <p className="text-footnote text-warning">
+                  {t('wordPopover.failed', { word: anchor.word })}
+                </p>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    setLoaded(null);
+                    setLoadAttempt((attempt) => attempt + 1);
+                  }}
+                >
+                  {t('wordPopover.retry')}
+                </Button>
+              </div>
             ) : details === null ? (
               <p className="text-footnote text-fg-3">{t('wordPopover.loading')}</p>
             ) : (
@@ -233,11 +248,16 @@ export function WordPopover({
               </dl>
             )}
             <div className="flex gap-2 pt-1">
+              {/* aria-disabled, not disabled: an F2-opened popover keeps focus
+                  on this button while the lookup runs (S13b); the click guard
+                  keeps the dialog closed until details exist. */}
               <Button
                 size="sm"
+                aria-disabled={details === null ? true : undefined}
                 onClick={() => {
-                  setIpaDraft(details?.ipa ?? '');
-                  setSyllableDraft(details ? String(details.syllableCount) : '');
+                  if (details === null) return;
+                  setIpaDraft(details.ipa);
+                  setSyllableDraft(String(details.syllableCount));
                   setEditing(true);
                 }}
               >
