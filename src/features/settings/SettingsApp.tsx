@@ -1040,6 +1040,11 @@ function ProviderRow({
   const [dragTemperature, setDragTemperature] = useState<number | null>(null);
   const temperature = dragTemperature ?? provider.temperature;
   const needsKey = AI_PROVIDER_PRESETS[provider.kind].needsKey;
+  // Accessible names only: every provider card repeats the same field labels,
+  // so qualify them with the provider name (the kind when unnamed) to keep
+  // screen-reader form/navigation lists unambiguous. Visible labels stay put.
+  const providerName = provider.name.trim() || t(`settings.ai.kinds.${provider.kind}`);
+  const fieldLabel = (field: string) => t('settings.ai.fieldNamed', { field, name: providerName });
   const modelHint = AI_PROVIDER_TEMPLATES.find(
     (template) => template.kind === provider.kind && template.baseUrl === provider.baseUrl,
   )?.modelHint;
@@ -1116,6 +1121,7 @@ function ProviderRow({
         <span className="flex min-w-0 flex-col gap-1">
           <DraftInput
             id={`ai-base-${provider.id}`}
+            aria-label={fieldLabel(t('settings.ai.baseUrl'))}
             value={provider.baseUrl}
             onCommit={(baseUrl) => {
               onUpdate({ baseUrl });
@@ -1134,7 +1140,7 @@ function ProviderRow({
         <span className="flex min-w-0 flex-col gap-1.5">
           <span className="flex items-center gap-1.5">
             <Combobox
-              label={t('settings.ai.model')}
+              label={fieldLabel(t('settings.ai.model'))}
               value={provider.model}
               onValueChange={(model) => {
                 onUpdate({ model });
@@ -1273,6 +1279,7 @@ function ProviderRow({
           <span className="flex items-center gap-1">
             <Input
               id={`ai-key-${provider.id}`}
+              aria-label={fieldLabel(t('settings.ai.apiKey'))}
               type="password"
               autoComplete="off"
               value={keyDraft}

@@ -279,7 +279,7 @@ describe('settings window', () => {
       }),
     );
 
-    const keyInput = await screen.findByLabelText('API Key');
+    const keyInput = await screen.findByLabelText('API Key – OpenAI');
     await user.type(keyInput, 'sk-test-secret');
     await user.click(screen.getByRole('button', { name: 'Save Key' }));
     await waitFor(async () => {
@@ -346,7 +346,7 @@ describe('settings window', () => {
     );
     // The URL is a primary field now – not hidden behind an "Advanced" expander.
     expect(screen.queryByText('Advanced')).not.toBeInTheDocument();
-    const urlInput = await screen.findByLabelText('Base URL');
+    const urlInput = await screen.findByLabelText('Base URL – Local');
     expect(urlInput.closest('details')).toBeNull();
     expect(urlInput).toHaveValue('http://localhost:11434/v1');
     await user.clear(urlInput);
@@ -451,7 +451,7 @@ describe('settings window', () => {
         },
       }),
     );
-    const urlInput = await screen.findByLabelText('Base URL');
+    const urlInput = await screen.findByLabelText('Base URL – Local');
     await user.clear(urlInput);
     await user.type(urlInput, 'http://localhost:1234/v1');
     await user.keyboard('{Enter}');
@@ -565,6 +565,50 @@ describe('settings window', () => {
       expect(button).not.toHaveAttribute('aria-disabled', 'true');
     });
     expect(button).toHaveFocus();
+  });
+
+  it('qualifies provider field names with the provider name', async () => {
+    await renderSettings(
+      new MockBackend({
+        window: 'settings',
+        settings: {
+          settingsPane: 'ai',
+          aiEnabled: true,
+          aiProviders: [
+            {
+              id: 'p1',
+              kind: 'openai',
+              name: 'OpenAI',
+              baseUrl: 'https://api.openai.com/v1',
+              model: 'gpt-test',
+              temperature: 0.7,
+            },
+            {
+              id: 'p2',
+              kind: 'anthropic',
+              name: 'Claude Work',
+              baseUrl: 'https://api.anthropic.com',
+              model: 'claude-test',
+              temperature: 0.7,
+            },
+          ],
+          aiDefaultProviderId: 'p1',
+        },
+      }),
+    );
+    // Screen-reader form/navigation lists read only accessible names, so the
+    // repeated "Base URL" / "Model" / "API Key" fields of several provider
+    // cards must be told apart by the provider name. getBy* (not queryAllBy*)
+    // also proves each qualified name matches exactly one control.
+    expect(await screen.findByLabelText('Base URL – OpenAI')).toBeInTheDocument();
+    expect(screen.getByLabelText('Base URL – Claude Work')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Model – OpenAI' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Model – Claude Work' })).toBeInTheDocument();
+    expect(screen.getByLabelText('API Key – OpenAI')).toBeInTheDocument();
+    expect(screen.getByLabelText('API Key – Claude Work')).toBeInTheDocument();
+    // The qualification is aria-label only: the visible labels stay unchanged.
+    expect(screen.getAllByText('Base URL')).toHaveLength(2);
+    expect(screen.getAllByText('API Key')).toHaveLength(2);
   });
 
   it('removing a provider also deletes its stored key (S13b)', async () => {

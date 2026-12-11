@@ -710,6 +710,7 @@
       "modelsDetected": "{{count}} models detected – pick one from the list or type an ID.",
       "temperature": "Temperature",
       "apiKey": "API Key",
+      "fieldNamed": "{{field}} – {{name}}",
       "apiKeyPlaceholder": "Enter key",
       "saveKey": "Save Key",
       "removeKey": "Remove Key",

@@ -710,6 +710,7 @@
       "modelsDetected": "{{count}} Modelle erkannt – wähle eins aus der Liste oder tippe eine ID.",
       "temperature": "Temperatur",
       "apiKey": "API-Schlüssel",
+      "fieldNamed": "{{field}} – {{name}}",
       "apiKeyPlaceholder": "Schlüssel eingeben",
       "saveKey": "Schlüssel speichern",
       "removeKey": "Schlüssel entfernen",
