@@ -639,6 +639,7 @@ fn validate_grid(grid: &Grid) -> Result<()> {
             ));
         }
         let mut prev_bar: Option<u32> = None;
+        let mut prev_sec: Option<f64> = None;
         for seg in &grid.tempo_segments {
             if !seg.bpm.is_finite() || seg.bpm <= 0.0 {
                 return Err(Error::InvalidProject(
@@ -657,7 +658,15 @@ fn validate_grid(grid: &Grid) -> Result<()> {
                     "tempo segments must have strictly increasing startBar".into(),
                 ));
             }
+            if let Some(prev) = prev_sec
+                && seg.start_sec <= prev
+            {
+                return Err(Error::InvalidProject(
+                    "tempo segments must have strictly increasing startSec".into(),
+                ));
+            }
             prev_bar = Some(seg.start_bar);
+            prev_sec = Some(seg.start_sec);
         }
     }
     Ok(())
@@ -994,6 +1003,80 @@ mod tests {
         });
         let err = serialize_project_json(&project).unwrap_err();
         assert_eq!(err.code(), crate::ErrorCode::InvalidProject);
+    }
+
+    #[test]
+    fn validate_rejects_non_monotonic_segment_start_sec() {
+        // Rust grid lookups follow the stored segment order while the
+        // frontend sorts by startBar, so start times that do not grow in
+        // stored order make both sides disagree (pathological grids only:
+        // fitted gaps/overlaps keep startSec increasing and stay valid).
+        fn project_with_segments(segments: Vec<TempoSegment>) -> Project {
+            let mut project = sample_project();
+            project.grid = Some(Grid {
+                bpm: 120.0,
+                beats_per_bar: 4,
+                beat_unit: 4,
+                first_downbeat_sec: 0.5,
+                source: GridSource::Manual,
+                locked: false,
+                tempo_segments: segments,
+            });
+            project
+        }
+
+        let decreasing = project_with_segments(vec![
+            TempoSegment {
+                start_bar: 0,
+                bpm: 120.0,
+                start_sec: 8.5,
+            },
+            TempoSegment {
+                start_bar: 4,
+                bpm: 90.0,
+                start_sec: 0.5,
+            },
+        ]);
+        let err = serialize_project_json(&decreasing).unwrap_err();
+        assert_eq!(err.code(), crate::ErrorCode::InvalidProject);
+        assert!(
+            err.to_string().contains("strictly increasing startSec"),
+            "unexpected error: {err}"
+        );
+
+        let equal = project_with_segments(vec![
+            TempoSegment {
+                start_bar: 0,
+                bpm: 120.0,
+                start_sec: 0.5,
+            },
+            TempoSegment {
+                start_bar: 4,
+                bpm: 90.0,
+                start_sec: 0.5,
+            },
+        ]);
+        let err = serialize_project_json(&equal).unwrap_err();
+        assert_eq!(err.code(), crate::ErrorCode::InvalidProject);
+        assert!(err.to_string().contains("strictly increasing startSec"));
+
+        // Fitted phases (S06c): segment 1 starts late (gap) or early
+        // (overlap) but still after segment 0, so the grid stays valid.
+        for next_start in [17.0_f64, 16.2] {
+            let fitted = project_with_segments(vec![
+                TempoSegment {
+                    start_bar: 0,
+                    bpm: 120.0,
+                    start_sec: 0.5,
+                },
+                TempoSegment {
+                    start_bar: 8,
+                    bpm: 60.0,
+                    start_sec: next_start,
+                },
+            ]);
+            assert!(serialize_project_json(&fitted).is_ok());
+        }
     }
 
     #[test]
