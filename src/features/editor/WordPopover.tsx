@@ -47,6 +47,12 @@ const WORD_POPOVER_WIDTH = 288;
 /** Gap kept to the viewport edge; mirrors `collisionPadding={8}`. */
 const WORD_POPOVER_COLLISION_PADDING = 8;
 /**
+ * Vertical padding of `PopoverContent` (`p-3` = 12 px top + 12 px bottom in
+ * `src/components/ui/Popover.tsx`). The measured inner content div excludes
+ * this padding, so the placement feed adds it back onto the measured height.
+ */
+const WORD_POPOVER_VERTICAL_PADDING = 24;
+/**
  * Estimated popover height for the flip heuristic only: the content reserves
  * `min-h-40` (160 px) plus buttons and padding. The popover also caps its
  * height at the available height and scrolls, so this estimate is not a
@@ -62,10 +68,11 @@ const WORD_POPOVER_ESTIMATED_HEIGHT = 280;
  * inputs fall back to `start`/`bottom` per axis. A viewport narrower than
  * the popover still yields `end`/`top` as the best effort.
  *
- * `measuredHeight` is the measured content height once available; a
- * non-finite or non-positive value falls back to the estimate, so callers
- * before the first measurement (or without `ResizeObserver`) keep the
- * estimated placement.
+ * `measuredHeight` is the total popover height once available (the measured
+ * inner content height plus `WORD_POPOVER_VERTICAL_PADDING`); a non-finite
+ * or non-positive value falls back to the estimate, so callers before the
+ * first measurement (or without `ResizeObserver`) keep the estimated
+ * placement.
  */
 export function wordPopoverPlacement(
   anchor: { x: number; y: number },
@@ -136,7 +143,8 @@ export function WordPopover({
   const [viewport, setViewport] = useState(viewportSize);
   // Measured inner content height for the placement heuristic; `null` until
   // the first measurement (or forever without `ResizeObserver`), in which
-  // case the placement helper falls back to its estimate.
+  // case the placement helper falls back to its estimate. The stored value
+  // excludes `PopoverContent` padding; it is added at the placement feed.
   const [contentHeight, setContentHeight] = useState<number | null>(null);
   const contentObserverRef = useRef<ResizeObserver | null>(null);
 
@@ -278,7 +286,13 @@ export function WordPopover({
   };
 
   const stress = details ? stressGlyphs(details) : '';
-  const placement = wordPopoverPlacement({ x: anchor.x, y: anchor.y }, viewport, contentHeight);
+  // Fold the `PopoverContent` vertical padding into the measured inner
+  // height so the flip threshold sees the total popover height.
+  const placement = wordPopoverPlacement(
+    { x: anchor.x, y: anchor.y },
+    viewport,
+    contentHeight === null ? null : contentHeight + WORD_POPOVER_VERTICAL_PADDING,
+  );
 
   return (
     <>
