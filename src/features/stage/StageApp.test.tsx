@@ -65,11 +65,18 @@ describe('StageApp (S08)', () => {
     fireEvent.keyDown(window, { key: 'Home' });
     expect(backend.calls.at(-1)).toBe(`playbackSeek:${String(loopStart)}`);
 
-    // Previous/Next Line buttons jump by karaoke line.
+    // Previous/Next Line buttons jump by karaoke line. Unrelated async backend
+    // calls (e.g. the syllable analysis) may land after the seek, so assert on
+    // the calls since the click instead of on the very last one.
     await user.click(screen.getByRole('button', { name: 'Previous Line' }));
     expect(backend.calls.some((call) => call.startsWith('playbackSeek:'))).toBe(true);
+    const callsBeforeNext = backend.calls.length;
     await user.click(screen.getByRole('button', { name: 'Next Line' }));
-    expect(backend.calls.at(-1)?.startsWith('playbackSeek:')).toBe(true);
+    await waitFor(() => {
+      expect(
+        backend.calls.slice(callsBeforeNext).some((call) => call.startsWith('playbackSeek:')),
+      ).toBe(true);
+    });
   });
 
   it('stays always dark, updates the title and shows a fallback without a project', async () => {
