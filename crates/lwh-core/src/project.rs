@@ -279,7 +279,7 @@ impl Grid {
         let rel = (sec - seg.start_sec) / dur + LINE_EPSILON;
         #[allow(clippy::cast_possible_truncation)]
         let bars_in = rel.floor() as i64;
-        let bar = i64::from(seg.start_bar) + bars_in;
+        let bar = i64::from(seg.start_bar).saturating_add(bars_in);
         // A gap between this segment's last bar line and the next segment's
         // start stretches the last bar (S06c), matching `bar_start_sec`.
         match segments.get(idx + 1) {
@@ -293,11 +293,12 @@ impl Grid {
         let bar = self.bar_index_at_sec(sec);
         let unit = self.beat_unit_sec(bar);
         if unit <= 0.0 {
-            return bar * i64::from(self.beats_per_bar.max(1));
+            return bar.saturating_mul(i64::from(self.beats_per_bar.max(1)));
         }
         let in_bar = ((sec - self.bar_start_sec(bar)) / unit + LINE_EPSILON).floor() as i64;
         let in_bar = in_bar.clamp(0, i64::from(self.beats_per_bar.max(1)) - 1);
-        bar * i64::from(self.beats_per_bar.max(1)) + in_bar
+        bar.saturating_mul(i64::from(self.beats_per_bar.max(1)))
+            .saturating_add(in_bar)
     }
 }
 
@@ -1214,6 +1215,18 @@ mod tests {
         assert_eq!(grid.beat_index_at_sec(at - bar_dur * 0.001), 3);
         let beat_at = grid.beat_time_sec(5);
         assert_eq!(grid.beat_index_at_sec(beat_at - bar_dur * 0.001), 4);
+    }
+
+    #[test]
+    fn bar_and_beat_index_at_infinite_sec_saturate_without_panicking() {
+        // Out-of-contract input: the float->int cast saturates to i64::MAX,
+        // so adding the segment start bar must saturate instead of overflow.
+        let segmented = grid_with_segments();
+        assert_eq!(segmented.bar_index_at_sec(f64::INFINITY), i64::MAX);
+        let constant = constant_grid(120.0, 4, 0.5);
+        assert_eq!(constant.bar_index_at_sec(f64::INFINITY), i64::MAX);
+        assert_eq!(constant.bar_index_at_sec(f64::NEG_INFINITY), i64::MIN);
+        assert_eq!(constant.beat_index_at_sec(f64::INFINITY), i64::MAX);
     }
 
     fn sample_take() -> Take {
