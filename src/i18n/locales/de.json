@@ -244,7 +244,7 @@
     "needCursor": "Setze den Cursor in eine Zeile.",
     "needWord": "Für Reime im Kontext muss der Cursor auf einem Wort stehen.",
     "syllableRange": "{{target}} ±{{tolerance}}",
-    "insertNoEditor": "Der Editor ist noch nicht bereit. Klicke in den Text und versuche es erneut.",
+    "insertWaiting": "Der Editor ist noch nicht bereit – der Vorschlag wird eingefügt, sobald er bereit ist.",
     "insertFailed": "Der Vorschlag konnte nicht eingefügt werden. Setze den Cursor in eine Zeile und versuche es erneut."
   },
   "units": {
