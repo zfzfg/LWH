@@ -658,7 +658,12 @@ describe('precise analysis (ML) settings (S14)', () => {
     expect(screen.getByRole('switch', { name: 'Check at Startup' })).toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Check Now' }));
     expect(await screen.findByText(/is available\. Click “Update Now”/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'View Changes' }));
+    const toggle = screen.getByRole('button', { name: 'View Changes' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAttribute('aria-controls', 'settings-updates-notes');
+    expect(document.getElementById('settings-updates-notes')).toBeInTheDocument();
     expect(await screen.findAllByRole('heading', { name: /^Version / })).toHaveLength(2);
     expect(backend.calls).toContain('updateCheck');
   });

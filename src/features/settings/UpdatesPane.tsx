@@ -157,6 +157,7 @@ export function UpdatesPane() {
             <Button
               variant="ghost"
               aria-expanded={notesOpen}
+              aria-controls="settings-updates-notes"
               onClick={() => {
                 setNotesOpen((open) => !open);
               }}
@@ -183,7 +184,10 @@ export function UpdatesPane() {
           </div>
         )}
         {update && notesOpen && (
-          <div className="w-full max-w-[34rem] rounded-panel border border-line p-3">
+          <div
+            id="settings-updates-notes"
+            className="w-full max-w-[34rem] rounded-panel border border-line p-3"
+          >
             <ReleaseNotesList backend={backend} since={update.currentVersion} fallback={fallback} />
           </div>
         )}
