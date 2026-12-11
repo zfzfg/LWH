@@ -19,7 +19,7 @@ export function Slider({ className, label, valueText, ...props }: SliderProps) {
       )}
       {...props}
     >
-      <Primitive.Track className="relative h-1 grow overflow-hidden rounded-full bg-fill-pressed">
+      <Primitive.Track className="relative h-1 grow overflow-hidden rounded-full bg-line-strong">
         <Primitive.Range className="absolute h-full bg-ink" />
       </Primitive.Track>
       <Primitive.Thumb

@@ -9,6 +9,15 @@ import { MockBackend } from '@/lib/backend/mock-backend';
 import { bindSettings } from '@/store/settingsStore';
 import { SettingsApp } from './SettingsApp';
 
+/** Global stylesheet (raw CSS) the scroll-affordance rules live in. */
+const INDEX_CSS = Object.values(
+  import.meta.glob<string>('../../styles/index.css', {
+    query: '?raw',
+    import: 'default',
+    eager: true,
+  }),
+).join('\n');
+
 async function renderSettings(backend = new MockBackend({ window: 'settings' })) {
   await bindSettings(backend, await backend.getSettings());
   render(
@@ -711,5 +720,50 @@ describe('precise analysis (ML) settings (S14)', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Check Now' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(/didn’t work/);
+  });
+});
+
+describe('settings scroll affordance', () => {
+  it('reserves the scrollbar gutter on the main pane scroll container', async () => {
+    await renderSettings();
+    const panel = screen.getByRole('tabpanel');
+    // tabpanel -> centered column -> the pane scroll container.
+    const scroller = panel.parentElement?.parentElement;
+    expect(scroller).toBeInTheDocument();
+    expect(scroller).toHaveClass('overflow-auto');
+    expect(scroller).toHaveClass('lwh-scroll-gutter');
+  });
+
+  it('reserves the scrollbar gutter on the detected model list', async () => {
+    const user = userEvent.setup();
+    await renderSettings(
+      new MockBackend({
+        window: 'settings',
+        settings: {
+          settingsPane: 'ai',
+          aiEnabled: true,
+          aiProviders: [
+            {
+              id: 'p1',
+              kind: 'openaiCompatible',
+              name: 'Local',
+              baseUrl: 'http://localhost:11434/v1',
+              model: '',
+              temperature: 0.7,
+            },
+          ],
+          aiDefaultProviderId: 'p1',
+        },
+      }),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Load Models' }));
+    const list = await screen.findByRole('listbox', { name: 'Detected models' });
+    expect(list).toHaveClass('lwh-scroll-gutter');
+  });
+
+  it('defines a stable gutter and a perceivable native scrollbar thumb', () => {
+    expect(INDEX_CSS).toMatch(/\.lwh-scroll-gutter\s*\{\s*scrollbar-gutter:\s*stable;/);
+    expect(INDEX_CSS).toContain('scrollbar-color: var(--lwh-border-strong) transparent;');
+    expect(INDEX_CSS).not.toContain('scrollbar-color: var(--lwh-fill-pressed)');
   });
 });
