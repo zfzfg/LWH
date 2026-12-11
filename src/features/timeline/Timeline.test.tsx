@@ -331,4 +331,134 @@ describe('Timeline & Transport interactions', () => {
     });
     expect(within(track).getByRole('button', { name: 'Section Intro' })).toBeInTheDocument();
   });
+
+  it('moves loop edges by 10 s with PageUp/PageDown, clamped to the loop span', async () => {
+    const user = userEvent.setup();
+    await renderDemoApp();
+    const slider = screen.getByRole('slider', { name: 'Timeline' });
+    mockTrackBox(slider, 1000);
+    fireEvent(window, new Event('resize'));
+    const duration = useAudioStore.getState().durationSec;
+    expect(duration).toBeGreaterThan(60);
+
+    // Create a wide loop by dragging the ruler (20 % → 50 %), as in the test above.
+    const timelineSection = screen.getByLabelText('Timeline', { selector: 'section' });
+    const ruler = timelineSection.firstElementChild as HTMLElement;
+    mockTrackBox(ruler, 1000, 28);
+    fireEvent.pointerDown(ruler, { button: 0, clientX: 200, pointerId: 1 });
+    fireEvent.pointerMove(ruler, { clientX: 500, pointerId: 1 });
+    fireEvent.pointerUp(ruler, { clientX: 500, pointerId: 1 });
+
+    const loop0 = useAudioStore.getState().loop;
+    expect(loop0.enabled).toBe(true);
+    // Guard: the ±10 s page step must fit inside the dragged loop span.
+    expect(loop0.endSec - loop0.startSec).toBeGreaterThan(21);
+
+    // Deterministic range reset for the clamp cases below (min span is 0.05 s).
+    const resetLoop = () => {
+      act(() => {
+        useAudioStore.getState().applyPlaybackStatus({
+          state: 'paused',
+          positionSec: 0,
+          durationSec: duration,
+          loop: { startSec: 20, endSec: 50, enabled: true },
+        });
+      });
+    };
+
+    const startHandle = await screen.findByRole('slider', { name: 'Loop Start' });
+    startHandle.focus();
+    await user.keyboard('{PageUp}');
+    expect(useAudioStore.getState().loop.startSec).toBeCloseTo(loop0.startSec + 10, 3);
+    await user.keyboard('{PageDown}');
+    expect(useAudioStore.getState().loop.startSec).toBeCloseTo(loop0.startSec, 3);
+    await user.keyboard('{PageDown}');
+    expect(useAudioStore.getState().loop.startSec).toBeCloseTo(loop0.startSec - 10, 3);
+
+    // Same direction convention on the end handle: PageDown decreases, PageUp increases.
+    const endHandle = screen.getByRole('slider', { name: 'Loop End' });
+    endHandle.focus();
+    await user.keyboard('{PageDown}');
+    expect(useAudioStore.getState().loop.endSec).toBeCloseTo(loop0.endSec - 10, 3);
+    await user.keyboard('{PageUp}');
+    expect(useAudioStore.getState().loop.endSec).toBeCloseTo(loop0.endSec, 3);
+
+    // Start clamps at endSec − minSpan …
+    resetLoop();
+    startHandle.focus();
+    for (let i = 0; i < 4; i++) await user.keyboard('{PageUp}');
+    expect(useAudioStore.getState().loop.startSec).toBeCloseTo(50 - 0.05, 3);
+
+    // … and at 0.
+    for (let i = 0; i < 10; i++) await user.keyboard('{PageDown}');
+    expect(useAudioStore.getState().loop.startSec).toBeCloseTo(0, 3);
+
+    // End clamps at the song duration …
+    resetLoop();
+    endHandle.focus();
+    for (let i = 0; i < 20; i++) await user.keyboard('{PageUp}');
+    expect(useAudioStore.getState().loop.endSec).toBeCloseTo(duration, 3);
+
+    // … and at startSec + minSpan.
+    for (let i = 0; i < 20; i++) await user.keyboard('{PageDown}');
+    expect(useAudioStore.getState().loop.endSec).toBeCloseTo(20 + 0.05, 3);
+
+    // Home/End behavior on the edges is unchanged.
+    resetLoop();
+    startHandle.focus();
+    await user.keyboard('{Home}');
+    expect(useAudioStore.getState().loop.startSec).toBeCloseTo(0, 3);
+    resetLoop();
+    startHandle.focus();
+    await user.keyboard('{End}');
+    expect(useAudioStore.getState().loop.startSec).toBeCloseTo(50 - 0.05, 3);
+    resetLoop();
+    endHandle.focus();
+    await user.keyboard('{Home}');
+    expect(useAudioStore.getState().loop.endSec).toBeCloseTo(20 + 0.05, 3);
+    resetLoop();
+    endHandle.focus();
+    await user.keyboard('{End}');
+    expect(useAudioStore.getState().loop.endSec).toBeCloseTo(duration, 3);
+  });
+
+  it('exposes keyboard hints via aria-describedby on the timeline and loop-edge sliders', async () => {
+    await renderDemoApp();
+    const slider = screen.getByRole('slider', { name: 'Timeline' });
+    mockTrackBox(slider, 1000);
+    fireEvent(window, new Event('resize'));
+    const duration = useAudioStore.getState().durationSec;
+
+    act(() => {
+      useAudioStore.getState().applyPlaybackStatus({
+        state: 'paused',
+        positionSec: 0,
+        durationSec: duration,
+        loop: { startSec: 20, endSec: 50, enabled: true },
+      });
+    });
+
+    const describedBy = slider.getAttribute('aria-describedby');
+    expect(describedBy).toBeTruthy();
+    const hint = describedBy ? document.getElementById(describedBy) : null;
+    expect(hint?.textContent.trim().length).toBeGreaterThan(0);
+    expect(hint?.textContent).toMatch(/Page Up/);
+    expect(hint?.textContent).toMatch(/loop/i);
+
+    const startHandle = await screen.findByRole('slider', { name: 'Loop Start' });
+    const endHandle = screen.getByRole('slider', { name: 'Loop End' });
+    const startDesc = startHandle.getAttribute('aria-describedby');
+    const endDesc = endHandle.getAttribute('aria-describedby');
+    expect(startDesc).toBeTruthy();
+    // Both edges share one hint element, distinct from the main slider hint.
+    expect(endDesc).toBe(startDesc);
+    expect(startDesc).not.toBe(describedBy);
+    const withEdgeHintId = Array.from(document.querySelectorAll('[id]')).filter(
+      (el) => el.id === startDesc,
+    );
+    expect(withEdgeHintId).toHaveLength(1);
+    const edgeHint = startDesc ? document.getElementById(startDesc) : null;
+    expect(edgeHint?.textContent.trim().length).toBeGreaterThan(0);
+    expect(edgeHint?.textContent).toMatch(/Page Up/);
+  });
 });

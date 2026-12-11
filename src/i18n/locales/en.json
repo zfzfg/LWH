@@ -272,6 +272,8 @@
       "valueTextGrid": "{{current}} of {{total}}, bar {{bar}}, beat {{beat}}",
       "loopStart": "Loop Start",
       "loopEnd": "Loop End",
+      "keyboardHint": "Left and right arrow keys seek by 1 second, Shift plus arrows by 5 seconds. Page Up and Page Down move by 10 seconds. Home and End jump to the start and end. I and O set the loop start and end.",
+      "loopEdgeKeyboardHint": "Left and right arrow keys move this loop edge by half a second, Shift plus arrows by 2 seconds. Page Up and Page Down move by 10 seconds. Home and End jump to the nearest loop limit.",
       "context": {
         "seekHere": "Move Playhead Here",
         "setLoopStart": "Set Loop Start Here",
