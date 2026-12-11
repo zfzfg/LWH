@@ -992,6 +992,7 @@
       "includeMetadata": "Include Title & BPM",
       "includeBarCounts": "Bar Count per Section",
       "includeEmptySections": "Include Empty Sections",
+      "includeSyllableCounts": "Syllable counts per line",
       "includeRests": "Rests as Empty Time Tags",
       "enhancedLrc": "Enhanced LRC (Word Timestamps)",
       "pageSize": "Page Size",

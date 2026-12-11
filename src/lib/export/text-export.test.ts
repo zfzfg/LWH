@@ -70,6 +70,7 @@ describe('text export (MockBackend parity with lwh-core)', () => {
         format: 'txt',
         includeMetadata: true,
         includeEmptySections: true,
+        includeSyllableCounts: false,
         includeBarCounts: true,
         includeRests: false,
         enhancedLrc: false,
@@ -100,6 +101,7 @@ describe('text export (MockBackend parity with lwh-core)', () => {
         format: 'markdown',
         includeMetadata: true,
         includeEmptySections: true,
+        includeSyllableCounts: false,
         includeBarCounts: true,
         includeRests: false,
         enhancedLrc: false,
@@ -134,6 +136,7 @@ describe('text export (MockBackend parity with lwh-core)', () => {
         format: 'lrc',
         includeMetadata: true,
         includeEmptySections: true,
+        includeSyllableCounts: false,
         includeBarCounts: true,
         includeRests: false,
         enhancedLrc: false,
@@ -152,6 +155,7 @@ describe('text export (MockBackend parity with lwh-core)', () => {
         format: 'lrc',
         includeMetadata: true,
         includeEmptySections: true,
+        includeSyllableCounts: false,
         includeBarCounts: true,
         includeRests: true,
         enhancedLrc: true,
@@ -164,5 +168,92 @@ describe('text export (MockBackend parity with lwh-core)', () => {
     expect(enhanced).toContain(
       '[00:04.50] <00:04.50>First <00:04.90>line <00:05.30>in <00:05.70>the <00:06.10>rain',
     );
+  });
+
+  it('appends syllable counts to non-empty TXT lines (same fixtures as Rust)', () => {
+    const project: Project = {
+      ...SAMPLE_PROJECT,
+      sections: SAMPLE_PROJECT.sections.map((section, index) =>
+        index === 1
+          ? { ...section, lyrics: 'First line in the rain\n   \nThird line with timing' }
+          : section,
+      ),
+    };
+    const txt = renderMockTextExport(
+      project,
+      {
+        format: 'txt',
+        includeMetadata: false,
+        includeEmptySections: true,
+        includeSyllableCounts: true,
+        includeBarCounts: true,
+        includeRests: false,
+        enhancedLrc: false,
+        barsUnitOne: 'bar',
+        barsUnitOther: 'bars',
+      },
+      '0.1.0',
+    );
+    expect(txt).toContain('First line in the rain (5)\n');
+    expect(txt).toContain('\n\nThird line with timing (5)\n');
+    expect(txt).not.toContain('(0)');
+  });
+
+  it('puts syllable counts before Markdown hard breaks (same fixtures as Rust)', () => {
+    const project: Project = {
+      ...SAMPLE_PROJECT,
+      sections: SAMPLE_PROJECT.sections.map((section, index) =>
+        index === 1
+          ? {
+              ...section,
+              lyrics: 'First line in the rain\nThird line with timing\n\nFirst line in the rain',
+            }
+          : section,
+      ),
+    };
+    const md = renderMockTextExport(
+      project,
+      {
+        format: 'markdown',
+        includeMetadata: false,
+        includeEmptySections: true,
+        includeSyllableCounts: true,
+        includeBarCounts: true,
+        includeRests: false,
+        enhancedLrc: false,
+        barsUnitOne: 'bar',
+        barsUnitOther: 'bars',
+      },
+      '0.1.0',
+    );
+    expect(md).toContain('First line in the rain (5)  \nThird line with timing (5)\n\n');
+    expect(md).toContain('\nFirst line in the rain (5)\n');
+    expect(md).not.toContain('(0)');
+  });
+
+  it('counts a German fixture line like the Rust engine', () => {
+    const project: Project = {
+      ...SAMPLE_PROJECT,
+      meta: { ...SAMPLE_PROJECT.meta, songLanguage: 'de' },
+      sections: SAMPLE_PROJECT.sections.map((section, index) =>
+        index === 1 ? { ...section, lyrics: 'Und die Nacht ist lang' } : section,
+      ),
+    };
+    const txt = renderMockTextExport(
+      project,
+      {
+        format: 'txt',
+        includeMetadata: false,
+        includeEmptySections: true,
+        includeSyllableCounts: true,
+        includeBarCounts: true,
+        includeRests: false,
+        enhancedLrc: false,
+        barsUnitOne: 'bar',
+        barsUnitOther: 'bars',
+      },
+      '0.1.0',
+    );
+    expect(txt).toContain('Und die Nacht ist lang (5)\n');
   });
 });

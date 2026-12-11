@@ -86,6 +86,7 @@ export function ExportDialog({ open, onOpenChange, project }: ExportDialogProps)
   const [format, setFormat] = useState<ExportFormat>('txt');
   const [includeMetadata, setIncludeMetadata] = useState(true);
   const [includeEmptySections, setIncludeEmptySections] = useState(true);
+  const [includeSyllableCounts, setIncludeSyllableCounts] = useState(false);
   const [includeBarCounts, setIncludeBarCounts] = useState(true);
   const [includeRests, setIncludeRests] = useState(false);
   const [enhancedLrc, setEnhancedLrc] = useState(false);
@@ -106,6 +107,7 @@ export function ExportDialog({ open, onOpenChange, project }: ExportDialogProps)
         format,
         includeMetadata,
         includeEmptySections,
+        includeSyllableCounts,
         includeBarCounts,
         includeRests,
         enhancedLrc,
@@ -133,6 +135,7 @@ export function ExportDialog({ open, onOpenChange, project }: ExportDialogProps)
     project,
     includeMetadata,
     includeEmptySections,
+    includeSyllableCounts,
     includeBarCounts,
     includeRests,
     enhancedLrc,
@@ -247,6 +250,12 @@ export function ExportDialog({ open, onOpenChange, project }: ExportDialogProps)
                   label={t('export.options.includeEmptySections')}
                   checked={includeEmptySections}
                   onChange={setIncludeEmptySections}
+                />
+                <CheckboxOption
+                  id="export-syllables"
+                  label={t('export.options.includeSyllableCounts')}
+                  checked={includeSyllableCounts}
+                  onChange={setIncludeSyllableCounts}
                 />
               </>
             )}

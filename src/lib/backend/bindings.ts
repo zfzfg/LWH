@@ -895,6 +895,8 @@ export type ExportTextOptions_Deserialize = {
 	includeMetadata: boolean,
 	/**  Include empty sections (TXT & Markdown). */
 	includeEmptySections: boolean,
+	/**  Append per-line syllable counts ` (N)` (TXT & Markdown). */
+	includeSyllableCounts: boolean,
 	/**  Include bar counts on section headings (Markdown). */
 	includeBarCounts: boolean,
 	/**  Emit empty timestamp lines for rest bars (LRC). */
@@ -917,6 +919,8 @@ export type ExportTextOptions_Serialize = {
 	includeMetadata: boolean,
 	/**  Include empty sections (TXT & Markdown). */
 	includeEmptySections: boolean,
+	/**  Append per-line syllable counts ` (N)` (TXT & Markdown). */
+	includeSyllableCounts: boolean,
 	/**  Include bar counts on section headings (Markdown). */
 	includeBarCounts: boolean,
 	/**  Emit empty timestamp lines for rest bars (LRC). */
