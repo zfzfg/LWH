@@ -771,6 +771,10 @@ export class TauriBackend implements Backend {
     return commands.recentClear();
   }
 
+  removeRecent(path: string): Promise<RecentProjectEntry[]> {
+    return commands.recentRemove(path);
+  }
+
   onRecentsChanged(listener: (entries: RecentProjectEntry[]) => void): Promise<Unlisten> {
     return listen<RecentProjectEntry[]>(RECENTS_CHANGED, (event) => {
       listener(event.payload);

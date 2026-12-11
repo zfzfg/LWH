@@ -140,6 +140,11 @@ export const commands = {
 	recentList: (options?: InvokeOptions) => __TAURI_INVOKE<RecentProjectEntry_Serialize[]>("recent_list", undefined, options),
 	/** Clears the recent projects list and notifies listeners. */
 	recentClear: (options?: InvokeOptions) => __TAURI_INVOKE<RecentProjectEntry_Serialize[]>("recent_clear", undefined, options),
+	/**
+	 * Removes one entry (by `path`) from the recent projects list and notifies
+	 * listeners.
+	 */
+	recentRemove: (path: string, options?: InvokeOptions) => __TAURI_INVOKE<RecentProjectEntry_Serialize[]>("recent_remove", { path }, options),
 	/** Writes an autosave recovery snapshot to `AppPaths::recovery`. */
 	recoverySave: (project: Project_Deserialize, filePath: string | null, options?: InvokeOptions) => __TAURI_INVOKE<null>("recovery_save", { project, filePath }, options),
 	/** Lists available recovery snapshots, newest first. */
