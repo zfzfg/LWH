@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -251,5 +251,71 @@ describe('StructureSidebar keyboard navigation', () => {
     expect(document.activeElement).toHaveAttribute('data-section-row');
     expect(activeSectionRowId()).toBe(lastId);
     expect(useProjectStore.getState().selectedSectionId).toBe(lastId);
+  });
+});
+
+describe('StructureSidebar section row layout', () => {
+  it('puts the bar count in the meta line so the name line keeps its full width', () => {
+    const backend = new MockBackend();
+    const base = createDemoProject();
+    const target = base.sections[1];
+    if (!target) throw new Error('demo verse section missing');
+    const longName = 'A very long section name that truncates in the sidebar';
+    const project: Project = {
+      ...base,
+      sections: base.sections.map((section) =>
+        section.id === target.id ? { ...section, name: longName } : section,
+      ),
+    };
+    openAndRender(project, backend);
+
+    const row = sectionRowById(target.id);
+    if (!row) throw new Error('verse row missing');
+
+    // (a) The name element keeps its title attribute and truncate classes.
+    const nameEl = Array.from(row.querySelectorAll('span')).find(
+      (el) => el.getAttribute('title') === longName,
+    );
+    expect(nameEl).toBeDefined();
+    expect(nameEl).toHaveAttribute('title', longName);
+    expect(nameEl?.className).toContain('min-w-0');
+    expect(nameEl?.className).toContain('flex-1');
+    expect(nameEl?.className).toContain('truncate');
+    expect(nameEl?.textContent).toBe(longName);
+
+    // (b) The bars label appears exactly once, in the meta (second) line.
+    const barsEls = within(row).getAllByText('16 bars');
+    expect(barsEls).toHaveLength(1);
+    const barsEl = barsEls[0];
+    expect(barsEl?.parentElement).not.toBe(nameEl?.parentElement);
+    expect(barsEl?.className).toContain('tabular');
+    expect(barsEl?.className).toContain('shrink-0');
+    expect(barsEl?.className).toContain('whitespace-nowrap');
+    const metaText = barsEl?.parentElement?.textContent ?? '';
+    expect(metaText).toContain('Verse');
+    expect(metaText).toContain('16 bars');
+    const timeMatch = /\d+:\d{2}–\d+:\d{2}/u.exec(metaText);
+    expect(timeMatch).not.toBeNull();
+    expect(metaText.indexOf('Verse')).toBeLessThan(metaText.indexOf('16 bars'));
+    if (timeMatch) {
+      expect(metaText.indexOf('16 bars')).toBeLessThan(metaText.indexOf(timeMatch[0]));
+    }
+
+    // (c) The row button aria-label still carries name, kind, bars and time.
+    const ariaLabel = row.getAttribute('aria-label') ?? '';
+    expect(ariaLabel).toContain(longName);
+    expect(ariaLabel).toContain('Verse');
+    expect(ariaLabel).toContain('16 bars');
+    if (timeMatch) expect(ariaLabel).toContain(timeMatch[0]);
+
+    // Rename mode reuses the same meta element, so it shows the bars there too.
+    startRenaming(target.id);
+    const renameRow = document.querySelector(`[data-section-id="${target.id}"]`);
+    const renameBars = renameRow
+      ? Array.from(renameRow.querySelectorAll('span')).filter((el) => el.textContent === '16 bars')
+      : [];
+    expect(renameBars).toHaveLength(1);
+    expect(renameBars[0]?.parentElement?.textContent).toContain('Verse');
+    expect(renameBars[0]?.parentElement?.textContent).toContain('16 bars');
   });
 });
