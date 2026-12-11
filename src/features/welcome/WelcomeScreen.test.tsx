@@ -90,6 +90,96 @@ describe('WelcomeScreen', () => {
     });
   });
 
+  it('removes exactly the clicked existing recent row', async () => {
+    const user = userEvent.setup();
+    const recents = [
+      {
+        path: '/songs/Alpha.lwh',
+        title: 'Alpha',
+        modifiedAt: '2026-12-10T08:00:00Z',
+        exists: true,
+      },
+      {
+        path: '/songs/Gone.lwh',
+        title: 'Gone',
+        modifiedAt: '2026-12-10T07:00:00Z',
+        exists: false,
+      },
+    ];
+    const backend = new MockBackend({ recents });
+    useProjectLifecycleStore.setState({ recents });
+
+    renderWelcome(backend);
+
+    await user.click(screen.getByRole('button', { name: 'Remove "Alpha" from the list' }));
+    await waitFor(() => {
+      expect(useProjectLifecycleStore.getState().recents.map((r) => r.path)).toEqual([
+        '/songs/Gone.lwh',
+      ]);
+    });
+    expect(screen.queryByText('Alpha')).not.toBeInTheDocument();
+    expect(screen.getByText('Gone')).toBeInTheDocument();
+  });
+
+  it('removes exactly the clicked missing recent row', async () => {
+    const user = userEvent.setup();
+    const recents = [
+      {
+        path: '/songs/Alpha.lwh',
+        title: 'Alpha',
+        modifiedAt: '2026-12-10T08:00:00Z',
+        exists: true,
+      },
+      {
+        path: '/songs/Gone.lwh',
+        title: 'Gone',
+        modifiedAt: '2026-12-10T07:00:00Z',
+        exists: false,
+      },
+    ];
+    const backend = new MockBackend({ recents });
+    useProjectLifecycleStore.setState({ recents });
+
+    renderWelcome(backend);
+
+    await user.click(screen.getByRole('button', { name: 'Remove "Gone" from the list' }));
+    await waitFor(() => {
+      expect(useProjectLifecycleStore.getState().recents.map((r) => r.path)).toEqual([
+        '/songs/Alpha.lwh',
+      ]);
+    });
+    expect(screen.queryByText('Gone')).not.toBeInTheDocument();
+    expect(screen.getByText('Alpha')).toBeInTheDocument();
+  });
+
+  it('moves focus to the recents heading after removing a row', async () => {
+    const user = userEvent.setup();
+    const recents = [
+      {
+        path: '/songs/Alpha.lwh',
+        title: 'Alpha',
+        modifiedAt: '2026-12-10T08:00:00Z',
+        exists: true,
+      },
+      {
+        path: '/songs/Gone.lwh',
+        title: 'Gone',
+        modifiedAt: '2026-12-10T07:00:00Z',
+        exists: false,
+      },
+    ];
+    const backend = new MockBackend({ recents });
+    useProjectLifecycleStore.setState({ recents });
+
+    renderWelcome(backend);
+
+    const heading = screen.getByRole('heading', { name: 'Recent Projects' });
+    await user.click(screen.getByRole('button', { name: 'Remove "Alpha" from the list' }));
+    await waitFor(() => {
+      expect(heading).toHaveFocus();
+    });
+  });
+
   it('renders a missing recent as a non-interactive row while existing recents stay buttons', () => {
     const backend = new MockBackend();
     useProjectLifecycleStore.setState({
@@ -112,11 +202,19 @@ describe('WelcomeScreen', () => {
     renderWelcome(backend);
 
     expect(screen.getByText('Alpha')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Alpha/ })).toBeInTheDocument();
+    // The open button's accessible name carries the path; the remove button
+    // (named after the title only) does not match this pattern.
+    expect(screen.getByRole('button', { name: /\/songs\/Alpha\.lwh/ })).toBeInTheDocument();
     expect(screen.getByText('Gone')).toBeInTheDocument();
     expect(screen.getByText('/songs/Gone.lwh')).toBeInTheDocument();
     expect(screen.getByText('missing')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Gone/ })).not.toBeInTheDocument();
+    // The missing row itself stays non-interactive (its title sits outside
+    // any button); only its separate remove button is clickable.
+    expect(screen.getByText('Gone').closest('button')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Remove "Gone" from the list' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Remove "Alpha" from the list' }),
+    ).toBeInTheDocument();
   });
 
   it('indicates older recovery entries only when more than one exists', () => {

@@ -554,6 +554,7 @@
     "recentEmpty": "Noch keine Projekte. Gesicherte Projekte erscheinen hier.",
     "recentClear": "Liste löschen",
     "recentMissing": "nicht gefunden",
+    "recentRemove": "„{{title}}“ aus der Liste entfernen",
     "recovery": {
       "label": "Wiederherstellung",
       "prompt": "Ungesicherte Änderungen von „{{name}}“ wiederherstellen?",

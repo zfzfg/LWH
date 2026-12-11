@@ -554,6 +554,7 @@
     "recentEmpty": "No projects yet. Saved projects appear here.",
     "recentClear": "Clear List",
     "recentMissing": "missing",
+    "recentRemove": "Remove \"{{title}}\" from the list",
     "recovery": {
       "label": "Recovery",
       "prompt": "Restore unsaved changes from “{{name}}”?",

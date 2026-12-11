@@ -520,6 +520,19 @@ pub fn recent_clear(
     Ok(entries)
 }
 
+/// Removes one entry (by `path`) from the recent projects list and notifies
+/// listeners.
+#[tauri::command]
+pub fn recent_remove(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<Vec<RecentProjectEntry>, CommandError> {
+    let entries = state.recents.remove(&path).map_err(CommandError::from)?;
+    emit_recents_changed(&app, &entries);
+    Ok(entries)
+}
+
 /// Writes an autosave recovery snapshot to `AppPaths::recovery`.
 #[tauri::command]
 pub async fn recovery_save(

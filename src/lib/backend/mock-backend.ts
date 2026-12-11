@@ -1826,6 +1826,15 @@ export class MockBackend implements Backend {
     return Promise.resolve([]);
   }
 
+  removeRecent(path: string): Promise<RecentProjectEntry[]> {
+    this.recents = this.recents.filter((r) => r.path.toLowerCase() !== path.toLowerCase());
+    this.persistRecents();
+    for (const listener of this.recentsListeners) {
+      listener(this.recents.map((r) => ({ ...r })));
+    }
+    return Promise.resolve(this.recents.map((r) => ({ ...r })));
+  }
+
   onRecentsChanged(listener: (entries: RecentProjectEntry[]) => void): Promise<Unlisten> {
     this.recentsListeners.add(listener);
     return Promise.resolve(() => {

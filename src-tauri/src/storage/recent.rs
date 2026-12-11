@@ -145,6 +145,22 @@ impl RecentStore {
         save_recent_entries(&self.path, &guard)?;
         Ok(Vec::new())
     }
+
+    /// Removes the entry for `path` (if present), persists the remaining
+    /// list and returns it with fresh `exists` flags. An unknown path is a
+    /// no-op.
+    pub fn remove(&self, path: &str) -> lwh_core::Result<Vec<RecentProjectEntry>> {
+        let mut guard = self
+            .entries
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        guard.retain(|item| !same_path(&item.path, path));
+        for item in guard.iter_mut() {
+            item.exists = Path::new(&item.path).is_file();
+        }
+        save_recent_entries(&self.path, &guard)?;
+        Ok(guard.clone())
+    }
 }
 
 #[cfg(test)]
@@ -193,6 +209,63 @@ mod tests {
 
         store.clear().unwrap();
         assert!(store.list().is_empty());
+        assert!(RecentStore::load(store_path).list().is_empty());
+    }
+
+    fn store_with_three(dir: &tempfile::TempDir) -> (RecentStore, PathBuf) {
+        let store_path = dir.path().join("recent.json");
+        let store = RecentStore::load(store_path.clone());
+        for (path, title) in [
+            ("/songs/alpha.lwh", "Alpha"),
+            ("/songs/beta.lwh", "Beta"),
+            ("/songs/gamma.lwh", "Gamma"),
+        ] {
+            store
+                .record(path.into(), title.into(), "2026-12-10T08:00:00Z".into())
+                .unwrap();
+        }
+        (store, store_path)
+    }
+
+    #[test]
+    fn remove_deletes_middle_entry_and_persists() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, store_path) = store_with_three(&dir);
+        // Order is Gamma, Beta, Alpha – Beta is the middle entry.
+        let remaining = store.remove("/songs/beta.lwh").unwrap();
+        assert_eq!(remaining.len(), 2);
+        assert_eq!(remaining[0].title, "Gamma");
+        assert_eq!(remaining[1].title, "Alpha");
+
+        let reloaded = RecentStore::load(store_path);
+        assert_eq!(reloaded.list().len(), 2);
+        assert!(reloaded.list().iter().all(|item| item.title != "Beta"));
+    }
+
+    #[test]
+    fn remove_unknown_path_is_noop() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, store_path) = store_with_three(&dir);
+        let remaining = store.remove("/songs/unknown.lwh").unwrap();
+        assert_eq!(remaining.len(), 3);
+        assert_eq!(RecentStore::load(store_path).list().len(), 3);
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn remove_matches_path_case_insensitively_on_windows() {
+        let dir = tempfile::tempdir().unwrap();
+        let store_path = dir.path().join("recent.json");
+        let store = RecentStore::load(store_path.clone());
+        store
+            .record(
+                r"C:\Songs\Alpha.lwh".into(),
+                "Alpha".into(),
+                "2026-12-10T08:00:00Z".into(),
+            )
+            .unwrap();
+        let remaining = store.remove(r"c:\songs\alpha.lwh").unwrap();
+        assert!(remaining.is_empty());
         assert!(RecentStore::load(store_path).list().is_empty());
     }
 }
