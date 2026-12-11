@@ -1,11 +1,5 @@
 import { history } from '@codemirror/commands';
-import {
-  Annotation,
-  Compartment,
-  EditorSelection,
-  EditorState,
-  Transaction,
-} from '@codemirror/state';
+import { Annotation, Compartment, EditorState, Transaction } from '@codemirror/state';
 import { EditorView, keymap, placeholder, type KeyBinding } from '@codemirror/view';
 import { memo, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -39,6 +33,7 @@ import { useCommand } from '@/lib/shortcuts/command-bus';
 import { keyLabels } from '@/lib/shortcuts/format';
 import { mapTimingThroughChanges } from './cm/timing-follow';
 import { editorKeymap } from './cm/editor-keymap';
+import { duplicateLineAt, moveLineBy } from './cm/line-ops';
 import { focusSectionEditor, registerEditor } from './cm/editor-registry';
 import {
   describeCursorLine,
@@ -49,6 +44,8 @@ import {
 } from './cm/section-extensions';
 import { noteTyping } from './typing-state';
 import { WordPopover, type WordAnchor } from './WordPopover';
+
+export { duplicateLineAt, moveLineBy };
 
 /** Marks transactions that mirror store changes into the editor (no echo, no history). */
 const fromStore = Annotation.define<boolean>();
@@ -109,74 +106,8 @@ export function minimalChange(
   return { from: start, to: endFrom, insert: to.slice(start, endTo) };
 }
 
-/**
- * Swaps the 0-based `lineIndex` with its neighbour above (`direction` -1)
- * or below (1) in a single dispatch (one undo step). Selection positions on
- * either line follow their text, keeping their column; positions elsewhere
- * are untouched because the swap preserves the total length. Returns false
- * without dispatching on the first/last line. Single-line scope: with a
- * multi-line selection only the head line moves (positions on the neighbour
- * line follow that line's text down/up).
- */
-export function moveLineBy(view: EditorView, lineIndex: number, direction: -1 | 1): boolean {
-  const { state } = view;
-  const doc = state.doc;
-  const targetIndex = lineIndex + direction;
-  if (lineIndex < 0 || lineIndex >= doc.lines || targetIndex < 0 || targetIndex >= doc.lines) {
-    return false;
-  }
-  const upper = doc.line(Math.min(lineIndex, targetIndex) + 1);
-  const lower = doc.line(Math.max(lineIndex, targetIndex) + 1);
-  const swapPos = (pos: number): number => {
-    if (pos >= upper.from && pos <= upper.to) {
-      // Upper text moves below the lower text.
-      return upper.from + lower.length + 1 + (pos - upper.from);
-    }
-    if (pos > upper.to && pos <= lower.to) {
-      // Lower text moves to the top of the swapped range.
-      return upper.from + (pos - lower.from);
-    }
-    return pos;
-  };
-  const selection = EditorSelection.create(
-    state.selection.ranges.map((range) =>
-      EditorSelection.range(swapPos(range.anchor), swapPos(range.head)),
-    ),
-    state.selection.mainIndex,
-  );
-  view.dispatch({
-    changes: {
-      from: upper.from,
-      to: lower.to,
-      insert: `${lower.text}${state.lineBreak}${upper.text}`,
-    },
-    selection,
-    scrollIntoView: true,
-  });
-  return true;
-}
-
-/**
- * Inserts a copy of the 0-based `lineIndex` directly below it in a single
- * dispatch. The selection maps through the insert with assoc -1, so the
- * caret stays on the original line (VS Code behaviour) while later ranges
- * shift down. Returns false for an out-of-range line.
- */
-export function duplicateLineAt(view: EditorView, lineIndex: number): boolean {
-  const { state } = view;
-  if (lineIndex < 0 || lineIndex >= state.doc.lines) return false;
-  const line = state.doc.line(lineIndex + 1);
-  const changes = state.changes({
-    from: line.to,
-    insert: `${state.lineBreak}${line.text}`,
-  });
-  view.dispatch({
-    changes,
-    selection: state.selection.map(changes, -1),
-    scrollIntoView: true,
-  });
-  return true;
-}
+// Line operations (moveLineBy/duplicateLineAt) live in ./cm/line-ops.ts and
+// are re-exported below so the command handlers can share them without a cycle.
 
 /** True when the cursor is on the first/last visual row of the editor. */
 function onEdgeRow(view: EditorView, edge: 'first' | 'last'): boolean {

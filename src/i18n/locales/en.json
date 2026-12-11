@@ -68,7 +68,10 @@
       "selectAll": "Select All",
       "find": "Find…",
       "replace": "Replace…",
-      "wordInfo": "Show Word Details"
+      "wordInfo": "Show Word Details",
+      "moveLineUp": "Move Line Up",
+      "moveLineDown": "Move Line Down",
+      "duplicateLine": "Duplicate Line"
     },
     "view": {
       "toggleSidebar": "Toggle Sidebar",

@@ -68,6 +68,36 @@ describe('commandForEvent', () => {
     area.remove();
   });
 
+  it('routes Alt+Arrow and Mod+D to the line commands inside and outside text (S18)', () => {
+    const area = document.createElement('div');
+    const editable = document.createElement('div');
+    editable.setAttribute('contenteditable', 'true');
+    document.body.append(area, editable);
+    const duplicates = [
+      { init: { key: 'd', metaKey: true }, platform: 'macos' },
+      { init: { key: 'd', ctrlKey: true }, platform: 'windows' },
+      { init: { key: 'd', ctrlKey: true }, platform: 'linux' },
+    ] as const;
+    for (const target of [area, editable]) {
+      for (const platform of ['macos', 'windows', 'linux'] as const) {
+        const up = new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true });
+        Object.defineProperty(up, 'target', { value: target });
+        expect(commandForEvent(up, platform)).toBe('edit.moveLineUp');
+
+        const down = new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true });
+        Object.defineProperty(down, 'target', { value: target });
+        expect(commandForEvent(down, platform)).toBe('edit.moveLineDown');
+      }
+      for (const { init, platform } of duplicates) {
+        const duplicate = new KeyboardEvent('keydown', init);
+        Object.defineProperty(duplicate, 'target', { value: target });
+        expect(commandForEvent(duplicate, platform)).toBe('edit.duplicateLine');
+      }
+    }
+    area.remove();
+    editable.remove();
+  });
+
   it('leaves Home/End to text fields, editable content, selects and sliders', () => {
     // Each case: the root attached to the document + the event target inside it.
     const cases: { root: HTMLElement; target: HTMLElement }[] = [];
@@ -159,6 +189,19 @@ describe('installKeyboardShortcuts', () => {
 
     const ignored = press(document.body, { key: 's', ctrlKey: true });
     expect(ignored.defaultPrevented).toBe(false);
+    uninstall();
+  });
+
+  it('lets held Alt+Arrow and Mod+D repeat like the editor keymap (S18)', () => {
+    const uninstall = installKeyboardShortcuts(() => 'windows');
+    const move = vi.fn();
+    const duplicate = vi.fn();
+    useCommandBus.getState().register('edit.moveLineDown', { run: move });
+    useCommandBus.getState().register('edit.duplicateLine', { run: duplicate });
+    press(document.body, { key: 'ArrowDown', altKey: true, repeat: true });
+    expect(move).toHaveBeenCalledTimes(1);
+    press(document.body, { key: 'd', ctrlKey: true, repeat: true });
+    expect(duplicate).toHaveBeenCalledTimes(1);
     uninstall();
   });
 

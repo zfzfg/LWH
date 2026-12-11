@@ -1,10 +1,18 @@
+import { useSyncExternalStore } from 'react';
+import type { EditorView } from '@codemirror/view';
 import { DEFAULT_SETTINGS, SETTINGS_LIMITS } from '@/lib/backend';
 import { useCommand } from '@/lib/shortcuts/command-bus';
 import { revealSection } from '@/features/structure/StructureSidebar';
 import { useEditorUiStore } from '@/store/editorUiStore';
 import { useProjectStore } from '@/store/projectStore';
 import { updateSettings, useSetting } from '@/store/settingsStore';
-import { focusSectionEditor, focusedEditor } from './cm/editor-registry';
+import {
+  editorFor,
+  focusSectionEditor,
+  focusedEditor,
+  onEditorsChanged,
+} from './cm/editor-registry';
+import { duplicateLineAt, moveLineBy } from './cm/line-ops';
 
 const [MIN_FONT, MAX_FONT] = SETTINGS_LIMITS.editorFontSize;
 
@@ -106,6 +114,58 @@ export function useEditorCommands(): void {
       useEditorUiStore.getState().openFind('replace');
     },
     { enabled: hasSections },
+  );
+
+  // Line operations (S18): the focused editor is the target; from the menu
+  // with no editor focused, the selected section's editor is, else a no-op.
+  // While an editor is focused its CodeMirror keymap handles Alt+Arrow/Mod+D
+  // and prevents the default, so the global handler in keyboard.ts skips the
+  // press there – exactly one execution per keypress on either path.
+  // Registered here (mounted once in Workspace) rather than in useAppCommands,
+  // which must not pull the editor chunk into the start-up load (S16), and
+  // rather than per SectionEditor instance, which would fight over the single
+  // bus handler. The operations themselves live in cm/line-ops.ts (shared
+  // leaf, no cycle back to SectionEditor).
+  // Enabled exactly when a target view exists. Editor mount/unmount arrives
+  // through the registry subscription (useSyncExternalStore also re-checks
+  // the snapshot after subscribing, which covers editors that registered in
+  // the child effects running before this hook's subscription); selection
+  // changes arrive through the store read inside the snapshot.
+  const selectedSectionId = useProjectStore((s) => s.selectedSectionId);
+  const hasLineTarget = useSyncExternalStore(
+    onEditorsChanged,
+    () =>
+      focusedEditor() !== null ||
+      (selectedSectionId !== null && editorFor(selectedSectionId) !== undefined),
+    () => false,
+  );
+  const runLineCommand = (run: (view: EditorView, lineIndex: number) => boolean) => {
+    const selected = useProjectStore.getState().selectedSectionId;
+    const view = focusedEditor()?.view ?? (selected !== null ? editorFor(selected) : undefined);
+    if (!view) return;
+    const lineIndex = view.state.doc.lineAt(view.state.selection.main.head).number - 1;
+    run(view, lineIndex);
+  };
+  useCommand(
+    'edit.moveLineUp',
+    () => {
+      runLineCommand((view, line) => moveLineBy(view, line, -1));
+    },
+    { enabled: hasLineTarget },
+  );
+  useCommand(
+    'edit.moveLineDown',
+    () => {
+      runLineCommand((view, line) => moveLineBy(view, line, 1));
+    },
+    { enabled: hasLineTarget },
+  );
+  useCommand(
+    'edit.duplicateLine',
+    () => {
+      runLineCommand(duplicateLineAt);
+    },
+    { enabled: hasLineTarget },
   );
 
   const setFont = (action: 'larger' | 'smaller' | 'reset') => {

@@ -85,6 +85,16 @@ describe('ShortcutsDialog', () => {
     expect(screen.queryByText('Full Screen')).not.toBeInTheDocument();
   });
 
+  it('lists the line commands (S18)', async () => {
+    renderDialog();
+    await typeFilter('Line');
+
+    expect(screen.getByText('Move Line Up')).toBeInTheDocument();
+    expect(screen.getByText('Move Line Down')).toBeInTheDocument();
+    expect(screen.getByText('Duplicate Line')).toBeInTheDocument();
+    expect(screen.getByText('Ctrl+D')).toBeInTheDocument();
+  });
+
   it('shows the no-match text for nonsense input', async () => {
     renderDialog();
     await typeFilter('zzzzqq');

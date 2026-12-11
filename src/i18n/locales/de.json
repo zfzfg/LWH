@@ -68,7 +68,10 @@
       "selectAll": "Alles auswählen",
       "find": "Suchen…",
       "replace": "Ersetzen…",
-      "wordInfo": "Wortdetails anzeigen"
+      "wordInfo": "Wortdetails anzeigen",
+      "moveLineUp": "Zeile nach oben verschieben",
+      "moveLineDown": "Zeile nach unten verschieben",
+      "duplicateLine": "Zeile duplizieren"
     },
     "view": {
       "toggleSidebar": "Seitenleiste ein/aus",

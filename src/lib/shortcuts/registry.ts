@@ -110,6 +110,28 @@ export const COMMANDS = {
     since: 'S11',
     keys: { mac: ['F2'], other: ['F2'] },
   },
+  // Line operations (S18): keys mirror the CodeMirror keymap in SectionEditor
+  // exactly. Held-key repeats fire there (CodeMirror has no repeat guard), so
+  // all three repeat here too; otherwise the unfocused (global) path would
+  // behave differently from the focused-editor path.
+  'edit.moveLineUp': {
+    category: 'edit',
+    since: 'S18',
+    repeat: true,
+    keys: { mac: ['Alt+Up'], other: ['Alt+Up'] },
+  },
+  'edit.moveLineDown': {
+    category: 'edit',
+    since: 'S18',
+    repeat: true,
+    keys: { mac: ['Alt+Down'], other: ['Alt+Down'] },
+  },
+  'edit.duplicateLine': {
+    category: 'edit',
+    since: 'S18',
+    repeat: true,
+    keys: { mac: ['Cmd+D'], other: ['Ctrl+D'] },
+  },
   'edit.find': { category: 'edit', since: 'S07', keys: { mac: ['Cmd+F'], other: ['Ctrl+F'] } },
   'edit.replace': {
     category: 'edit',
