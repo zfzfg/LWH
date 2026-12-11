@@ -149,6 +149,7 @@ function GeneralPane() {
         <div className="flex w-full max-w-72 items-center gap-3">
           <Slider
             label={t('settings.general.uiScale')}
+            aria-describedby="settings-ui-scale-hint"
             valueText={t('units.percent', { value: liveScale })}
             min={SETTINGS_LIMITS.uiScale[0]}
             max={SETTINGS_LIMITS.uiScale[1]}
@@ -166,7 +167,9 @@ function GeneralPane() {
             {t('units.percent', { value: liveScale })}
           </span>
         </div>
-        <p className="max-w-80 text-footnote text-fg-2">{t('settings.general.uiScaleHint')}</p>
+        <p id="settings-ui-scale-hint" className="max-w-80 text-footnote text-fg-2">
+          {t('settings.general.uiScaleHint')}
+        </p>
       </Row>
 
       <Row label={t('settings.general.folders')}>
@@ -181,7 +184,9 @@ function GeneralPane() {
       </Row>
 
       <Row label={t('settings.general.videoFolder')}>
-        <p className="max-w-80 text-footnote text-fg-2">{t('settings.general.videoFolderHint')}</p>
+        <p id="settings-video-folder-hint" className="max-w-80 text-footnote text-fg-2">
+          {t('settings.general.videoFolderHint')}
+        </p>
         {videoExportDir ? (
           <p className="lwh-selectable max-w-80 font-mono text-caption break-all">
             {videoExportDir}
@@ -193,6 +198,7 @@ function GeneralPane() {
         )}
         <div className="flex flex-wrap gap-2">
           <Button
+            aria-describedby="settings-video-folder-hint"
             onClick={() => {
               void backend.pickDirectory(t('settings.general.videoFolder')).then((picked) => {
                 if (picked) save({ videoExportDir: picked });
@@ -204,6 +210,7 @@ function GeneralPane() {
           {videoExportDir && (
             <Button
               variant="secondary"
+              aria-describedby="settings-video-folder-hint"
               onClick={() => {
                 save({ videoExportDir: null });
               }}
@@ -242,13 +249,14 @@ function GeneralPane() {
             <Button
               size="sm"
               variant="secondary"
+              aria-describedby="settings-tips-reset-hint"
               onClick={() => {
                 save({ tipsEnabled: true, dismissedTips: [] });
               }}
             >
               {t('settings.general.tipsReset')}
             </Button>
-            <p className="max-w-80 text-footnote text-fg-2">
+            <p id="settings-tips-reset-hint" className="max-w-80 text-footnote text-fg-2">
               {t('settings.general.tipsResetHint')}
             </p>
           </div>
@@ -323,23 +331,27 @@ function EditorPane() {
               if (Number.isFinite(value)) save({ flowWarnPerSecond: Math.round(value) });
             }}
             label={t('settings.editor.flowWarnPerSecond')}
+            aria-describedby="settings-flow-warn-per-second-hint"
             min={SETTINGS_LIMITS.flowWarnPerSecond[0]}
             max={SETTINGS_LIMITS.flowWarnPerSecond[1]}
             step={1}
           />
-          <p className="max-w-80 text-footnote text-fg-2">
+          <p id="settings-flow-warn-per-second-hint" className="max-w-80 text-footnote text-fg-2">
             {t('settings.editor.flowWarnPerSecondHint')}
           </p>
         </div>
       </Row>
       <section
         aria-labelledby="settings-section-types-title"
+        aria-describedby="settings-sections-hint"
         className="flex flex-col gap-2 border-t border-line pt-5"
       >
         <h2 id="settings-section-types-title" className="text-headline text-fg-1">
           {t('settings.sections.title')}
         </h2>
-        <p className="max-w-[40rem] text-footnote text-fg-2">{t('settings.sections.hint')}</p>
+        <p id="settings-sections-hint" className="max-w-[40rem] text-footnote text-fg-2">
+          {t('settings.sections.hint')}
+        </p>
         <SectionTypesEditor
           value={sectionTypes}
           onChange={(next) => {
@@ -455,6 +467,7 @@ function AudioPane() {
       <Row label={t('settings.audio.outputDevice')} htmlFor="settings-audio-device">
         <Select<string>
           id="settings-audio-device"
+          aria-describedby="settings-audio-device-hint"
           value={selectValue}
           onValueChange={(next) => {
             setDeviceError(null);
@@ -472,7 +485,7 @@ function AudioPane() {
           options={options}
           className="max-w-80 min-w-56"
         />
-        <p className="max-w-80 text-footnote text-fg-2">
+        <p id="settings-audio-device-hint" className="max-w-80 text-footnote text-fg-2">
           {outputLoaded && devices.length === 0
             ? t('settings.audio.noDevices')
             : t('settings.audio.deviceHint')}
@@ -482,6 +495,7 @@ function AudioPane() {
       <Row label={t('settings.audio.inputDevice')} htmlFor="settings-audio-input-device">
         <Select<string>
           id="settings-audio-input-device"
+          aria-describedby="settings-audio-input-device-hint"
           value={selectedInputDevice ?? DEFAULT_AUDIO_DEVICE_VALUE}
           onValueChange={(next) => {
             setDeviceError(null);
@@ -499,7 +513,7 @@ function AudioPane() {
           options={inputOptions}
           className="max-w-80 min-w-56"
         />
-        <p className="max-w-80 text-footnote text-fg-2">
+        <p id="settings-audio-input-device-hint" className="max-w-80 text-footnote text-fg-2">
           {inputLoaded && inputDevices.length === 0
             ? t('settings.audio.noInputDevices')
             : t('settings.audio.inputDeviceHint')}
@@ -514,12 +528,13 @@ function AudioPane() {
               if (Number.isFinite(value)) save({ recordingOffsetMs: Math.round(value) });
             }}
             label={t('settings.audio.recordingOffset')}
+            aria-describedby="settings-recording-offset-hint"
             min={SETTINGS_LIMITS.recordingOffsetMs[0]}
             max={SETTINGS_LIMITS.recordingOffsetMs[1]}
             step={1}
             unit="ms"
           />
-          <p className="max-w-80 text-footnote text-fg-2">
+          <p id="settings-recording-offset-hint" className="max-w-80 text-footnote text-fg-2">
             {t('settings.audio.recordingOffsetHint')}
           </p>
         </div>
@@ -529,6 +544,7 @@ function AudioPane() {
         <div className="flex w-full max-w-72 items-center gap-3">
           <Slider
             label={t('settings.audio.volume')}
+            aria-describedby="settings-audio-volume-hint"
             valueText={t('units.percent', { value: liveVolume })}
             min={SETTINGS_LIMITS.audioVolume[0]}
             max={SETTINGS_LIMITS.audioVolume[1]}
@@ -549,12 +565,15 @@ function AudioPane() {
             {t('units.percent', { value: liveVolume })}
           </span>
         </div>
-        <p className="max-w-80 text-footnote text-fg-2">{t('settings.audio.volumeHint')}</p>
+        <p id="settings-audio-volume-hint" className="max-w-80 text-footnote text-fg-2">
+          {t('settings.audio.volumeHint')}
+        </p>
       </Row>
 
       <Row label={t('settings.audio.countIn')}>
         <SegmentedControl
           label={t('settings.audio.countIn')}
+          aria-describedby="settings-audio-count-in-hint"
           value={String(countInBars) as '1' | '2'}
           onValueChange={(value) => {
             save({ countInBars: Number(value) });
@@ -564,7 +583,9 @@ function AudioPane() {
             { value: '2', label: t('units.bars', { count: 2 }) },
           ]}
         />
-        <p className="max-w-80 text-footnote text-fg-2">{t('settings.audio.countInHint')}</p>
+        <p id="settings-audio-count-in-hint" className="max-w-80 text-footnote text-fg-2">
+          {t('settings.audio.countInHint')}
+        </p>
       </Row>
 
       <SaveError message={deviceError ?? error} />
