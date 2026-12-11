@@ -95,6 +95,20 @@ async function waitForBanner(page: Page) {
   await page.getByTestId('update-banner').waitFor({ timeout: 15_000 });
 }
 
+/**
+ * Editor rhyme marks settle asynchronously: the rhyme service debounces
+ * 200 ms, then the backend analysis is pushed into the CodeMirror
+ * decorations (`.cm-lwh-rhyme` spans, plus the `.cm-lwh-schema` gutter
+ * chips from the same push). The fixed 350 ms settle in `check` raced that
+ * under parallel load and some screenshots missed the highlights (round-6
+ * review). Wait for a settled mark instead; fail loudly on timeout — a
+ * silent proceed would photograph the unsettled editor, which is exactly
+ * the flake this guards against.
+ */
+async function waitForRhymes(page: Page) {
+  await page.locator('.cm-lwh-rhyme').first().waitFor({ timeout: 10_000 });
+}
+
 /** „LWH-Hilfe“ is menu-only; the mock exposes the menu action (S16). */
 async function openUserGuide(page: Page) {
   await page.waitForFunction(() => '__lwhMenu' in globalThis);
@@ -604,6 +618,14 @@ for (const kind of ['main', 'settings', 'stage'] as const) {
           await page.goto(scene.url);
           await page.locator('#root > *').first().waitFor();
           await scene.prepare?.(page);
+          // Main-window demo=1 scenes show the editor; its rhyme highlights
+          // must have settled before the screenshot (see waitForRhymes).
+          // Excluded: welcome/import (no editor) and demo=worst — its
+          // LONG_LINES end words share no tail/vowel, so the analysis
+          // legitimately yields no end-rhyme marks to wait for.
+          if (scene.window === 'main' && scene.url.includes('demo=1')) {
+            await waitForRhymes(page);
+          }
           await check(page, scene.name, size, scene.root);
           expect(errors).toEqual([]);
         });
