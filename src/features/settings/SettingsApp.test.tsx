@@ -40,6 +40,9 @@ describe('settings window', () => {
     const user = userEvent.setup();
     const backend = await renderSettings();
     await user.click(screen.getByRole('tab', { name: 'AI' }));
+    // Each pane is a top-level page of its own: its first heading is an h2
+    // (like the Editor pane's section-types heading), not an orphaned h3.
+    expect(screen.getByRole('heading', { name: 'Providers', level: 2 })).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Turn On AI Assistant' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Add Provider/ })).toBeInTheDocument();
     expect((await backend.getSettings()).settingsPane).toBe('ai');
@@ -78,6 +81,19 @@ describe('settings window', () => {
     await waitFor(async () => {
       expect((await backend.getSettings()).countAdlibs).toBe(false);
     });
+  });
+
+  it('shows keyboard focus on the tab panel', async () => {
+    const user = userEvent.setup();
+    await renderSettings();
+    const panel = screen.getByRole('tabpanel');
+    // `outline-none` (utilities layer) would override the global
+    // `:focus-visible` ring from the base layer, leaving the panel stop
+    // invisible to keyboard users.
+    expect(panel).not.toHaveClass('outline-none');
+    screen.getByRole('tab', { name: 'General' }).focus();
+    await user.keyboard('{Tab}');
+    expect(panel).toHaveFocus();
   });
 
   it('closes with Escape', async () => {
@@ -283,10 +299,188 @@ describe('settings window', () => {
     );
     await user.click(await screen.findByRole('button', { name: 'Load Models' }));
     expect(await screen.findByText(/models detected/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'demo-model-a' }));
+    await user.click(screen.getByRole('option', { name: 'demo-model-a' }));
     await waitFor(async () => {
       expect((await backend.getSettings()).aiProviders[0]?.model).toBe('demo-model-a');
     });
+  });
+
+  it('operates the detected model list with arrow keys from one tab stop', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({
+        window: 'settings',
+        settings: {
+          settingsPane: 'ai',
+          aiEnabled: true,
+          aiProviders: [
+            {
+              id: 'p1',
+              kind: 'openaiCompatible',
+              name: 'Local',
+              baseUrl: 'http://localhost:11434/v1',
+              model: '',
+              temperature: 0.7,
+            },
+          ],
+          aiDefaultProviderId: 'p1',
+        },
+      }),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Load Models' }));
+    const list = await screen.findByRole('listbox', { name: 'Detected models' });
+    const options = within(list).getAllByRole('option');
+    expect(options).toHaveLength(2);
+    // One tab stop for the whole list; arrow keys move within it.
+    expect(options[0]).toHaveAttribute('tabindex', '0');
+    expect(options[1]).toHaveAttribute('tabindex', '-1');
+    expect(options[0]).toHaveAttribute('aria-selected', 'false');
+    options[0]?.focus();
+    await user.keyboard('{ArrowDown}');
+    expect(options[1]).toHaveFocus();
+    await user.keyboard('{Enter}');
+    await waitFor(async () => {
+      expect((await backend.getSettings()).aiProviders[0]?.model).toBe('demo-model-b');
+    });
+    expect(options[1]).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('keeps focus in provider draft fields on Enter and reverts on Escape instead of closing', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({
+        window: 'settings',
+        settings: {
+          settingsPane: 'ai',
+          aiEnabled: true,
+          aiProviders: [
+            {
+              id: 'p1',
+              kind: 'openaiCompatible',
+              name: 'Local',
+              baseUrl: 'http://localhost:11434/v1',
+              model: '',
+              temperature: 0.7,
+            },
+          ],
+          aiDefaultProviderId: 'p1',
+        },
+      }),
+    );
+    const urlInput = await screen.findByLabelText('Base URL');
+    await user.clear(urlInput);
+    await user.type(urlInput, 'http://localhost:1234/v1');
+    await user.keyboard('{Enter}');
+    // Enter commits but must not drop keyboard focus to the document body.
+    expect(urlInput).toHaveFocus();
+    await waitFor(async () => {
+      expect((await backend.getSettings()).aiProviders[0]?.baseUrl).toBe(
+        'http://localhost:1234/v1',
+      );
+    });
+    // Escape while editing restores the saved value instead of closing the
+    // whole settings window (like the combobox and number field do).
+    await user.clear(urlInput);
+    await user.type(urlInput, 'http://localhost:9999/v1');
+    await user.keyboard('{Escape}');
+    expect(urlInput).toHaveValue('http://localhost:1234/v1');
+    expect(urlInput).toHaveFocus();
+    expect(backend.calls).not.toContain('closeWindow');
+  });
+
+  it('keeps focus in a section name field on Enter', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({ window: 'settings', settings: { settingsPane: 'editor' } }),
+    );
+    const name = screen.getByRole('textbox', { name: 'Name for Hook' });
+    await user.type(name, 'Refrain{Enter}');
+    expect(name).toHaveFocus();
+    await waitFor(async () => {
+      expect((await backend.getSettings()).sectionTypes.hook.label).toBe('Refrain');
+    });
+  });
+
+  it('keeps focus on Load Models while loading and explains the waiting Test button', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({
+        window: 'settings',
+        settings: {
+          settingsPane: 'ai',
+          aiEnabled: true,
+          aiProviders: [
+            {
+              id: 'p1',
+              kind: 'openaiCompatible',
+              name: 'Local',
+              baseUrl: 'http://localhost:11434/v1',
+              model: '',
+              temperature: 0.7,
+            },
+          ],
+          aiDefaultProviderId: 'p1',
+        },
+      }),
+    );
+    let resolveModels:
+      ((list: Awaited<ReturnType<MockBackend['aiListModels']>>) => void) | undefined;
+    vi.spyOn(backend, 'aiListModels').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveModels = resolve;
+        }),
+    );
+    const load = await screen.findByRole('button', { name: 'Load Models' });
+    const clicking = user.click(load);
+    await waitFor(() => {
+      expect(load).toHaveAttribute('aria-disabled', 'true');
+    });
+    // Activating the button must not drop keyboard focus to the body.
+    expect(load).toHaveFocus();
+    const test = screen.getByRole('button', { name: 'Test Connection' });
+    expect(test).toHaveAttribute('aria-disabled', 'true');
+    expect(test).toHaveAccessibleDescription(/Wait for the model list/);
+    await user.click(test);
+    resolveModels?.(['demo-model-a']);
+    await clicking;
+    expect(await screen.findByText(/1 models loaded/)).toBeInTheDocument();
+    expect(screen.queryByText(/Connection works/)).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(load).not.toHaveAttribute('aria-disabled', 'true');
+    });
+  });
+
+  it('keeps focus on Check Now while the update check runs', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({
+        window: 'settings',
+        update: 'available',
+        settings: { settingsPane: 'updates' },
+      }),
+    );
+    let resolveCheck:
+      ((result: Awaited<ReturnType<MockBackend['updateCheck']>>) => void) | undefined;
+    vi.spyOn(backend, 'updateCheck').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveCheck = resolve;
+        }),
+    );
+    const button = screen.getByRole('button', { name: 'Check Now' });
+    const clicking = user.click(button);
+    await waitFor(() => {
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+    });
+    expect(button).toHaveFocus();
+    resolveCheck?.({ status: 'upToDate', currentVersion: '1.1.0', update: null });
+    await clicking;
+    await waitFor(() => {
+      expect(screen.queryByText(/Checking for updates/)).not.toBeInTheDocument();
+      expect(button).not.toHaveAttribute('aria-disabled', 'true');
+    });
+    expect(button).toHaveFocus();
   });
 
   it('removing a provider also deletes its stored key (S13b)', async () => {
@@ -328,10 +522,15 @@ describe('precise analysis (ML) settings (S14)', () => {
   it('is off by default and shows size, license note and model choice', async () => {
     await renderSettings(new MockBackend({ ...audioPane, mlDownloadStepMs: 0 }));
     const toggle = await screen.findByRole('switch', { name: 'Use Precise Analysis' });
+    expect(screen.getByRole('heading', { name: 'Precise Analysis', level: 2 })).toBeInTheDocument();
     expect(toggle).toHaveAttribute('aria-checked', 'false');
     expect(toggle).toBeEnabled();
-    expect(await screen.findByRole('button', { name: 'Download (10.6 MB)' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Download (83.2 MB)' })).toBeEnabled();
+    expect(
+      await screen.findByRole('button', { name: 'Download (10.6 MB) – Beat This! small0' }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole('button', { name: 'Download (83.2 MB) – Beat This! final0' }),
+    ).toBeEnabled();
     expect(screen.getByText(/limited Creative Commons licenses/)).toBeInTheDocument();
     expect(screen.getByText(/SHA-256 checksum/)).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'final0 · Accurate' })).toBeInTheDocument();
@@ -340,24 +539,32 @@ describe('precise analysis (ML) settings (S14)', () => {
   it('downloads with determinate progress, then allows removing again', async () => {
     const user = userEvent.setup();
     const backend = await renderSettings(new MockBackend({ ...audioPane, mlDownloadStepMs: 5 }));
-    await user.click(await screen.findByRole('button', { name: 'Download (10.6 MB)' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Download (10.6 MB) – Beat This! small0' }),
+    );
     expect(
       await screen.findByRole('progressbar', { name: 'Downloading Beat This! small0' }),
     ).toBeInTheDocument();
-    const remove = await screen.findByRole('button', { name: 'Remove' });
+    const remove = await screen.findByRole('button', { name: 'Remove – Beat This! small0' });
     expect(backend.calls).toContain('mlInstallModel:small0');
     expect((await backend.mlStatus()).models[0]?.installed).toBe(true);
     await user.click(remove);
-    expect(await screen.findByRole('button', { name: 'Download (10.6 MB)' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: 'Download (10.6 MB) – Beat This! small0' }),
+    ).toBeInTheDocument();
     expect((await backend.mlStatus()).models[0]?.installed).toBe(false);
   });
 
   it('cancels a running download without an error message', async () => {
     const user = userEvent.setup();
     const backend = await renderSettings(new MockBackend({ ...audioPane, mlDownloadStepMs: 40 }));
-    await user.click(await screen.findByRole('button', { name: 'Download (83.2 MB)' }));
-    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
-    expect(await screen.findByRole('button', { name: 'Download (83.2 MB)' })).toBeInTheDocument();
+    await user.click(
+      await screen.findByRole('button', { name: 'Download (83.2 MB) – Beat This! final0' }),
+    );
+    await user.click(await screen.findByRole('button', { name: 'Cancel – Beat This! final0' }));
+    expect(
+      await screen.findByRole('button', { name: 'Download (83.2 MB) – Beat This! final0' }),
+    ).toBeInTheDocument();
     expect(backend.calls).toContain('mlCancelInstall:final0');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect((await backend.mlStatus()).models[1]?.installed).toBe(false);
@@ -368,7 +575,9 @@ describe('precise analysis (ML) settings (S14)', () => {
     await renderSettings(
       new MockBackend({ ...audioPane, mlDownloadStepMs: 0, mlDownloadError: 'mlChecksumMismatch' }),
     );
-    await user.click(await screen.findByRole('button', { name: 'Download (10.6 MB)' }));
+    await user.click(
+      await screen.findByRole('button', { name: 'Download (10.6 MB) – Beat This! small0' }),
+    );
     expect(await screen.findByRole('alert')).toHaveTextContent(/checksum mismatch/);
   });
 
@@ -391,8 +600,13 @@ describe('precise analysis (ML) settings (S14)', () => {
   it('shows a disabled, explained state in builds without the ml feature', async () => {
     await renderSettings(new MockBackend({ ...audioPane, mlSupported: false }));
     expect(await screen.findByText(/does not include the ML analysis/)).toBeInTheDocument();
-    expect(screen.getByRole('switch', { name: 'Use Precise Analysis' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Download (10.6 MB)' })).toBeDisabled();
+    const toggle = screen.getByRole('switch', { name: 'Use Precise Analysis' });
+    expect(toggle).toBeDisabled();
+    // The disabled reason must reach assistive tech, not only sighted users.
+    expect(toggle).toHaveAccessibleDescription(/does not include the ML analysis/);
+    const download = screen.getByRole('button', { name: 'Download (10.6 MB) – Beat This! small0' });
+    expect(download).toBeDisabled();
+    expect(download).toHaveAccessibleDescription(/does not include the ML analysis/);
     expect(screen.getByRole('radio', { name: 'small0 · Fast' })).toBeDisabled();
   });
 
@@ -426,6 +640,44 @@ describe('precise analysis (ML) settings (S14)', () => {
     });
   });
 
+  it('announces the section-name editing hint', async () => {
+    await renderSettings(
+      new MockBackend({ window: 'settings', settings: { settingsPane: 'editor' } }),
+    );
+    const name = screen.getByRole('textbox', { name: 'Name for Hook' });
+    // The Enter/Esc commit behaviour was only in a `title` tooltip, which
+    // keyboard and screen-reader users never reach; it must be a real
+    // description so it is announced with the field.
+    const hintId = name.getAttribute('aria-describedby');
+    expect(hintId).toBeTruthy();
+    expect(document.getElementById(hintId ?? '')).toHaveTextContent(/Esc restores/);
+    expect(name).toHaveAccessibleDescription(/Esc restores/);
+  });
+
+  it('moves in the colour radio group with arrow keys and selects on the move', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({ window: 'settings', settings: { settingsPane: 'editor' } }),
+    );
+    await user.click(screen.getByRole('button', { name: /^Color for Hook/ }));
+    // Opening lands on the selected colour (Amber = Hook default), not the
+    // first swatch; arrows move focus and selection together (APG radios).
+    const amber = await screen.findByRole('radio', { name: 'Amber' });
+    expect(amber).toHaveAttribute('aria-checked', 'true');
+    expect(amber).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    const rose = screen.getByRole('radio', { name: 'Rose' });
+    expect(rose).toHaveAttribute('aria-checked', 'true');
+    expect(rose).toHaveFocus();
+    await waitFor(async () => {
+      expect((await backend.getSettings()).sectionTypes.hook.color).toBe('rose');
+    });
+    // Arrow selection keeps the picker open; Escape closes it.
+    expect(screen.getByRole('radio', { name: 'Teal' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('radio', { name: 'Teal' })).not.toBeInTheDocument();
+  });
+
   it('checks for updates in the Updates pane and shows the notes (S15)', async () => {
     const user = userEvent.setup();
     const backend = await renderSettings(
@@ -438,7 +690,12 @@ describe('precise analysis (ML) settings (S14)', () => {
     expect(screen.getByRole('switch', { name: 'Check at Startup' })).toBeChecked();
     await user.click(screen.getByRole('button', { name: 'Check Now' }));
     expect(await screen.findByText(/is available\. Click “Update Now”/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'View Changes' }));
+    const toggle = screen.getByRole('button', { name: 'View Changes' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAttribute('aria-controls', 'settings-updates-notes');
+    expect(document.getElementById('settings-updates-notes')).toBeInTheDocument();
     expect(await screen.findAllByRole('heading', { name: /^Version / })).toHaveLength(2);
     expect(backend.calls).toContain('updateCheck');
   });

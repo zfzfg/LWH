@@ -660,14 +660,17 @@ function PreciseAnalysisSection() {
       className="flex flex-col gap-4 border-t border-line pt-5"
     >
       <div className="flex flex-col gap-1.5">
-        <h3 id="settings-ml-heading" className="text-headline text-fg-1">
+        <h2 id="settings-ml-heading" className="text-headline text-fg-1">
           {t('settings.audio.ml.heading')}
-        </h3>
+        </h2>
         <p className="max-w-xl text-footnote text-fg-2">{t('settings.audio.ml.intro')}</p>
       </div>
 
       {status && !supported && (
-        <p className="max-w-xl rounded-panel bg-fill-subtle p-3 text-footnote text-fg-2">
+        <p
+          id="settings-ml-unsupported"
+          className="max-w-xl rounded-panel bg-fill-subtle p-3 text-footnote text-fg-2"
+        >
           {t('settings.audio.ml.unsupported')}
         </p>
       )}
@@ -678,7 +681,7 @@ function PreciseAnalysisSection() {
             id="settings-ml-enabled"
             checked={enabled && supported}
             disabled={!supported}
-            aria-describedby="settings-ml-enabled-hint"
+            aria-describedby={supported ? 'settings-ml-enabled-hint' : 'settings-ml-unsupported'}
             onCheckedChange={(checked) => {
               save({ mlAnalysisEnabled: checked });
             }}
@@ -762,6 +765,7 @@ function PreciseAnalysisSection() {
                     </div>
                     <Button
                       size="sm"
+                      aria-label={t('settings.audio.ml.cancelNamed', { name })}
                       onClick={() => {
                         void backend.mlCancelInstall(model.variant);
                       }}
@@ -775,6 +779,7 @@ function PreciseAnalysisSection() {
                       <Button
                         size="sm"
                         variant="destructive"
+                        aria-label={t('settings.audio.ml.removeNamed', { name })}
                         onClick={() => {
                           void backend
                             .mlRemoveModel(model.variant)
@@ -794,6 +799,11 @@ function PreciseAnalysisSection() {
                       <Button
                         size="sm"
                         disabled={!supported}
+                        aria-label={t('settings.audio.ml.installNamed', {
+                          name,
+                          size: megabytes(model.bytes),
+                        })}
+                        aria-describedby={supported ? undefined : 'settings-ml-unsupported'}
                         onClick={() => {
                           install(model.variant, model.bytes);
                         }}
@@ -861,9 +871,14 @@ function DraftInput({
       }}
       onKeyDown={(event) => {
         if (event.key === 'Enter') {
+          // Commit in place: blurring here would drop keyboard focus to the
+          // document body, so the field keeps focus like the number field.
           event.preventDefault();
           if (draft !== value) onCommit(draft);
-          (event.target as HTMLInputElement).blur();
+        } else if (event.key === 'Escape' && draft !== value) {
+          // Esc restores the saved value instead of closing the window.
+          event.preventDefault();
+          setDraft(value);
         }
       }}
     />
@@ -1043,8 +1058,9 @@ function ProviderRow({
             <Button
               size="sm"
               className="shrink-0"
-              disabled={loadingModels}
+              aria-disabled={loadingModels || undefined}
               onClick={() => {
+                if (loadingModels) return;
                 void handleLoadModels();
               }}
             >
@@ -1057,14 +1073,57 @@ function ProviderRow({
                 {t('settings.ai.modelsDetected', { count: models.length })}
               </span>
               <ul
+                role="listbox"
                 aria-label={t('settings.ai.detectedModels')}
+                onKeyDown={(event) => {
+                  // One tab stop for the list; arrows move inside it (the
+                  // combobox above follows the same pattern). Enter/Space on
+                  // the focused option picks it through its click handler.
+                  if (
+                    event.key !== 'ArrowDown' &&
+                    event.key !== 'ArrowUp' &&
+                    event.key !== 'Home' &&
+                    event.key !== 'End'
+                  ) {
+                    return;
+                  }
+                  const options = Array.from(
+                    event.currentTarget.querySelectorAll<HTMLElement>('[role="option"]'),
+                  );
+                  const current = options.indexOf(document.activeElement as HTMLElement);
+                  if (current < 0) return;
+                  event.preventDefault();
+                  const next =
+                    event.key === 'ArrowDown'
+                      ? Math.min(options.length - 1, current + 1)
+                      : event.key === 'ArrowUp'
+                        ? Math.max(0, current - 1)
+                        : event.key === 'Home'
+                          ? 0
+                          : options.length - 1;
+                  options[next]?.focus();
+                }}
                 className="flex max-h-36 w-full flex-col gap-0.5 overflow-auto rounded-panel border border-line bg-raised p-1"
               >
-                {models.map((model) => (
-                  <li key={model}>
+                {models.map((model, index) => (
+                  <li key={model} role="presentation">
                     <button
                       type="button"
-                      aria-current={model === provider.model || undefined}
+                      role="option"
+                      aria-selected={model === provider.model}
+                      tabIndex={index === Math.max(0, models.indexOf(provider.model)) ? 0 : -1}
+                      onFocus={(event) => {
+                        // Keep the single tab stop on the focused option.
+                        event.currentTarget
+                          .closest('[role="listbox"]')
+                          ?.querySelectorAll('[role="option"]')
+                          .forEach((option) => {
+                            option.setAttribute(
+                              'tabindex',
+                              option === event.currentTarget ? '0' : '-1',
+                            );
+                          });
+                      }}
                       onClick={() => {
                         onUpdate({ model });
                       }}
@@ -1185,13 +1244,20 @@ function ProviderRow({
       <div className="flex flex-wrap items-center gap-1">
         <Button
           size="sm"
-          disabled={loadingModels}
+          aria-disabled={loadingModels || undefined}
+          aria-describedby={loadingModels ? `ai-test-hint-${provider.id}` : undefined}
           onClick={() => {
+            if (loadingModels) return;
             void handleTest();
           }}
         >
           {t('settings.ai.test')}
         </Button>
+        {loadingModels && (
+          <span id={`ai-test-hint-${provider.id}`} className="sr-only">
+            {t('settings.ai.testWaitHint')}
+          </span>
+        )}
         {!isDefault && (
           <Button size="sm" variant="ghost" onClick={onMakeDefault}>
             {t('settings.ai.makeDefault')}
@@ -1356,7 +1422,7 @@ function AiPane() {
       <p className="max-w-xl text-footnote text-fg-2">{t('settings.ai.privacy')}</p>
 
       <div className="flex flex-col gap-3">
-        <h3 className="text-headline text-fg-1">{t('settings.ai.providers')}</h3>
+        <h2 className="text-headline text-fg-1">{t('settings.ai.providers')}</h2>
         {/* The template picker has its own caption – next to the heading it read
             as the provider currently in use (S14e). */}
         <div className="flex flex-wrap items-center gap-2">
@@ -1535,19 +1601,22 @@ export function SettingsApp() {
         {/* Centered column: wide windows get a readable width instead of a
             narrow strip at the left edge or lines stretched edge to edge. */}
         <div className="mx-auto w-full max-w-4xl px-5 py-6 sm:px-7">
-          <TabsPrimitive.Content value="general" className="outline-none">
+          {/* No `outline-none` here: it sits in the utilities layer and would
+              override the global `:focus-visible` ring (base layer), leaving
+              the Radix tab panel (tabIndex 0) without visible focus. */}
+          <TabsPrimitive.Content value="general">
             <GeneralPane />
           </TabsPrimitive.Content>
-          <TabsPrimitive.Content value="editor" className="outline-none">
+          <TabsPrimitive.Content value="editor">
             <EditorPane />
           </TabsPrimitive.Content>
-          <TabsPrimitive.Content value="audio" className="outline-none">
+          <TabsPrimitive.Content value="audio">
             <AudioPane />
           </TabsPrimitive.Content>
-          <TabsPrimitive.Content value="ai" className="outline-none">
+          <TabsPrimitive.Content value="ai">
             <AiPane />
           </TabsPrimitive.Content>
-          <TabsPrimitive.Content value="updates" className="outline-none">
+          <TabsPrimitive.Content value="updates">
             <UpdatesPane />
           </TabsPrimitive.Content>
         </div>
