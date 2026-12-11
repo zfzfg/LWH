@@ -203,7 +203,10 @@
     "resetFilters": "Filter zurücksetzen",
     "matched_one": "{{value}}-silbig",
     "matched_other": "{{value}}-silbig",
-    "synonyms": "Synonyme"
+    "synonyms": "Synonyme",
+    "copyWord": "{{word}} in Zwischenablage kopieren",
+    "copied": "In Zwischenablage kopiert",
+    "copyFailed": "Kopieren in Zwischenablage fehlgeschlagen."
   },
   "aiTab": {
     "setupHint": "Richte einen Anbieter mit deinem eigenen Schlüssel ein – ohne KI funktioniert LWH vollständig.",

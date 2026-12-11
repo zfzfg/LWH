@@ -1,4 +1,4 @@
-import { Pin, PinOff } from 'lucide-react';
+import { Copy, Pin, PinOff } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
@@ -6,8 +6,10 @@ import { IconButton } from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
 import { ScrollArea } from '@/components/ui/ScrollArea';
 import { Select } from '@/components/ui/Select';
+import { toast } from '@/components/ui/Toaster';
 import { useBackend } from '@/lib/backend';
 import type { RhymeKind, RhymeSuggestion } from '@/lib/backend/types';
+import { errorForLog } from '@/lib/errors';
 import { cn } from '@/lib/utils/cn';
 import {
   focusedEditor,
@@ -139,6 +141,16 @@ export function RhymesTab() {
       return;
     }
     insertAtCursor(focused?.sectionId ?? target?.sectionId ?? null, text);
+  };
+
+  const copyText = async (text: string) => {
+    try {
+      await globalThis.navigator.clipboard.writeText(text);
+      toast.success(t('rhymesTab.copied'));
+    } catch (error) {
+      backend.log('error', `clipboard copy failed: ${errorForLog(error)}`);
+      toast.error(t('rhymesTab.copyFailed'));
+    }
   };
 
   const toggleKind = (kind: RhymeKind) => {
@@ -288,30 +300,43 @@ export function RhymesTab() {
                 {t('shell.editor.syllables', { count })}
               </h3>
               <ul className="flex flex-col">
-                {candidates.map((candidate) => (
-                  <li key={`${candidate.word}-${candidate.kind}`}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        replaceWith(displayCandidate(candidate));
-                      }}
-                      className="lwh-press flex w-full items-center gap-2 rounded-control px-2 py-1 text-left text-body text-fg-1 hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-ink"
+                {candidates.map((candidate) => {
+                  const display = displayCandidate(candidate);
+                  return (
+                    <li
+                      key={`${candidate.word}-${candidate.kind}`}
+                      className="flex items-center gap-1"
                     >
-                      <span className="min-w-0 flex-1 truncate font-lyrics">
-                        {displayCandidate(candidate)}
-                      </span>
-                      {candidate.matchedSyllables >= 2 && (
-                        <span className="shrink-0 text-caption text-fg-3">
-                          {t('rhymesTab.matched', {
-                            count: candidate.matchedSyllables,
-                            value: number(candidate.matchedSyllables),
-                          })}
-                        </span>
-                      )}
-                      <KindBadge kind={candidate.kind} />
-                    </button>
-                  </li>
-                ))}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          replaceWith(display);
+                        }}
+                        className="lwh-press flex min-w-0 flex-1 items-center gap-2 rounded-control px-2 py-1 text-left text-body text-fg-1 hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-ink"
+                      >
+                        <span className="min-w-0 flex-1 truncate font-lyrics">{display}</span>
+                        {candidate.matchedSyllables >= 2 && (
+                          <span className="shrink-0 text-caption text-fg-3">
+                            {t('rhymesTab.matched', {
+                              count: candidate.matchedSyllables,
+                              value: number(candidate.matchedSyllables),
+                            })}
+                          </span>
+                        )}
+                        <KindBadge kind={candidate.kind} />
+                      </button>
+                      <IconButton
+                        size="sm"
+                        label={t('rhymesTab.copyWord', { word: display })}
+                        icon={<Copy aria-hidden />}
+                        className="shrink-0 text-fg-3 hover:text-fg-1 focus-visible:outline-2 focus-visible:outline-ink"
+                        onClick={() => {
+                          void copyText(display);
+                        }}
+                      />
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           ))}
@@ -322,16 +347,25 @@ export function RhymesTab() {
               </h3>
               <ul className="flex flex-col">
                 {synonyms.map((word) => (
-                  <li key={word}>
+                  <li key={word} className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => {
                         replaceWith(word);
                       }}
-                      className="lwh-press flex w-full items-center gap-2 rounded-control px-2 py-1 text-left text-body text-fg-1 hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-ink"
+                      className="lwh-press flex min-w-0 flex-1 items-center gap-2 rounded-control px-2 py-1 text-left text-body text-fg-1 hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-ink"
                     >
                       <span className="min-w-0 flex-1 truncate font-lyrics">{word}</span>
                     </button>
+                    <IconButton
+                      size="sm"
+                      label={t('rhymesTab.copyWord', { word })}
+                      icon={<Copy aria-hidden />}
+                      className="shrink-0 text-fg-3 hover:text-fg-1 focus-visible:outline-2 focus-visible:outline-ink"
+                      onClick={() => {
+                        void copyText(word);
+                      }}
+                    />
                   </li>
                 ))}
               </ul>

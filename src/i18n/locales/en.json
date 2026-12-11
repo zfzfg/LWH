@@ -203,7 +203,10 @@
     "resetFilters": "Reset the filters",
     "matched_one": "{{value}}-syllable",
     "matched_other": "{{value}}-syllable",
-    "synonyms": "Synonyms"
+    "synonyms": "Synonyms",
+    "copyWord": "Copy {{word}} to the clipboard",
+    "copied": "Copied to clipboard",
+    "copyFailed": "Copying to the clipboard failed."
   },
   "aiTab": {
     "setupHint": "Set up a provider with your own key – LWH works fully without AI.",
