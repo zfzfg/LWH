@@ -471,6 +471,10 @@ test('AI tab generates and inserts a demo suggestion (S12)', async ({ page }) =>
   await page.getByRole('button', { name: /Next Line|Nächste Zeile/ }).click();
   const insertButtons = page.getByRole('button', { name: /Insert:|Einfügen:/ });
   await expect(insertButtons.first()).toBeVisible();
+  // Insert needs a registered editor view; under parallel load the lazy
+  // editor chunk can lag behind the (mock) suggestions, and a click before
+  // registration silently no-ops. Wait for the first editor to mount.
+  await expect(page.locator('[data-section-editor] .cm-content').first()).toBeVisible();
   await page.screenshot(shot('ai-tab'));
   await insertButtons.first().click();
   await expect(page.getByText(/Suggestion inserted|Vorschlag eingefügt/)).toBeVisible();
