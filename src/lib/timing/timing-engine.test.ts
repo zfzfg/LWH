@@ -142,7 +142,7 @@ describe('activeLineIndex', () => {
     for (const bpm of [Number.POSITIVE_INFINITY, Number.NaN, 0, -120]) {
       const broken: Grid = { ...constantGrid, bpm };
       expect(buildTimingMap(broken, sections).lines).toEqual([]);
-      expect(sectionTimedLines(broken, sections[1] as Section)).toEqual([]);
+      expect(sectionTimedLines(broken, section('v', 2, 4, 'a\nb'))).toEqual([]);
     }
   });
 
