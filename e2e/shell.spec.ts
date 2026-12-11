@@ -461,7 +461,9 @@ test('export preview, dirty state, unsaved prompt and welcome recovery (S09)', a
     ),
   ).toBeVisible();
   await page.screenshot(shot('welcome-recovery'));
-  await page.getByRole('button', { name: /^(Restore|Wiederherstellen)$/ }).click();
+  await page
+    .getByRole('button', { name: /Restore.*Wiederhergestellt|Wiederhergestellt.*wiederherstellen/ })
+    .click();
   await expect(page.getByRole('heading', { name: 'Wiederhergestellt', level: 1 })).toBeVisible();
   expect(errors).toEqual([]);
 });
