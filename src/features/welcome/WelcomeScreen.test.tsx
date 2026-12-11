@@ -180,4 +180,21 @@ describe('WelcomeScreen', () => {
     expect(screen.queryByText('Good to Know')).not.toBeInTheDocument();
     expect(screen.getByText('Start with a Beat')).toBeInTheDocument();
   });
+
+  it('shows the demo button as a secondary button that opens the demo project', async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend();
+    renderWelcome(backend);
+
+    const demoButton = screen.getByRole('button', { name: 'View Demo Project' });
+    expect(demoButton).toBeInTheDocument();
+    // Secondary affordance (border + raised background), not ghost-only text.
+    expect(demoButton.className).toContain('border-line-strong');
+    expect(demoButton.className).toContain('bg-raised');
+
+    await user.click(demoButton);
+    await waitFor(() => {
+      expect(useProjectStore.getState().project).not.toBeNull();
+    });
+  });
 });
