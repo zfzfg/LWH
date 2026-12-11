@@ -75,6 +75,21 @@ wird beim Release zu den Release-Notes auf GitHub und im Update-Hinweis der App
 - **Wort-Popover:** Nach fehlgeschlagener Aussprache-Suche gibt es einen
   „Wiederholen“-Button; der Aussprachedialog öffnet erst nach
   erfolgreichem Laden, sodass sich keine leeren Einträge speichern lassen.
+- **Wort-Popover:** Hat ein Wort keine Aussprache, zeigt das Popover jetzt
+  „nicht gefunden“ statt endlos zu laden – und „Aussprache anpassen“ öffnet
+  dann den Dialog zum Eintragen einer eigenen Aussprache, statt gesperrt zu
+  bleiben.
+- **Struktur-Sidebar:** Pfeiltasten- und Home/End-Navigation springen jetzt
+  zur tatsächlich sichtbaren Zeile, auch während eine andere Zeile umbenannt
+  wird (vorher um eine Zeile versetzt).
+- **Startbildschirm:** Fehlende Projekte in der Liste der zuletzt
+  geöffneten Projekte werden nicht mehr als öffnbarer Button gezeigt,
+  sondern als ausgegraute Zeile mit „Fehlt“-Badge; bei mehreren
+  Wiederherstellungs-Einträgen wird die Zahl der älteren Einträge angezeigt.
+- **Timeline:** Sektions- und Take-Namen werden bei sehr schmalen Blöcken
+  (z. B. bei 200 % UI-Skala) nicht mehr auf einen Buchstaben gekürzt, sondern
+  ausgeblendet; der volle Name steht in der Block-Beschriftung und im
+  Tooltip.
 
 ## [1.1.0] - 2026-12-11
 
