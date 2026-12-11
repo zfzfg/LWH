@@ -127,9 +127,13 @@ function TakeLane({
             <TakeWaveform peaks={peaks} audible={audible} themeEpoch={themeEpoch} />
           ) : null}
         </span>
-        <span className="absolute top-1/2 left-1 max-w-[calc(100%-8px)] -translate-y-1/2 truncate rounded-[3px] bg-surface/80 px-1 text-footnote whitespace-nowrap text-fg-1">
-          {missing ? `${take.name} · ${t('takes.missingShort')}` : take.name}
-        </span>
+        {/* Below ~48 px the name truncates to a letter or two (seen at minimum
+            zoom); the waveform clip keeps its aria-label and title. */}
+        {blockWidth >= 48 ? (
+          <span className="absolute top-1/2 left-1 max-w-[calc(100%-8px)] -translate-y-1/2 truncate rounded-[3px] bg-surface/80 px-1 text-footnote whitespace-nowrap text-fg-1">
+            {missing ? `${take.name} · ${t('takes.missingShort')}` : take.name}
+          </span>
+        ) : null}
       </button>
     </div>
   );
