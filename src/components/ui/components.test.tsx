@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
+import { Button, buttonVariants } from './Button';
 import { IconButton } from './IconButton';
 import { Input } from './Input';
 import { NumberField } from './NumberField';
@@ -10,6 +11,66 @@ import { SegmentedControl } from './SegmentedControl';
 import { Select } from './Select';
 import { Slider } from './Slider';
 import { TooltipProvider } from './Tooltip';
+
+describe('Button', () => {
+  it('guards hover and active styling against aria-disabled in every variant', () => {
+    expect(buttonVariants({ variant: 'primary' })).toContain(
+      'enabled:not-aria-disabled:hover:bg-ink-hover',
+    );
+    expect(buttonVariants({ variant: 'primary' })).not.toContain('enabled:hover:');
+
+    for (const variant of ['secondary', 'ghost', 'destructive'] as const) {
+      const classes = buttonVariants({ variant });
+      expect(classes).toContain('enabled:not-aria-disabled:hover:bg-fill-hover');
+      expect(classes).toContain('enabled:not-aria-disabled:active:bg-fill-pressed');
+      expect(classes).not.toContain('enabled:hover:');
+      expect(classes).not.toContain('enabled:active:');
+    }
+  });
+
+  it('keeps the guarded classes on a busy (aria-disabled) button without the unguarded ones', () => {
+    render(<Button aria-disabled={true}>Busy</Button>);
+    const button = screen.getByRole('button', { name: 'Busy' });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button.className).toContain('enabled:not-aria-disabled:hover:bg-fill-hover');
+    expect(button.className).toContain('enabled:not-aria-disabled:active:bg-fill-pressed');
+    expect(button.className).not.toContain('enabled:hover:');
+    expect(button.className).not.toContain('enabled:active:');
+    expect(button.className).toContain('aria-disabled:opacity-45');
+  });
+
+  it('applies the guard through the asChild/Slot path', () => {
+    const { container } = render(
+      <Button asChild aria-disabled={true}>
+        <span>Slot busy</span>
+      </Button>,
+    );
+    const element = container.firstElementChild;
+    expect(element).toHaveAttribute('aria-disabled', 'true');
+    expect(element?.className).toContain('enabled:not-aria-disabled:hover:bg-fill-hover');
+    expect(element?.className).not.toContain('enabled:hover:');
+  });
+
+  it('keeps the loading spinner inside the slotted element', () => {
+    const { container } = render(
+      <Button asChild loading>
+        <span>Loading slot</span>
+      </Button>,
+    );
+    const element = container.firstElementChild;
+    expect(element).toHaveAttribute('aria-busy', 'true');
+    expect(element).toHaveTextContent('Loading slot');
+    expect(element?.querySelector('svg.animate-spin')).not.toBeNull();
+  });
+
+  it('keeps real-disabled opacity behavior unchanged', () => {
+    render(<Button disabled>Disabled</Button>);
+    const button = screen.getByRole('button', { name: 'Disabled' });
+    expect(button).toBeDisabled();
+    expect(button.className).toContain('disabled:opacity-45');
+    expect(button.className).toContain('aria-disabled:opacity-45');
+  });
+});
 
 describe('IconButton', () => {
   it('uses its label as accessible name and exposes toggle state', () => {
@@ -22,6 +83,20 @@ describe('IconButton', () => {
       'aria-pressed',
       'true',
     );
+  });
+
+  it('guards its hover text colour against aria-disabled', () => {
+    render(
+      <TooltipProvider>
+        <IconButton label="Busy action" icon={<svg />} aria-disabled={true} />
+      </TooltipProvider>,
+    );
+    const button = screen.getByRole('button', { name: 'Busy action' });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button.className).toContain('enabled:not-aria-disabled:hover:text-fg-1');
+    // Concatenated so the Tailwind scanner does not generate the unguarded class.
+    expect(button.className).not.toContain('enabled:hover:' + 'text-fg-1');
+    expect(button.className).not.toContain('enabled:hover:');
   });
 });
 
