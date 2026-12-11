@@ -61,9 +61,18 @@ export function WelcomeScreen() {
   const tipsEnabled = useSetting('tipsEnabled');
   const dismissedTips = useSetting('dismissedTips');
   const showWelcomeHints = isTipVisible(tipsEnabled, dismissedTips, WELCOME_TIP_ID);
-  const latestRecovery = recoveries[0];
-  // Focus target after a per-entry removal unmounts the clicked button.
+  // Focus targets after a per-entry removal unmounts the clicked button:
+  // the surviving entry's Restore button, else the welcome heading.
   const recentHeadingRef = useRef<HTMLHeadingElement>(null);
+  const welcomeHeadingRef = useRef<HTMLHeadingElement>(null);
+  const recoveryRestoreRefs = useRef(new Map<string, HTMLButtonElement>());
+  const setRecoveryRestoreRef = (id: string) => (el: HTMLButtonElement | null) => {
+    if (el) {
+      recoveryRestoreRefs.current.set(id, el);
+    } else {
+      recoveryRestoreRefs.current.delete(id);
+    }
+  };
   // The demo project is a development aid: browser demo and `tauri dev` only.
   const showDemo = backend.kind === 'mock' || import.meta.env.DEV;
 
@@ -90,51 +99,67 @@ export function WelcomeScreen() {
           </div>
         ) : (
           <div className="m-auto flex w-full max-w-md flex-col items-center gap-6 text-center">
-            {latestRecovery && (
+            {recoveries.length > 0 && (
               <section
                 aria-label={t('welcome.recovery.label')}
-                className="flex w-full flex-col gap-2.5 rounded-panel border border-line-strong bg-surface p-3.5 text-left"
+                className="flex w-full flex-col gap-2.5 text-left"
               >
-                <div className="flex items-start gap-2.5">
-                  <RotateCcw
-                    aria-hidden
-                    className="mt-0.5 size-4 shrink-0 text-ink"
-                    strokeWidth={1.75}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-body font-medium text-fg-1">
-                      {t('welcome.recovery.prompt', { name: latestRecovery.title })}
-                    </p>
-                    <p className="text-caption text-fg-3">
-                      {formatShortDate(latestRecovery.savedAt, i18n.language)}
-                    </p>
+                {recoveries.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="flex flex-col gap-2.5 rounded-panel border border-line-strong bg-surface p-3.5"
+                  >
+                    <div className="flex items-start gap-2.5">
+                      <RotateCcw
+                        aria-hidden
+                        className="mt-0.5 size-4 shrink-0 text-ink"
+                        strokeWidth={1.75}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-body font-medium text-fg-1">
+                          {t('welcome.recovery.prompt', { name: entry.title })}
+                        </p>
+                        <p className="text-caption text-fg-3">
+                          {formatShortDate(entry.savedAt, i18n.language)}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label={t('welcome.recovery.discardNamed', { name: entry.title })}
+                        onClick={() => {
+                          const index = recoveries.findIndex((r) => r.id === entry.id);
+                          void discardRecoveryEntry(backend, entry.id).then(() => {
+                            const remaining = useProjectLifecycleStore.getState().recoveries;
+                            // Discard failed and the entry stayed: its button
+                            // keeps focus, so there is nothing to move.
+                            if (remaining.some((r) => r.id === entry.id)) return;
+                            const survivor = remaining[index] ?? remaining[index - 1];
+                            const target = survivor
+                              ? recoveryRestoreRefs.current.get(survivor.id)
+                              : undefined;
+                            (target ?? welcomeHeadingRef.current)?.focus();
+                          });
+                        }}
+                      >
+                        {t('welcome.recovery.discard')}
+                      </Button>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        aria-label={t('welcome.recovery.restoreNamed', { name: entry.title })}
+                        ref={setRecoveryRestoreRef(entry.id)}
+                        onClick={() => {
+                          void restoreRecovery(backend, entry.id);
+                        }}
+                      >
+                        {t('welcome.recovery.restore')}
+                      </Button>
+                    </div>
                   </div>
-                </div>
-                <div className="flex justify-end gap-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      void discardRecoveryEntry(backend, latestRecovery.id);
-                    }}
-                  >
-                    {t('welcome.recovery.discard')}
-                  </Button>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => {
-                      void restoreRecovery(backend, latestRecovery.id);
-                    }}
-                  >
-                    {t('welcome.recovery.restore')}
-                  </Button>
-                </div>
-                {recoveries.length > 1 && (
-                  <p className="text-caption text-fg-3">
-                    {t('welcome.recovery.moreOlder', { count: recoveries.length - 1 })}
-                  </p>
-                )}
+                ))}
               </section>
             )}
 
@@ -142,7 +167,9 @@ export function WelcomeScreen() {
               <AudioLines />
             </span>
             <div className="flex flex-col gap-2">
-              <h1 className="text-title-2 font-semibold">{t('welcome.title')}</h1>
+              <h1 ref={welcomeHeadingRef} tabIndex={-1} className="text-title-2 font-semibold">
+                {t('welcome.title')}
+              </h1>
               <p className="text-fg-2">{t('welcome.subtitle')}</p>
               <p className="text-footnote text-fg-3">{t('welcome.formats')}</p>
             </div>

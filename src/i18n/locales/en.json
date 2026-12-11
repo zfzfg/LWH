@@ -564,8 +564,8 @@
       "prompt": "Restore unsaved changes from “{{name}}”?",
       "restore": "Restore",
       "discard": "Discard",
-      "moreOlder_one": "+{{count}} older entry",
-      "moreOlder_other": "+{{count}} older entries"
+      "restoreNamed": "Restore “{{name}}”",
+      "discardNamed": "Discard “{{name}}”"
     },
     "demo": "View Demo Project",
     "dropHint": "Drop to Import"

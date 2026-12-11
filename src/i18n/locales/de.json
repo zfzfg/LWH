@@ -564,8 +564,8 @@
       "prompt": "Ungesicherte Änderungen von „{{name}}“ wiederherstellen?",
       "restore": "Wiederherstellen",
       "discard": "Verwerfen",
-      "moreOlder_one": "+{{count}} älterer Eintrag",
-      "moreOlder_other": "+{{count}} ältere Einträge"
+      "restoreNamed": "„{{name}}“ wiederherstellen",
+      "discardNamed": "„{{name}}“ verwerfen"
     },
     "demo": "Demo-Projekt ansehen",
     "dropHint": "Loslassen zum Importieren"

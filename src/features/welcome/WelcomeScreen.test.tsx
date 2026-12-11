@@ -12,6 +12,43 @@ import { useProjectLifecycleStore } from '@/store/project-actions';
 import { useProjectStore } from '@/store/projectStore';
 import { WelcomeScreen } from './WelcomeScreen';
 
+function recoveryProject(id: string, title: string) {
+  const project = createDemoProject();
+  return { ...project, id, meta: { ...project.meta, title } };
+}
+
+async function seedTwoRecoveries(backend: MockBackend) {
+  const older = recoveryProject('older-recovery', 'Older Song');
+  const newest = recoveryProject('newest-recovery', 'Newest Song');
+  backend.seedMockRecovery(older, '/songs/Older Song.lwh');
+  // Distinct savedAt so the backend refresh keeps the newest entry first.
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  backend.seedMockRecovery(newest, '/songs/Newest Song.lwh');
+  useProjectLifecycleStore.setState({
+    recoveries: [
+      {
+        id: newest.id,
+        title: newest.meta.title,
+        filePath: '/songs/Newest Song.lwh',
+        savedAt: '2026-12-10T12:00:00Z',
+      },
+      {
+        id: older.id,
+        title: older.meta.title,
+        filePath: '/songs/Older Song.lwh',
+        savedAt: '2026-12-09T12:00:00Z',
+      },
+    ],
+  });
+  return { newest, older };
+}
+
+function nthButton(buttons: HTMLElement[], index: number): HTMLElement {
+  const button = buttons[index];
+  if (!button) throw new Error(`Expected a button at index ${index}`);
+  return button;
+}
+
 function renderWelcome(backend: MockBackend) {
   return render(
     <TooltipProvider>
@@ -49,7 +86,7 @@ describe('WelcomeScreen', () => {
     renderWelcome(backend);
 
     expect(screen.getByText(/Restore unsaved changes from “Nachtlicht”\?/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Discard' }));
+    await user.click(screen.getByRole('button', { name: /Discard/ }));
     await waitFor(() => {
       expect(useProjectLifecycleStore.getState().recoveries).toHaveLength(0);
     });
@@ -217,7 +254,7 @@ describe('WelcomeScreen', () => {
     ).toBeInTheDocument();
   });
 
-  it('indicates older recovery entries only when more than one exists', () => {
+  it('renders every recovery entry with its own restore and discard actions', () => {
     const backend = new MockBackend();
     useProjectLifecycleStore.setState({
       recoveries: [
@@ -225,34 +262,133 @@ describe('WelcomeScreen', () => {
           id: 'only',
           title: 'Only',
           filePath: '/songs/Only.lwh',
-          savedAt: '2026-12-10T08:00:00Z',
+          savedAt: '2026-12-10T12:00:00Z',
         },
       ],
     });
     const view = renderWelcome(backend);
     expect(screen.getByText(/Restore unsaved changes from “Only”\?/)).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Restore/ })).toHaveLength(1);
+    expect(screen.getAllByRole('button', { name: /Discard/ })).toHaveLength(1);
     expect(screen.queryByText(/older entr/)).not.toBeInTheDocument();
     view.unmount();
 
     useProjectLifecycleStore.setState({
       recoveries: [
         {
-          id: 'latest',
-          title: 'Latest',
-          filePath: '/songs/Latest.lwh',
-          savedAt: '2026-12-10T08:00:00Z',
+          id: 'newest',
+          title: 'Newest Song',
+          filePath: '/songs/Newest Song.lwh',
+          savedAt: '2026-12-10T12:00:00Z',
         },
         {
           id: 'older',
-          title: 'Older',
-          filePath: '/songs/Older.lwh',
-          savedAt: '2026-12-09T08:00:00Z',
+          title: 'Older Song',
+          filePath: '/songs/Older Song.lwh',
+          savedAt: '2026-12-09T12:00:00Z',
         },
       ],
     });
     renderWelcome(backend);
-    expect(screen.getByText(/Restore unsaved changes from “Latest”\?/)).toBeInTheDocument();
-    expect(screen.getByText('+1 older entry')).toBeInTheDocument();
+
+    const prompts = screen.getAllByText(/Restore unsaved changes from “/);
+    expect(prompts).toHaveLength(2);
+    expect(prompts[0]).toHaveTextContent('Restore unsaved changes from “Newest Song”?');
+    expect(prompts[1]).toHaveTextContent('Restore unsaved changes from “Older Song”?');
+    expect(screen.getByText(/Dec 10, 2026/)).toBeInTheDocument();
+    expect(screen.getByText(/Dec 9, 2026/)).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Restore/ })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /Discard/ })).toHaveLength(2);
+    expect(screen.getByRole('button', { name: /Restore.*Newest Song/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Restore.*Older Song/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Discard.*Newest Song/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Discard.*Older Song/ })).toBeInTheDocument();
+    expect(screen.queryByText(/\+\d+ older entr/)).not.toBeInTheDocument();
+  });
+
+  it('discarding the older entry removes only it and keeps the newest', async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend();
+    const { newest, older } = await seedTwoRecoveries(backend);
+
+    renderWelcome(backend);
+
+    await user.click(nthButton(screen.getAllByRole('button', { name: /Discard/ }), 1));
+    await waitFor(() => {
+      expect(useProjectLifecycleStore.getState().recoveries.map((r) => r.id)).toEqual([newest.id]);
+    });
+    expect((await backend.listRecoveries()).map((r) => r.id)).toEqual([newest.id]);
+    expect(screen.getByText(/Restore unsaved changes from “Newest Song”\?/)).toBeInTheDocument();
+    expect(screen.queryByText(/from “Older Song”/)).not.toBeInTheDocument();
+    expect(older.id).not.toBe(newest.id);
+  });
+
+  it('moves focus to the previous entry Restore button after discarding the older entry', async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend();
+    await seedTwoRecoveries(backend);
+
+    renderWelcome(backend);
+
+    await user.click(nthButton(screen.getAllByRole('button', { name: /Discard/ }), 1));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Restore.*Newest Song/ })).toHaveFocus();
+    });
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: /Restore.*Newest Song/ }),
+    );
+  });
+
+  it('moves focus to the next entry Restore button after discarding the newest entry', async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend();
+    await seedTwoRecoveries(backend);
+
+    renderWelcome(backend);
+
+    await user.click(nthButton(screen.getAllByRole('button', { name: /Discard/ }), 0));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Restore.*Older Song/ })).toHaveFocus();
+    });
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: /Restore.*Older Song/ }),
+    );
+    expect(screen.getByText(/Restore unsaved changes from “Older Song”\?/)).toBeInTheDocument();
+  });
+
+  it('discarding the last entry returns to the no-recovery state and focuses the welcome heading', async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend();
+    const project = recoveryProject('only-recovery', 'Only Song');
+    backend.seedMockRecovery(project, '/songs/Only Song.lwh');
+    useProjectLifecycleStore.setState({
+      recoveries: [
+        {
+          id: project.id,
+          title: project.meta.title,
+          filePath: '/songs/Only Song.lwh',
+          savedAt: '2026-12-10T12:00:00Z',
+        },
+      ],
+    });
+
+    renderWelcome(backend);
+
+    const heading = screen.getByRole('heading', { name: 'Start with a Beat' });
+    await user.click(screen.getByRole('button', { name: /Discard/ }));
+    await waitFor(() => {
+      expect(useProjectLifecycleStore.getState().recoveries).toHaveLength(0);
+    });
+    await waitFor(() => {
+      expect(heading).toHaveFocus();
+    });
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(heading);
+    expect(screen.queryByText(/Restore unsaved changes from “/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Restore/ })).not.toBeInTheDocument();
+    expect(await backend.listRecoveries()).toHaveLength(0);
   });
 
   it('shows the three welcome hints and hides them on dismiss or when tips are off (S14e2)', async () => {
