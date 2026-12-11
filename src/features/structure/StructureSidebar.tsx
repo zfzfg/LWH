@@ -100,21 +100,31 @@ function SectionRow({
     .filter(Boolean)
     .join(' · ');
 
-  const focusRow = (targetIndex: number) => {
+  const sectionRowButtons = (): HTMLButtonElement[] => {
     const list = buttonRef.current?.closest('ul');
-    const items = list
-      ? Array.from(list.querySelectorAll<HTMLButtonElement>('[data-section-row]'))
-      : [];
-    const next = items[targetIndex];
-    next?.focus();
-    if (next) {
-      const id = next.dataset.sectionId;
-      if (id) useProjectStore.getState().setSelectedSection(id);
-    }
+    return list ? Array.from(list.querySelectorAll<HTMLButtonElement>('[data-section-row]')) : [];
   };
 
+  const focusRow = (target: HTMLButtonElement | undefined) => {
+    if (!target) return;
+    target.focus();
+    const id = target.dataset.sectionId;
+    if (id) useProjectStore.getState().setSelectedSection(id);
+  };
+
+  // Resolve movement from the button list in the DOM, not the prop index:
+  // while another row is renamed it has no button, so the DOM list is
+  // shorter than the sections array and prop indices shift after it.
   const focusSibling = (delta: number) => {
-    focusRow(index + delta);
+    const items = sectionRowButtons();
+    const ownIndex = buttonRef.current ? items.indexOf(buttonRef.current) : -1;
+    if (ownIndex < 0) return;
+    focusRow(items[ownIndex + delta]);
+  };
+
+  const focusBoundary = (last: boolean) => {
+    const items = sectionRowButtons();
+    focusRow(last ? items[items.length - 1] : items[0]);
   };
 
   // Guards against a late blur (field unmounting) committing a cancelled or
@@ -150,10 +160,10 @@ function SectionRow({
       focusSibling(-1);
     } else if (event.key === 'Home') {
       event.preventDefault();
-      focusRow(0);
+      focusBoundary(false);
     } else if (event.key === 'End') {
       event.preventDefault();
-      focusRow(sectionsCount - 1);
+      focusBoundary(true);
     } else if (event.key === 'Enter') {
       event.preventDefault();
       jumpToSection();

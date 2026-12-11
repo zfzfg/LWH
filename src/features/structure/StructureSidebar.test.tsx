@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -14,6 +14,7 @@ import { StructureSidebar } from './StructureSidebar';
 const EMPTY_TEXT = 'No sections yet. Analyze the beat or add one from the Structure menu.';
 const NEEDS_GRID_TEXT = 'Structure detection needs a beat grid first.';
 const REANALYZE_LABEL = 'Detect Structure Again';
+const RENAME_INPUT_LABEL = 'Rename Section';
 
 function Harness({ backend }: { backend: MockBackend }): ReactNode {
   const project = useProjectStore((s) => s.project);
@@ -41,6 +42,29 @@ function visibleReanalyzeButton(): HTMLButtonElement | undefined {
 
 function sectionRows(): HTMLElement[] {
   return screen.getAllByRole('button').filter((button) => button.hasAttribute('data-section-row'));
+}
+
+function sectionRowById(sectionId: string): HTMLElement | undefined {
+  return sectionRows().find((row) => row.dataset.sectionId === sectionId);
+}
+
+function activeSectionRowId(): string | undefined {
+  return (document.activeElement as HTMLElement | null)?.dataset.sectionId;
+}
+
+/**
+ * Puts a row into rename mode via F2; its button is then replaced by the
+ * rename input. Moving real focus to another row would blur the input and
+ * end the rename, so the navigation tests dispatch keys on the row
+ * buttons directly while the rename is still active.
+ */
+function startRenaming(sectionId: string): void {
+  const row = sectionRowById(sectionId);
+  if (!row) throw new Error(`section row ${sectionId} missing`);
+  row.focus();
+  fireEvent.keyDown(row, { key: 'F2' });
+  expect(sectionRowById(sectionId)).toBeUndefined();
+  expect(screen.getByLabelText(RENAME_INPUT_LABEL)).toBeInTheDocument();
 }
 
 beforeEach(() => {
@@ -146,5 +170,86 @@ describe('StructureSidebar keyboard navigation', () => {
     await user.keyboard('{Home}');
     expect(document.activeElement).toBe(rows[0]);
     expect(useProjectStore.getState().selectedSectionId).toBe(firstId);
+  });
+
+  it('skips the renaming row with ArrowDown from the row above it', () => {
+    const backend = new MockBackend();
+    const project = createDemoProject();
+    openAndRender(project, backend);
+
+    const aboveId = project.sections[1]?.id;
+    const renamingId = project.sections[2]?.id;
+    const belowId = project.sections[3]?.id;
+    if (!aboveId || !renamingId || !belowId) throw new Error('demo sections missing');
+
+    startRenaming(renamingId);
+
+    const aboveRow = sectionRowById(aboveId);
+    if (!aboveRow) throw new Error('row above the renaming row missing');
+    fireEvent.keyDown(aboveRow, { key: 'ArrowDown' });
+
+    expect(activeSectionRowId()).toBe(belowId);
+    expect(useProjectStore.getState().selectedSectionId).toBe(belowId);
+  });
+
+  it('moves from below the renaming row to the row above it with ArrowUp', () => {
+    const backend = new MockBackend();
+    const project = createDemoProject();
+    openAndRender(project, backend);
+
+    const aboveId = project.sections[1]?.id;
+    const renamingId = project.sections[2]?.id;
+    const belowId = project.sections[3]?.id;
+    if (!aboveId || !renamingId || !belowId) throw new Error('demo sections missing');
+
+    startRenaming(renamingId);
+
+    const belowRow = sectionRowById(belowId);
+    if (!belowRow) throw new Error('row below the renaming row missing');
+    fireEvent.keyDown(belowRow, { key: 'ArrowUp' });
+
+    expect(activeSectionRowId()).toBe(aboveId);
+    expect(useProjectStore.getState().selectedSectionId).toBe(aboveId);
+  });
+
+  it('moves from below the renaming row to the next row with ArrowDown', () => {
+    const backend = new MockBackend();
+    const project = createDemoProject();
+    openAndRender(project, backend);
+
+    const renamingId = project.sections[2]?.id;
+    const belowId = project.sections[3]?.id;
+    const expectedId = project.sections[4]?.id;
+    if (!renamingId || !belowId || !expectedId) throw new Error('demo sections missing');
+
+    startRenaming(renamingId);
+
+    const belowRow = sectionRowById(belowId);
+    if (!belowRow) throw new Error('row below the renaming row missing');
+    fireEvent.keyDown(belowRow, { key: 'ArrowDown' });
+
+    expect(activeSectionRowId()).toBe(expectedId);
+    expect(useProjectStore.getState().selectedSectionId).toBe(expectedId);
+  });
+
+  it('focuses the last row button with End while a rename is active', () => {
+    const backend = new MockBackend();
+    const project = createDemoProject();
+    openAndRender(project, backend);
+
+    const aboveId = project.sections[1]?.id;
+    const renamingId = project.sections[2]?.id;
+    const lastId = project.sections[project.sections.length - 1]?.id;
+    if (!aboveId || !renamingId || !lastId) throw new Error('demo sections missing');
+
+    startRenaming(renamingId);
+
+    const aboveRow = sectionRowById(aboveId);
+    if (!aboveRow) throw new Error('row above the renaming row missing');
+    fireEvent.keyDown(aboveRow, { key: 'End' });
+
+    expect(document.activeElement).toHaveAttribute('data-section-row');
+    expect(activeSectionRowId()).toBe(lastId);
+    expect(useProjectStore.getState().selectedSectionId).toBe(lastId);
   });
 });
