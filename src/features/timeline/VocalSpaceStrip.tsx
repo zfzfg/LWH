@@ -12,6 +12,8 @@ interface VocalSpaceStripProps {
   width: number;
   height: number;
   durationSec: number;
+  /** Bumped by the timeline when the OS colour mode changes; forces a redraw. */
+  themeEpoch: number;
 }
 
 function vocalWordKey(value: number): 'vocalMuch' | 'vocalSome' | 'vocalLittle' {
@@ -33,6 +35,7 @@ export function VocalSpaceStrip({
   width,
   height,
   durationSec,
+  themeEpoch,
 }: VocalSpaceStripProps) {
   const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -66,7 +69,7 @@ export function VocalSpaceStrip({
       ctx.fillRect(left, height - h, w, h);
     });
     ctx.globalAlpha = 1;
-  }, [grid, values, viewport, width, height]);
+  }, [grid, values, viewport, width, height, themeEpoch]);
 
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const el = wrapRef.current;

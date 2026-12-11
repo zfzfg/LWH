@@ -209,9 +209,22 @@
 }
 
 /* Windows forced colours (High Contrast): keep the keyboard focus visible in
-   the system highlight colour; canvas artwork stays as drawn (S16 note). */
+   the system highlight colour. The timeline canvases switch to system colours
+   in JS (`waveform-draw.ts`); the DOM playhead/loop markers below would be
+   forced to the `Canvas` background, so they opt out and use `Highlight`,
+   and the translucent loop tint must not become an opaque `Canvas` cover. */
 @media (forced-colors: active) {
   :focus-visible {
     outline-color: Highlight;
+  }
+  .lwh-playhead,
+  .lwh-playhead > div,
+  .lwh-loop-edge {
+    background-color: Highlight;
+    forced-color-adjust: none;
+  }
+  .lwh-loop-region {
+    background-color: transparent !important;
+    forced-color-adjust: none;
   }
 }

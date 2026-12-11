@@ -70,6 +70,7 @@ import {
   type TimelineViewport,
 } from './viewport';
 import {
+  FORCED_COLORS_QUERY,
   computeGridLines,
   drawRulerCanvas,
   drawWaveformLayers,
@@ -257,6 +258,8 @@ export function Timeline({ project, height }: TimelineProps) {
     const queries = [
       window.matchMedia('(prefers-color-scheme: light)'),
       window.matchMedia('(prefers-contrast: more)'),
+      // Toggling Windows forced-colors redraws the canvases in system colours.
+      window.matchMedia(FORCED_COLORS_QUERY),
     ];
     for (const mq of queries) mq.addEventListener('change', bump);
     return () => {
@@ -956,19 +959,25 @@ export function Timeline({ project, height }: TimelineProps) {
               width={size.width}
               height={VOCAL_HEIGHT}
               durationSec={durationSec}
+              themeEpoch={themeEpoch}
             />
           )}
 
           {/* Scratch-take lanes under the beat (S13) */}
           {project.takes.length > 0 && (
-            <TakeLanes project={project} viewport={viewport} width={size.width} />
+            <TakeLanes
+              project={project}
+              viewport={viewport}
+              width={size.width}
+              themeEpoch={themeEpoch}
+            />
           )}
 
           {/* Loop overlay spanning the full timeline */}
           {loopVisible && (
             <div
               aria-hidden={!loop.enabled}
-              className="pointer-events-none absolute inset-y-0 z-10"
+              className="lwh-loop-region pointer-events-none absolute inset-y-0 z-10"
               style={{
                 left: loopLeft,
                 width: loopRight - loopLeft,
@@ -979,8 +988,8 @@ export function Timeline({ project, height }: TimelineProps) {
             >
               {loop.enabled && (
                 <>
-                  <div className="absolute inset-y-0 left-0 w-px bg-ink" />
-                  <div className="absolute inset-y-0 right-0 w-px bg-ink" />
+                  <div className="lwh-loop-edge absolute inset-y-0 left-0 w-px bg-ink" />
+                  <div className="lwh-loop-edge absolute inset-y-0 right-0 w-px bg-ink" />
                 </>
               )}
             </div>
@@ -1010,7 +1019,7 @@ export function Timeline({ project, height }: TimelineProps) {
             >
               <span
                 aria-hidden
-                className="rounded-tr absolute top-[18px] left-1.5 h-2.5 w-2 bg-ink"
+                className="lwh-loop-edge rounded-tr absolute top-[18px] left-1.5 h-2.5 w-2 bg-ink"
               />
             </div>
           )}
@@ -1037,7 +1046,7 @@ export function Timeline({ project, height }: TimelineProps) {
             >
               <span
                 aria-hidden
-                className="rounded-tl absolute top-[18px] right-1.5 h-2.5 w-2 bg-ink"
+                className="lwh-loop-edge rounded-tl absolute top-[18px] right-1.5 h-2.5 w-2 bg-ink"
               />
             </div>
           )}
@@ -1049,7 +1058,7 @@ export function Timeline({ project, height }: TimelineProps) {
             style={{
               willChange: playbackState === 'playing' ? 'transform' : 'auto',
             }}
-            className="pointer-events-none absolute inset-y-0 left-0 z-20 -ml-px w-[2px] bg-ink"
+            className="lwh-playhead pointer-events-none absolute inset-y-0 left-0 z-20 -ml-px w-[2px] bg-ink"
           >
             <div className="-ml-[3px] h-2 w-2 rounded-b-[2px] bg-ink" />
           </div>
