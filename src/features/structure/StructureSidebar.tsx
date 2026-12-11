@@ -96,9 +96,8 @@ function SectionRow({
   const timeLabel = range
     ? `${formatTime(range.startSec, i18n.language)}–${formatTime(range.endSec, i18n.language)}`
     : null;
-  const metaLine = [sectionKindLabel(section.kind), barsLabel, timeLabel]
-    .filter(Boolean)
-    .join(' · ');
+  const kindLabel = sectionKindLabel(section.kind);
+  const metaLine = [kindLabel, barsLabel, timeLabel].filter(Boolean).join(' · ');
 
   const sectionRowButtons = (): HTMLButtonElement[] => {
     const list = buttonRef.current?.closest('ul');
@@ -187,17 +186,27 @@ function SectionRow({
       style={{ background: sectionColor(section.kind) }}
     />
   );
-  // Second line: type, bars and time range; the range never breaks inside (S06c).
+  // Second line: type, bars and time range; the range never breaks inside
+  // (S06c). The segments wrap instead of truncating the kind label to an
+  // ellipsis stub at narrow sidebar widths, so every part stays readable;
+  // the "·" separators hide below 220 px meta width where wrapping starts,
+  // so no stray dot ends or starts a wrapped line.
   const meta = (
-    <span className="flex min-w-0 gap-1 font-mono text-caption text-fg-2">
-      <span className="min-w-0 truncate">{sectionKindLabel(section.kind)}</span>
-      <span aria-hidden>·</span>
+    <span className="@container flex min-w-0 flex-wrap gap-1 font-mono text-caption text-fg-2">
+      <span title={kindLabel} className="min-w-0 truncate">
+        {kindLabel}
+      </span>
+      <span aria-hidden className="@max-[220px]:hidden">
+        ·
+      </span>
       <span className="tabular shrink-0 font-mono text-caption whitespace-nowrap text-fg-2">
         {barsLabel}
       </span>
       {timeLabel ? (
         <>
-          <span aria-hidden>·</span>
+          <span aria-hidden className="@max-[220px]:hidden">
+            ·
+          </span>
           <span className="tabular shrink-0 whitespace-nowrap">{timeLabel}</span>
         </>
       ) : null}
