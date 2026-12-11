@@ -135,6 +135,17 @@ describe('activeLineIndex', () => {
     expect(buildTimingMap(null, sections).lines).toEqual([]);
   });
 
+  it('is empty for non-finite or non-positive bpm, like Rust timing', () => {
+    // Regression: `Infinity` passed the old `bpm > 0` guard and collapsed
+    // every line onto the first downbeat; Rust requires finite bpm > 0
+    // (`timing.rs` section_timed_lines / build_timing_map).
+    for (const bpm of [Number.POSITIVE_INFINITY, Number.NaN, 0, -120]) {
+      const broken: Grid = { ...constantGrid, bpm };
+      expect(buildTimingMap(broken, sections).lines).toEqual([]);
+      expect(sectionTimedLines(broken, sections[1] as Section)).toEqual([]);
+    }
+  });
+
   it('caches per sections array and grid', () => {
     const project = { grid: constantGrid, sections };
     expect(timingMapFor(project)).toBe(timingMapFor(project));
