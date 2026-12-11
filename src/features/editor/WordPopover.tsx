@@ -37,6 +37,50 @@ interface WordPopoverProps {
   onPinnedChange?: (pinned: boolean) => void;
 }
 
+export interface WordPopoverPlacement {
+  side: 'bottom' | 'top';
+  align: 'start' | 'end';
+}
+
+/** Popover width: mirrors `w-72` (288 px) in the PopoverContent styles. */
+const WORD_POPOVER_WIDTH = 288;
+/** Gap kept to the viewport edge; mirrors `collisionPadding={8}`. */
+const WORD_POPOVER_COLLISION_PADDING = 8;
+/**
+ * Estimated popover height for the flip heuristic only: the content reserves
+ * `min-h-40` (160 px) plus buttons and padding. The popover also caps its
+ * height at the available height and scrolls, so this estimate is not a
+ * layout guarantee – Radix collision handling stays the backstop.
+ */
+const WORD_POPOVER_ESTIMATED_HEIGHT = 280;
+
+/**
+ * Near the right gutter the popover extends left from the word (`align=end`)
+ * instead of being shifted left disconnected from its anchor; near the
+ * bottom it opens upward (`side=top`). Anchor coordinates are viewport
+ * (client) coordinates, matching the fixed anchor span below. Non-finite
+ * inputs fall back to `start`/`bottom` per axis. A viewport narrower than
+ * the popover still yields `end`/`top` as the best effort.
+ */
+export function wordPopoverPlacement(
+  anchor: { x: number; y: number },
+  viewport: { width: number; height: number },
+): WordPopoverPlacement {
+  const align =
+    Number.isFinite(anchor.x) &&
+    Number.isFinite(viewport.width) &&
+    anchor.x + WORD_POPOVER_WIDTH + WORD_POPOVER_COLLISION_PADDING > viewport.width
+      ? 'end'
+      : 'start';
+  const side =
+    Number.isFinite(anchor.y) &&
+    Number.isFinite(viewport.height) &&
+    anchor.y + WORD_POPOVER_ESTIMATED_HEIGHT > viewport.height - WORD_POPOVER_COLLISION_PADDING
+      ? 'top'
+      : 'bottom';
+  return { side, align };
+}
+
 /** Stress pattern („●○○“) of a word's syllables. */
 export function stressGlyphs(word: WordPhonetics): string {
   if (word.syllables.length === 0) return '';
@@ -149,6 +193,12 @@ export function WordPopover({
   };
 
   const stress = details ? stressGlyphs(details) : '';
+  const placement = wordPopoverPlacement(
+    { x: anchor.x, y: anchor.y },
+    typeof window === 'undefined'
+      ? { width: 1024, height: 768 }
+      : { width: window.innerWidth, height: window.innerHeight },
+  );
 
   return (
     <>
@@ -168,8 +218,8 @@ export function WordPopover({
           />
         </PopoverAnchor>
         <PopoverContent
-          side="bottom"
-          align="start"
+          side={placement.side}
+          align={placement.align}
           aria-label={t('wordPopover.title', { word: anchor.word })}
           onOpenAutoFocus={(event) => {
             // Hover must never steal the caret; F2 moves focus in (Tab reaches
