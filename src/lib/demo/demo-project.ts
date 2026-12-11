@@ -1,4 +1,5 @@
-import type { Project, Section, SectionKind } from '@/lib/project/types';
+import type { Grid, Project, Section, SectionKind } from '@/lib/project/types';
+import { validateGrid } from '@/lib/project/validation';
 
 /**
  * Demo project for the browser demo and the shell before audio import exists.
@@ -92,6 +93,21 @@ export function createDemoProject(options: { tempoMap?: boolean } = {}): Project
   const durationSec = options.tempoMap
     ? introEndSec + ((bars - INTRO_BARS) * BEATS_PER_BAR * 60) / BPM + 1.8
     : FIRST_DOWNBEAT + (bars * BEATS_PER_BAR * 60) / BPM + 1.8;
+  const grid: Grid = {
+    bpm: options.tempoMap ? INTRO_BPM : BPM,
+    beatsPerBar: BEATS_PER_BAR,
+    beatUnit: 4,
+    firstDownbeatSec: FIRST_DOWNBEAT,
+    source: 'analysis',
+    locked: false,
+    tempoSegments,
+  };
+  // Fixture guard: demo mode also runs in production, so a rotted grid
+  // must fail loudly here instead of propagating silently (see validation.ts).
+  const gridError = validateGrid(grid);
+  if (gridError) {
+    throw new Error(`createDemoProject: ${gridError}`);
+  }
   return {
     schemaVersion: 1,
     id: 'demo-project',
@@ -113,15 +129,7 @@ export function createDemoProject(options: { tempoMap?: boolean } = {}): Project
       sampleRate: 44100,
       channels: 2,
     },
-    grid: {
-      bpm: options.tempoMap ? INTRO_BPM : BPM,
-      beatsPerBar: BEATS_PER_BAR,
-      beatUnit: 4,
-      firstDownbeatSec: FIRST_DOWNBEAT,
-      source: 'analysis',
-      locked: false,
-      tempoSegments,
-    },
+    grid,
     sections,
     notes: 'Hook vielleicht eine Oktave höher?\nBridge: Kick allein, dann alles zurück.',
     orphanedLyrics: [],

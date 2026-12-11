@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { validateGrid } from '@/lib/project/validation';
 import { createDemoPeaks, createDemoProject } from './demo-project';
 import { MockPlaybackClock } from './mock-playback-clock';
+import { createWorstCaseProject } from './worst-case';
 
 describe('demo project', () => {
   it('forms a gapless partition of the song (plan D10)', () => {
@@ -9,6 +11,17 @@ describe('demo project', () => {
     for (let i = 1; i < sections.length; i++) {
       const prev = sections[i - 1];
       expect(sections[i]?.startBar).toBe((prev?.startBar ?? 0) + (prev?.barCount ?? 0));
+    }
+  });
+
+  it('constructs grids that pass validateGrid (constant and tempo map)', () => {
+    for (const project of [
+      createDemoProject(),
+      createDemoProject({ tempoMap: true }),
+      createWorstCaseProject(),
+    ]) {
+      expect(project.grid).not.toBeNull();
+      expect(validateGrid(project.grid as NonNullable<typeof project.grid>)).toBeNull();
     }
   });
 
