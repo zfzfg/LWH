@@ -118,6 +118,9 @@ export function VideoExportDialog({
       if (target && target !== document.body && target.isConnected) target.focus();
     };
   }, [returnFocusTo]);
+  // While busy, the resolution/fps/destination controls are disabled: the
+  // running render already captured them, so changing them could not take
+  // effect and would only mislead. Progress and cancel stay available.
   const busy = phase !== 'idle';
 
   const numberFormat = useMemo(() => new Intl.NumberFormat(i18n.language), [i18n.language]);
@@ -294,6 +297,7 @@ export function VideoExportDialog({
             <SegmentedControl<VideoExportResolution>
               label={t('videoExport.resolution')}
               value={resolution}
+              disabled={busy}
               onValueChange={setResolution}
               options={[
                 { value: 'p360', label: t('videoExport.res360') },
@@ -305,6 +309,7 @@ export function VideoExportDialog({
             <SegmentedControl<string>
               label={t('videoExport.fps')}
               value={String(fps)}
+              disabled={busy}
               onValueChange={(value) => {
                 setFps(Number(value));
               }}
@@ -339,6 +344,7 @@ export function VideoExportDialog({
               <Input
                 id="video-export-dir"
                 value={destDir}
+                disabled={busy}
                 placeholder={t('videoExport.defaultFolder')}
                 onChange={(event) => {
                   setDestDir(event.target.value);
@@ -365,6 +371,7 @@ export function VideoExportDialog({
             <Input
               id="video-export-name"
               value={fileName}
+              disabled={busy}
               aria-label={t('videoExport.fileName')}
               onChange={(event) => {
                 setFileName(event.target.value);

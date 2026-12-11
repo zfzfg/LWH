@@ -355,4 +355,98 @@ describe('VideoExportDialog', () => {
     expect(useSettingsStore.getState().settings.videoExportResolution).toBe('p480');
     expect(useSettingsStore.getState().settings.videoExportFps).toBe(25);
   });
+
+  // Renders the dialog with the audio fetch gated, so the export stays in
+  // the rendering phase until the test releases it (via finish or cancel).
+  async function renderGatedDialog() {
+    stubWebCodecs();
+    stubCanvasContext();
+    const { deps } = fakeEncodeDeps();
+    let releaseAudio: () => void = () => undefined;
+    const audioGate = new Promise<void>((resolve) => {
+      releaseAudio = resolve;
+    });
+    const base = createDemoProject();
+    const project: Project = { ...base, audio: { ...base.audio, durationSec: 2 } };
+    const backend = new MockBackend();
+    backend.seedLoadedAudio(2);
+    await bindSettings(backend, await backend.getSettings());
+    useProjectStore.getState().open(project, { filePath: '/songs/Nachtlicht.lwh' });
+    const onOpenChange = vi.fn();
+    render(
+      <BackendContext value={backend}>
+        <VideoExportDialog
+          open
+          onOpenChange={onOpenChange}
+          project={project}
+          encodeDepsOverride={{
+            ...deps,
+            fetchAudioChunk: (_start, count) => audioGate.then(() => new Float32Array(count * 2)),
+          }}
+        />
+      </BackendContext>,
+    );
+    const exportButton = await screen.findByRole('button', { name: 'Export Video' });
+    await waitFor(() => {
+      expect(exportButton).not.toBeDisabled();
+    });
+    return { backend, onOpenChange, releaseAudio, exportButton };
+  }
+
+  function expectExportControlsDisabled(): void {
+    expect(screen.getByRole('radio', { name: '720p' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: '1080p' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: '30' })).toBeDisabled();
+    expect(screen.getByLabelText('Destination Folder')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Choose Folder…' })).toBeDisabled();
+    expect(screen.getByLabelText('File Name')).toBeDisabled();
+  }
+
+  function expectExportControlsEnabled(): void {
+    expect(screen.getByRole('radio', { name: '720p' })).not.toBeDisabled();
+    expect(screen.getByRole('radio', { name: '1080p' })).not.toBeDisabled();
+    expect(screen.getByRole('radio', { name: '30' })).not.toBeDisabled();
+    expect(screen.getByLabelText('Destination Folder')).not.toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Choose Folder…' })).not.toBeDisabled();
+    expect(screen.getByLabelText('File Name')).not.toBeDisabled();
+  }
+
+  it('disables the export controls while rendering and re-enables them after cancel', async () => {
+    const user = userEvent.setup();
+    const { onOpenChange, releaseAudio, exportButton } = await renderGatedDialog();
+    expectExportControlsEnabled();
+
+    await user.click(exportButton);
+    const cancelButton = await screen.findByRole('button', { name: 'Cancel Export' });
+    expect(cancelButton).not.toBeDisabled();
+    expectExportControlsDisabled();
+
+    await user.click(cancelButton);
+    releaseAudio();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Export Video' })).not.toBeDisabled();
+    });
+    expectExportControlsEnabled();
+    // Cancelling the render keeps the dialog open; only finishing closes it.
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('radio', { name: '720p' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('re-enables the export controls after a finished render', async () => {
+    const user = userEvent.setup();
+    const { backend, onOpenChange, releaseAudio, exportButton } = await renderGatedDialog();
+
+    await user.click(exportButton);
+    await screen.findByRole('button', { name: 'Cancel Export' });
+    expectExportControlsDisabled();
+
+    releaseAudio();
+    await waitFor(() => {
+      expect(onOpenChange).toHaveBeenCalledWith(false);
+    });
+    expect(backend.getMockExportedFile('/songs/Nachtlicht Karaoke.mp4')).toBeInstanceOf(Uint8Array);
+    await waitFor(() => {
+      expectExportControlsEnabled();
+    });
+  });
 });
