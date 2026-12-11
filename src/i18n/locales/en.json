@@ -160,7 +160,8 @@
   "wordPopover": {
     "title": "Word Details: {{word}}",
     "rhymeGroup": "Rhyme Group {{letter}}",
-    "failed": "No pronunciation found for “{{word}}”.",
+    "failed": "The pronunciation for “{{word}}” could not be loaded.",
+    "notFound": "No pronunciation is available for “{{word}}”. You can add your own below.",
     "retry": "Try Again",
     "loading": "Looking up pronunciation…",
     "ipa": "IPA",
@@ -180,7 +181,8 @@
     "cancel": "Cancel",
     "save": "Save",
     "saved": "Pronunciation saved",
-    "invalidSyllables": "The syllable count must be between 1 and 20."
+    "invalidSyllables": "The syllable count must be between 1 and 20.",
+    "emptyPronunciation": "Enter a pronunciation in IPA or a syllable count."
   },
   "rhymesTab": {
     "placeholder": "Search a word …",
