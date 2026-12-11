@@ -84,6 +84,7 @@ fn txt_export_matches_golden_file() {
         &TxtExportOptions {
             include_metadata: true,
             include_empty_sections: true,
+            include_syllable_counts: false,
             key_label: Some("A minor".into()),
         },
     );
@@ -101,6 +102,7 @@ fn markdown_export_matches_golden_file() {
             include_metadata: true,
             include_bar_counts: true,
             include_empty_sections: true,
+            include_syllable_counts: false,
             key_label: Some("A minor".into()),
             bars_unit_one: "bar".into(),
             bars_unit_other: "bars".into(),

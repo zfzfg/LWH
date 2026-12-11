@@ -57,6 +57,46 @@ describe('ExportDialog', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it('shows syllable counts only for TXT and Markdown and previews them', async () => {
+    const user = userEvent.setup();
+    const backend = new MockBackend();
+    const project = createDemoProject();
+    useProjectStore.getState().open(project);
+
+    render(
+      <BackendContext value={backend}>
+        <ExportDialog open onOpenChange={vi.fn()} project={project} />
+      </BackendContext>,
+    );
+
+    const preview = await screen.findByLabelText('Export Preview');
+    await waitFor(() => {
+      expect(preview.textContent).toContain('Neonlicht im Regen, die Stadt atmet leise\n');
+    });
+
+    const syllables = screen.getByLabelText('Syllable counts per line');
+    expect(syllables).not.toBeChecked();
+    await user.click(syllables);
+    await waitFor(() => {
+      expect(preview.textContent).toMatch(/Neonlicht im Regen, die Stadt atmet leise \(\d+\)\n/);
+    });
+
+    await user.click(screen.getByRole('radio', { name: 'Markdown' }));
+    expect(screen.getByLabelText('Syllable counts per line')).toBeChecked();
+    await waitFor(() => {
+      expect(preview.textContent).toMatch(/Neonlicht im Regen, die Stadt atmet leise \(\d+\)/);
+    });
+
+    await user.click(screen.getByRole('radio', { name: 'LRC' }));
+    expect(screen.queryByLabelText('Syllable counts per line')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: 'PDF' }));
+    expect(screen.queryByLabelText('Syllable counts per line')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: 'TXT' }));
+    expect(screen.getByLabelText('Syllable counts per line')).toBeInTheDocument();
+  });
+
   it('disables LRC export when no beat grid exists', async () => {
     const user = userEvent.setup();
     const backend = new MockBackend();

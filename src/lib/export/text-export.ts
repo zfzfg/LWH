@@ -83,7 +83,12 @@ export function renderMockTextExport(
       lines.push(`[${section.name.trim()}]`);
       if (section.lyrics !== '') {
         for (const line of section.lyrics.split('\n')) {
-          lines.push(line.trimEnd());
+          const trimmed = line.trimEnd();
+          lines.push(
+            options.includeSyllableCounts && line.trim() !== ''
+              ? `${trimmed} (${String(analyzeLineHeuristic(project.meta.songLanguage, line).syllables)})`
+              : trimmed,
+          );
         }
       }
     }
@@ -116,7 +121,10 @@ export function renderMockTextExport(
             lines.push('');
           } else {
             const nextNonEmpty = (secLines[idx + 1]?.trim() ?? '') !== '';
-            lines.push(nextNonEmpty ? `${trimmed}  ` : trimmed);
+            const rendered = options.includeSyllableCounts
+              ? `${trimmed} (${String(analyzeLineHeuristic(project.meta.songLanguage, raw).syllables)})`
+              : trimmed;
+            lines.push(nextNonEmpty ? `${rendered}  ` : rendered);
           }
         });
       }

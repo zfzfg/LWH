@@ -989,6 +989,7 @@
       "includeMetadata": "Titeldaten & BPM einbinden",
       "includeBarCounts": "Taktanzahl je Sektion",
       "includeEmptySections": "Leere Sektionen einschließen",
+      "includeSyllableCounts": "Silbenzahlen pro Zeile",
       "includeRests": "Pausen als leere Zeitzeilen",
       "enhancedLrc": "Enhanced LRC (Wort-Zeitstempel)",
       "pageSize": "Papierformat",
