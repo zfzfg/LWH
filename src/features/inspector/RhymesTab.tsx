@@ -16,6 +16,7 @@ import {
   insertAtCursor,
   replaceRangeInEditor,
 } from '@/features/editor/cm/editor-registry';
+import { ContextTip } from '@/features/onboarding/ContextTip';
 import { useProjectStore } from '@/store/projectStore';
 import { useRhymeStore } from '@/store/rhymeStore';
 
@@ -257,6 +258,9 @@ export function RhymesTab() {
           ]}
         />
       </div>
+      <ContextTip id="rhymes-word" className="mx-2 mb-2">
+        {t('tips.rhymesWord')}
+      </ContextTip>
       <ScrollArea className="min-h-0 flex-1" viewportClassName="lwh-scroll-gutter">
         <div className="flex flex-col gap-3 px-2 pb-3">
           {failed ? (

@@ -578,7 +578,9 @@
     "welcomeKeys": "Leertaste spielt ab. Mit Strg+/ (macOS: ⌘/) siehst du alle Kürzel.",
     "bpm": "BPM falsch? × 2, ÷ 2 oder Tap-Tempo versuchen.",
     "editorLines": "Enter ist eine neue Zeile, eine Leerzeile ist ein Pausentakt – standardmäßig 1 Zeile pro Takt.",
-    "structure": "Doppelklick oder F2 benennt eine Sektion um. Rechtsklick zeigt alle Aktionen."
+    "structure": "Doppelklick oder F2 benennt eine Sektion um. Rechtsklick zeigt alle Aktionen.",
+    "takesRecord": "Nimm dich hier über den Beat auf – zum Beispiel im Loop oder ab dem Playhead.",
+    "rhymesWord": "Setze den Cursor auf ein Wort, um Reime und Synonyme dafür zu sehen."
   },
   "shortcuts": {
     "title": "Tastenkürzel",
