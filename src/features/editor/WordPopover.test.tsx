@@ -53,6 +53,60 @@ function stubViewportSize(width: number, height: number) {
 
 const adjustButton = () => screen.getByRole('button', { name: /Adjust Pronunciation/ });
 
+interface FakeResizeObserverInstance {
+  callback: ResizeObserverCallback;
+  observed: Element | null;
+  observe: ReturnType<typeof vi.fn>;
+  disconnect: ReturnType<typeof vi.fn>;
+}
+
+/** Capture the ResizeObserver callback instead of letting jsdom omit it. */
+function stubResizeObserver() {
+  const instances: FakeResizeObserverInstance[] = [];
+  class FakeResizeObserver {
+    callback: ResizeObserverCallback;
+    observed: Element | null = null;
+    observe = vi.fn((target: Element) => {
+      this.observed = target;
+    });
+    disconnect = vi.fn(() => {
+      this.observed = null;
+    });
+    unobserve = vi.fn();
+    constructor(callback: ResizeObserverCallback) {
+      this.callback = callback;
+      instances.push(this);
+    }
+  }
+  vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+  // Radix Popper installs its own ResizeObserver too; the WordPopover
+  // instance is the one observing the `min-h-40` content div.
+  const contentInstance = () =>
+    instances.find((instance) => instance.observed?.classList.contains('min-h-40'));
+  return {
+    instances,
+    contentInstance,
+    /** Report a new content height on the observed element. */
+    fire(height: number) {
+      const instance = contentInstance();
+      if (!instance?.observed) throw new Error('ResizeObserver observed nothing');
+      // Keep `offsetHeight` and the entry rect in sync so implementations
+      // reading either source see the same height.
+      Object.defineProperty(instance.observed, 'offsetHeight', {
+        value: height,
+        configurable: true,
+      });
+      act(() => {
+        instance.callback(
+          [{ contentRect: { height } } as ResizeObserverEntry],
+          instance as unknown as ResizeObserver,
+        );
+      });
+    },
+    restore: () => vi.unstubAllGlobals(),
+  };
+}
+
 afterEach(() => {
   stubViewportSize(ORIGINAL_INNER_WIDTH, ORIGINAL_INNER_HEIGHT);
   useSettingsStore.setState({ settings: DEFAULT_SETTINGS });
@@ -266,6 +320,84 @@ describe('WordPopover', () => {
       removeSpy.mockRestore();
     }
   });
+
+  it('flips to top when the measured content is tall near the bottom', async () => {
+    const observer = stubResizeObserver();
+    try {
+      const backend = new MockBackend();
+      vi.spyOn(backend, 'phoneticsWord').mockResolvedValue(REGEN);
+      // y=400 fits the 280 px estimate (400 + 280 <= 768 - 8) but not a
+      // 500 px measured content, so only the measurement can flip it.
+      stubViewportSize(1024, 768);
+      const { unmount } = renderPopover(backend, { word: 'Regen', x: 100, y: 400 });
+      expect(await screen.findByText('/ˈreː.ɡən/')).toBeInTheDocument();
+
+      const content = () => document.querySelector('[data-side]');
+      await waitFor(() => {
+        expect(content()).toHaveAttribute('data-side', 'bottom');
+      });
+      expect(observer.instances.length).toBeGreaterThan(0);
+
+      observer.fire(500);
+      await waitFor(() => {
+        expect(content()).toHaveAttribute('data-side', 'top');
+      });
+
+      // Re-reporting the same measured height while on top must not
+      // ping-pong the side back down (no render/placement loop).
+      observer.fire(500);
+      expect(content()).toHaveAttribute('data-side', 'top');
+
+      const contentObserver = observer.contentInstance();
+      unmount();
+      expect(contentObserver?.disconnect).toHaveBeenCalled();
+    } finally {
+      observer.restore();
+    }
+  });
+
+  it('flips back to bottom when the measured content is short near the bottom', async () => {
+    const observer = stubResizeObserver();
+    try {
+      const backend = new MockBackend();
+      vi.spyOn(backend, 'phoneticsWord').mockResolvedValue(REGEN);
+      // y=500 flips to top under the 280 px estimate (500 + 280 > 768 - 8);
+      // a measured 100 px content fits below the anchor again.
+      stubViewportSize(1024, 768);
+      renderPopover(backend, { word: 'Regen', x: 100, y: 500 });
+      expect(await screen.findByText('/ˈreː.ɡən/')).toBeInTheDocument();
+
+      const content = () => document.querySelector('[data-side]');
+      await waitFor(() => {
+        expect(content()).toHaveAttribute('data-side', 'top');
+      });
+      expect(observer.instances.length).toBeGreaterThan(0);
+
+      observer.fire(100);
+      await waitFor(() => {
+        expect(content()).toHaveAttribute('data-side', 'bottom');
+      });
+    } finally {
+      observer.restore();
+    }
+  });
+
+  it('keeps the estimated placement when ResizeObserver is unavailable', async () => {
+    vi.stubGlobal('ResizeObserver', undefined);
+    try {
+      const backend = new MockBackend();
+      vi.spyOn(backend, 'phoneticsWord').mockResolvedValue(REGEN);
+      stubViewportSize(1024, 768);
+      renderPopover(backend, { word: 'Regen', x: 100, y: 500 });
+      expect(await screen.findByText('/ˈreː.ɡən/')).toBeInTheDocument();
+
+      await waitFor(() => {
+        expect(document.querySelector('[data-side]')).toHaveAttribute('data-side', 'top');
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });
 
 describe('wordPopoverPlacement', () => {
@@ -326,4 +458,47 @@ describe('wordPopoverPlacement', () => {
       wordPopoverPlacement({ x: 900, y: 700 }, { width: Number.NaN, height: Number.NaN }),
     ).toEqual({ side: 'bottom', align: 'start' });
   });
+
+  it('keeps bottom with a small measured height that flips under the estimate', () => {
+    // 500 + 280 > 768 - 8 flips to top with the estimate; 500 + 180 fits.
+    expect(wordPopoverPlacement({ x: 100, y: 500 }, viewport, 180)).toEqual({
+      side: 'bottom',
+      align: 'start',
+    });
+  });
+
+  it('flips to top with a large measured height that fits under the estimate', () => {
+    // 300 + 280 <= 768 - 8 stays bottom with the estimate; 300 + 500 flips.
+    expect(wordPopoverPlacement({ x: 100, y: 300 }, viewport, 500)).toEqual({
+      side: 'top',
+      align: 'start',
+    });
+  });
+
+  it('keeps bottom at the exact measured-height threshold (y + height === height - 8)', () => {
+    expect(wordPopoverPlacement({ x: 100, y: 500 }, viewport, 260)).toEqual({
+      side: 'bottom',
+      align: 'start',
+    });
+    expect(wordPopoverPlacement({ x: 100, y: 500 }, viewport, 261)).toEqual({
+      side: 'top',
+      align: 'start',
+    });
+  });
+
+  it.each([Number.NaN, Number.POSITIVE_INFINITY, 0, -50])(
+    'falls back to the estimated height for an invalid measured height (%s)',
+    (measuredHeight) => {
+      // y=480 is the exact estimate threshold and y=500 flips under it, so
+      // both pin the 280 px fallback rather than the invalid value.
+      expect(wordPopoverPlacement({ x: 100, y: 480 }, viewport, measuredHeight)).toEqual({
+        side: 'bottom',
+        align: 'start',
+      });
+      expect(wordPopoverPlacement({ x: 100, y: 500 }, viewport, measuredHeight)).toEqual({
+        side: 'top',
+        align: 'start',
+      });
+    },
+  );
 });
