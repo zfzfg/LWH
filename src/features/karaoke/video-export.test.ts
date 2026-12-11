@@ -212,6 +212,32 @@ describe('probeVideoExportSupport', () => {
     });
   });
 
+  it('probes at the requested fps, so a size that only encodes at 30 fps caps at 60 fps', async () => {
+    const probed: VideoEncoderConfig[] = [];
+    vi.stubGlobal('VideoEncoder', {
+      isConfigSupported: (config: VideoEncoderConfig) => {
+        probed.push({ ...config });
+        // 1080p encodes only up to 30 fps; 720p and below encode at any rate.
+        return Promise.resolve({
+          supported: config.width <= 1280 || (config.framerate ?? 30) <= 30,
+        });
+      },
+    });
+
+    const at60 = await probeVideoExportSupport(60);
+    expect(at60).toEqual({ supported: true, audioBitrateKbps: 320, maxResolution: 'p720' });
+    expect(probed.length).toBeGreaterThan(0);
+    expect(probed.every((config) => config.framerate === 60)).toBe(true);
+    expect(
+      probed.every((config) => config.bitrate === videoBitrate(config.width, config.height, 60)),
+    ).toBe(true);
+
+    probed.length = 0;
+    const atDefault = await probeVideoExportSupport();
+    expect(atDefault.maxResolution).toBe('p1080');
+    expect(probed.every((config) => config.framerate === 30)).toBe(true);
+  });
+
   it('reports unsupported when only the audio encoder is missing', async () => {
     audioSupported = false;
     await expect(probeVideoExportSupport()).resolves.toEqual({

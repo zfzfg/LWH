@@ -137,15 +137,28 @@ export function VideoExportDialog({
       p1080: t('videoExport.res1080'),
     })[value];
 
+  // The encoder maximum depends on the frame rate (a size may encode at
+  // 30 fps but not at 60 fps), so re-probe whenever the fps selection
+  // changes. While a re-probe is in flight the last known cap stays in
+  // place instead of flickering to no cap; the active flag drops the
+  // stale result of a superseded probe.
   useEffect(() => {
     if (!open) return;
     let active = true;
-    void probeVideoExportSupport().then((support) => {
+    void probeVideoExportSupport(fps).then((support) => {
       if (!active) return;
       setSupported(support.supported);
       setMaxResolution(support.maxResolution);
       if (support.audioBitrateKbps !== null) setAudioBitrateKbps(support.audioBitrateKbps);
     });
+    return () => {
+      active = false;
+    };
+  }, [open, fps]);
+
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
     const language = project.meta.songLanguage;
     const items = buildKaraokeItems(timingMapFor(project));
     const service = syllableServiceFor(backend);
