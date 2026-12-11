@@ -127,6 +127,19 @@ wird beim Release zu den Release-Notes auf GitHub und im Update-Hinweis der App
   Anbieternamen in ihrer Bezeichnung für Hilfstechnologien.
 - **Wort-Popover:** Die gemessene Höhe enthält jetzt das Popover-Padding
   (24 px) — die Schwelle zum Nach-oben-Klappen ist korrekt.
+- **KI-Tab:** Ein Vorschlag, der angeklickt wird, bevor der Editor bereit
+  ist, bleibt vorgemerkt und wird eingefügt, sobald der Editor da ist,
+  statt verloren zu gehen.
+- **Export:** Optional „Silbenzahlen pro Zeile“ im TXT- und
+  Markdown-Export: Jede nicht leere Textzeile erhält am Ende in Klammern
+  ihre Silbenzahl (z. B. „First line in the rain (5)“).
+- **Transport:** Die Pos1- und Ende-Taste springen zum Anfang
+  beziehungsweise Ende der Audiospur, und die Transportleiste hat jetzt
+  einen Button „Sektion loopen“ für die Schleife um die aktuelle Sektion.
+- **Onboarding:** Kurze Erste-Hilfe-Tipps in den Tabs „Aufnahmen“ und
+  „Reime“ erklären die Aufnahme über den Beat und die Reimvorschläge zum
+  Wort unter dem Cursor; die Reimliste reserviert jetzt auch ihre
+  Bildlaufleisten-Rinne.
 
 ## [1.1.0] - 2026-12-11
 
