@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import { IconButton } from '@/components/ui/IconButton';
 import { inputClass } from '@/components/ui/Input';
-import { findMatches, nextMatchIndex } from '@/lib/editor/find';
+import { findMatches, nextMatchIndex, type FindOptions } from '@/lib/editor/find';
 import type { Project } from '@/lib/project/types';
 import { useShortcutText } from '@/lib/shortcuts/format';
 import { cn } from '@/lib/utils/cn';
@@ -91,6 +91,33 @@ export function FindBar({ project }: { project: Project }) {
     setQuery(next);
     const nextMatches = findMatches(project.sections, next, options);
     const start = nextMatchIndex(nextMatches, order, anchor.sectionId, anchor.offset);
+    setCurrent(start);
+    const match = nextMatches[start];
+    if (match) {
+      editorFor(match.sectionId)?.dispatch({
+        selection: { anchor: match.from, head: match.to },
+        scrollIntoView: true,
+      });
+    }
+  };
+
+  // Toggling options changes the match list: keep the selected match when it
+  // survives, otherwise select the first match from the anchor (like typing).
+  const applyOptions = (nextOptions: FindOptions) => {
+    setFindOptions(nextOptions);
+    const nextMatches = findMatches(project.sections, query, nextOptions);
+    const retained = active
+      ? nextMatches.findIndex(
+          (match) =>
+            match.sectionId === active.sectionId &&
+            match.from === active.from &&
+            match.to === active.to,
+        )
+      : -1;
+    const start =
+      retained >= 0
+        ? retained
+        : nextMatchIndex(nextMatches, order, anchor.sectionId, anchor.offset);
     setCurrent(start);
     const match = nextMatches[start];
     if (match) {
@@ -198,7 +225,7 @@ export function FindBar({ project }: { project: Project }) {
           pressed={options.caseSensitive}
           className={toggleClass(options.caseSensitive)}
           onClick={() => {
-            setFindOptions({ caseSensitive: !options.caseSensitive });
+            applyOptions({ ...options, caseSensitive: !options.caseSensitive });
           }}
         />
         <IconButton
@@ -208,7 +235,7 @@ export function FindBar({ project }: { project: Project }) {
           pressed={options.wholeWord}
           className={toggleClass(options.wholeWord)}
           onClick={() => {
-            setFindOptions({ wholeWord: !options.wholeWord });
+            applyOptions({ ...options, wholeWord: !options.wholeWord });
           }}
         />
         <IconButton

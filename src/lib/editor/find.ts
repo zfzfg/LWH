@@ -21,7 +21,9 @@ function escapeRegExp(text: string): string {
 export function searchPattern(query: string, options: FindOptions): RegExp | null {
   if (query === '') return null;
   const body = escapeRegExp(query);
-  const source = options.wholeWord ? `(?<![\\p{L}\\p{N}])${body}(?![\\p{L}\\p{N}])` : body;
+  const source = options.wholeWord
+    ? `(?<![\\p{L}\\p{M}\\p{N}_])${body}(?![\\p{L}\\p{M}\\p{N}_])`
+    : body;
   return new RegExp(source, `gu${options.caseSensitive ? '' : 'i'}`);
 }
 
