@@ -223,7 +223,9 @@ describe('WordPopover', () => {
           if (type === 'resize' && typeof listener === 'function') {
             added.push(listener);
           }
-          originalAdd(type, listener, options);
+          if (listener !== null) {
+            originalAdd(type, listener, options);
+          }
         },
       );
     const removeSpy = vi
@@ -237,7 +239,9 @@ describe('WordPopover', () => {
           if (type === 'resize' && typeof listener === 'function') {
             removed.push(listener);
           }
-          originalRemove(type, listener, options);
+          if (listener !== null) {
+            originalRemove(type, listener, options);
+          }
         },
       );
 
