@@ -152,6 +152,7 @@ export function GridPopover({ project }: { project: Project }) {
   );
 
   const running = analysisStatus === 'running';
+  const analysisFailed = analysisStatus === 'error' && !running;
   const stageLabel = analysisProgress
     ? t(`grid.stages.${analysisProgress.stage}`)
     : t('grid.analyzing');
@@ -215,6 +216,14 @@ export function GridPopover({ project }: { project: Project }) {
             }
           }}
         >
+          {analysisFailed && (
+            <div role="alert" className="mb-3 flex flex-col items-start gap-2">
+              <p className="text-body text-danger">{t('grid.analysisFailed')}</p>
+              <Button variant="primary" size="sm" onClick={() => void runAnalyze()}>
+                {t('grid.retry')}
+              </Button>
+            </div>
+          )}
           {running ? (
             <div className="flex flex-col gap-2">
               <p role="status" className="text-body text-fg-1">

@@ -502,6 +502,8 @@
     "analysisCancelled": "Analysis cancelled",
     "analysisCancelledLive": "Tempo detection cancelled",
     "cancelAnalysis": "Cancel",
+    "analysisFailed": "Tempo detection failed. Please try again.",
+    "retry": "Retry",
     "noGrid": "No grid yet. LWH detects tempo, meter and the first downbeat for you.",
     "reanalyzeTitle": "Detect Grid Again?",
     "reanalyzeText": "Your manually edited grid will be replaced by the new analysis. You can undo the change afterwards.",
