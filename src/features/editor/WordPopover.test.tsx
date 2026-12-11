@@ -7,7 +7,7 @@ import { BackendContext, DEFAULT_SETTINGS } from '@/lib/backend';
 import { MockBackend } from '@/lib/backend/mock-backend';
 import type { WordPhonetics } from '@/lib/backend/types';
 import { useSettingsStore } from '@/store/settingsStore';
-import { WordPopover } from './WordPopover';
+import { WordPopover, wordPopoverPlacement } from './WordPopover';
 
 const REGEN: WordPhonetics = {
   word: 'Regen',
@@ -156,5 +156,65 @@ describe('WordPopover', () => {
     );
     expect(await screen.findByText('/ˈreː.ɡən/')).toBeInTheDocument();
     expect(screen.queryByText(/No pronunciation is available for/)).not.toBeInTheDocument();
+  });
+});
+
+describe('wordPopoverPlacement', () => {
+  const viewport = { width: 1024, height: 768 };
+
+  it('keeps start/bottom for a middle anchor', () => {
+    expect(wordPopoverPlacement({ x: 100, y: 100 }, viewport)).toEqual({
+      side: 'bottom',
+      align: 'start',
+    });
+  });
+
+  it('flips to end just past the right-edge threshold', () => {
+    // Threshold x is 1024 - 288 - 8 = 728; one pixel past it flips.
+    expect(wordPopoverPlacement({ x: 729, y: 100 }, viewport)).toEqual({
+      side: 'bottom',
+      align: 'end',
+    });
+  });
+
+  it('keeps start at the exact right-edge threshold (x + 296 === width)', () => {
+    expect(wordPopoverPlacement({ x: 728, y: 100 }, viewport)).toEqual({
+      side: 'bottom',
+      align: 'start',
+    });
+  });
+
+  it('flips to top near the bottom edge', () => {
+    expect(wordPopoverPlacement({ x: 100, y: 600 }, viewport)).toEqual({
+      side: 'top',
+      align: 'start',
+    });
+  });
+
+  it('keeps bottom at the exact bottom threshold (y + 280 === height - 8)', () => {
+    expect(wordPopoverPlacement({ x: 100, y: 480 }, viewport)).toEqual({
+      side: 'bottom',
+      align: 'start',
+    });
+  });
+
+  it('still flips in a tiny viewport narrower than the popover', () => {
+    expect(wordPopoverPlacement({ x: 10, y: 10 }, { width: 100, height: 100 })).toEqual({
+      side: 'top',
+      align: 'end',
+    });
+  });
+
+  it('falls back to start/bottom for a NaN anchor', () => {
+    expect(wordPopoverPlacement({ x: Number.NaN, y: Number.NaN }, viewport)).toEqual({
+      side: 'bottom',
+      align: 'start',
+    });
+  });
+
+  it('falls back to start/bottom for a NaN viewport', () => {
+    expect(
+      wordPopoverPlacement({ x: 900, y: 700 }, { width: Number.NaN, height: Number.NaN }),
+    ).toEqual({ side: 'bottom', align: 'start' });
   });
 });
