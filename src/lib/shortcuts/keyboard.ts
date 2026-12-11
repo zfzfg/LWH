@@ -43,10 +43,17 @@ const ACTIVATION_KEY_OWNERS =
 const TYPEAHEAD_KEY_OWNERS =
   'select, [role="menu"], [role="menuitem"], [role="listbox"], [role="option"], [role="combobox"]';
 
-/** Focused controls use Space/Enter (activation) or letters (typeahead) themselves. */
+const SLIDER_KEY_OWNERS = '[role="slider"], input[type="range"]';
+
+/**
+ * Focused controls use Space/Enter (activation), letters (typeahead) or
+ * Home/End (sliders jump to their limits) themselves. Space stays global on
+ * sliders so play/pause keeps working while scrubbing.
+ */
 function ownsPlainKey(target: EventTarget | null, key: string): boolean {
   if (!(target instanceof Element)) return false;
   if (target.closest(TYPEAHEAD_KEY_OWNERS) !== null) return true;
+  if ((key === 'Home' || key === 'End') && target.closest(SLIDER_KEY_OWNERS) !== null) return true;
   return (key === 'Space' || key === 'Enter') && target.closest(ACTIVATION_KEY_OWNERS) !== null;
 }
 

@@ -98,6 +98,7 @@
     "playback": {
       "playPause": "Play/Pause",
       "toStart": "Go to Start",
+      "toEnd": "Go to End",
       "toggleLoop": "Toggle Loop",
       "loopSection": "Loop Section",
       "previousBar": "Previous Bar",

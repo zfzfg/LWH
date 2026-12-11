@@ -143,6 +143,7 @@ export function buildMenuModel(
   const playback = sub('menu.playback', [
     cmd('playback.playPause'),
     cmd('playback.toStart'),
+    cmd('playback.toEnd'),
     sep,
     cmd('playback.toggleLoop'),
     cmd('playback.loopSection'),

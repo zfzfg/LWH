@@ -53,6 +53,66 @@ describe('commandForEvent', () => {
     expect(commandForEvent(space, 'windows')).toBe('playback.playPause');
   });
 
+  it('routes Home/End to the transport start/end outside fields and sliders', () => {
+    const area = document.createElement('div');
+    document.body.append(area);
+    for (const platform of ['macos', 'windows'] as const) {
+      const home = new KeyboardEvent('keydown', { key: 'Home' });
+      Object.defineProperty(home, 'target', { value: area });
+      expect(commandForEvent(home, platform)).toBe('playback.toStart');
+
+      const end = new KeyboardEvent('keydown', { key: 'End' });
+      Object.defineProperty(end, 'target', { value: area });
+      expect(commandForEvent(end, platform)).toBe('playback.toEnd');
+    }
+    area.remove();
+  });
+
+  it('leaves Home/End to text fields, editable content, selects and sliders', () => {
+    // Each case: the root attached to the document + the event target inside it.
+    const cases: { root: HTMLElement; target: HTMLElement }[] = [];
+
+    const input = document.createElement('input');
+    cases.push({ root: input, target: input });
+
+    // CodeMirror-style editor: editable content, key pressed on a child node.
+    const editable = document.createElement('div');
+    editable.setAttribute('contenteditable', 'true');
+    const inner = document.createElement('span');
+    editable.append(inner);
+    cases.push({ root: editable, target: inner });
+
+    const textbox = document.createElement('div');
+    textbox.setAttribute('role', 'textbox');
+    cases.push({ root: textbox, target: textbox });
+
+    const select = document.createElement('select');
+    cases.push({ root: select, target: select });
+
+    // Timeline waveform / loop-edge handles and the volume thumb: sliders own
+    // Home/End (jump to their limits); only Space stays global there (above).
+    const slider = document.createElement('div');
+    slider.setAttribute('role', 'slider');
+    const sliderChild = document.createElement('span');
+    slider.append(sliderChild);
+    cases.push({ root: slider, target: sliderChild });
+
+    const range = document.createElement('input');
+    range.setAttribute('type', 'range');
+    cases.push({ root: range, target: range });
+
+    for (const { root, target } of cases) {
+      document.body.append(root);
+      for (const key of ['Home', 'End']) {
+        const event = new KeyboardEvent('keydown', { key });
+        Object.defineProperty(event, 'target', { value: target });
+        expect(commandForEvent(event, 'windows')).toBeNull();
+        expect(commandForEvent(event, 'macos')).toBeNull();
+      }
+      root.remove();
+    }
+  });
+
   it('keeps single-key shortcuts out of modal dialogs (S13b)', () => {
     // Regression: with the export dialog open, R started a recording and K
     // toggled the metronome behind it.
