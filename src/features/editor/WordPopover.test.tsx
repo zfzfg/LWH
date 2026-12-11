@@ -382,6 +382,41 @@ describe('WordPopover', () => {
     }
   });
 
+  it('counts the PopoverContent vertical padding in the measured height', async () => {
+    const observer = stubResizeObserver();
+    try {
+      const backend = new MockBackend();
+      vi.spyOn(backend, 'phoneticsWord').mockResolvedValue(REGEN);
+      // y=400 in a 768 px viewport flips once the total height passes
+      // 768 - 8 = 760 px. The inner height alone needs 361 px to flip, but
+      // with the 24 px `PopoverContent` padding (`p-3`) folded in, 337 px
+      // already flips (400 + 337 + 24 = 761 > 760) while 336 px still fits
+      // exactly (400 + 336 + 24 = 760). The 280 px estimate keeps the
+      // popover at the bottom before the first measurement.
+      stubViewportSize(1024, 768);
+      renderPopover(backend, { word: 'Regen', x: 100, y: 400 });
+      expect(await screen.findByText('/ˈreː.ɡən/')).toBeInTheDocument();
+
+      const content = () => document.querySelector('[data-side]');
+      await waitFor(() => {
+        expect(content()).toHaveAttribute('data-side', 'bottom');
+      });
+      expect(observer.instances.length).toBeGreaterThan(0);
+
+      observer.fire(336);
+      await waitFor(() => {
+        expect(content()).toHaveAttribute('data-side', 'bottom');
+      });
+
+      observer.fire(337);
+      await waitFor(() => {
+        expect(content()).toHaveAttribute('data-side', 'top');
+      });
+    } finally {
+      observer.restore();
+    }
+  });
+
   it('keeps the estimated placement when ResizeObserver is unavailable', async () => {
     vi.stubGlobal('ResizeObserver', undefined);
     try {
