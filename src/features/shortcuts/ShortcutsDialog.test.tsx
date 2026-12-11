@@ -24,7 +24,12 @@ function CloseHarness() {
     <>
       <ShortcutsDialog open={open} onOpenChange={setOpen} />
       {!open && (
-        <button type="button" onClick={() => setOpen(true)}>
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(true);
+          }}
+        >
           Reopen shortcuts
         </button>
       )}
