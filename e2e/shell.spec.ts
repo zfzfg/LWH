@@ -93,7 +93,10 @@ test('timeline zoom, seek, loop, and volume controls', async ({ page }) => {
     await page.mouse.up();
   }
 
-  await expect(page.getByRole('button', { name: 'Loop' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Loop', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await expect(page.getByRole('slider', { name: /Loop Start|Loop-Anfang/ })).toBeVisible();
   await page.screenshot(shot('timeline-zoom-loop'));
 
