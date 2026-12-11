@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -67,6 +67,49 @@ afterEach(() => {
 });
 
 describe('RhymesTab (S11)', () => {
+  it('reserves the scrollbar gutter on its results viewport', () => {
+    const { container } = render(
+      <BackendContext value={new MockBackend()}>
+        <TooltipProvider>
+          <RhymesTab />
+        </TooltipProvider>
+      </BackendContext>,
+    );
+
+    const viewport = container.querySelector('[data-radix-scroll-area-viewport]');
+    expect(viewport).toBeInTheDocument();
+    expect(viewport).toHaveClass('lwh-scroll-gutter');
+  });
+
+  it('shows the rhymes-word tip until dismissed', async () => {
+    renderTabs();
+    const tip = await screen.findByText(
+      /to see rhymes and synonyms for it|Reime und Synonyme dafür zu sehen/,
+    );
+    const note = tip.closest('[role="note"]');
+    if (!(note instanceof HTMLElement)) throw new Error('rhymes tip note missing');
+
+    const user = userEvent.setup();
+    await user.click(within(note).getByRole('button', { name: /Dismiss Tip|Tipp schließen/ }));
+
+    expect(useSettingsStore.getState().settings.dismissedTips).toContain('rhymes-word');
+    expect(
+      screen.queryByText(/to see rhymes and synonyms for it|Reime und Synonyme dafür zu sehen/),
+    ).not.toBeInTheDocument();
+  });
+
+  it('hides the rhymes-word tip after dismissal', async () => {
+    useSettingsStore.setState({
+      settings: { ...DEFAULT_SETTINGS, tipsEnabled: true, dismissedTips: ['rhymes-word'] },
+    });
+    renderTabs();
+
+    expect(await screen.findByRole('combobox', { name: /Syllable Count|Silbenzahl/ })).toBeTruthy();
+    expect(
+      screen.queryByText(/to see rhymes and synonyms for it|Reime und Synonyme dafür zu sehen/),
+    ).not.toBeInTheDocument();
+  });
+
   it('shows the "any syllable count" filter value instead of an empty trigger (S14e)', () => {
     renderTabs();
     const filter = screen.getByRole('combobox', { name: /Syllable Count|Silbenzahl/ });

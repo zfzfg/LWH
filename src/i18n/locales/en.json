@@ -578,7 +578,9 @@
     "welcomeKeys": "Space plays. Press Ctrl+/ (macOS: ⌘/) to see every shortcut.",
     "bpm": "Wrong BPM? Try × 2, ÷ 2 or tap tempo.",
     "editorLines": "Enter starts a new line, a blank line is a rest bar – by default 1 line per bar.",
-    "structure": "Double-click or F2 renames a section. Right-click shows every action."
+    "structure": "Double-click or F2 renames a section. Right-click shows every action.",
+    "takesRecord": "Record yourself over the beat here – for example in a loop or from the playhead.",
+    "rhymesWord": "Place the cursor on a word to see rhymes and synonyms for it."
   },
   "shortcuts": {
     "title": "Keyboard Shortcuts",

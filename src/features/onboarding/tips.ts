@@ -11,7 +11,13 @@
 export const WELCOME_TIP_ID = 'welcome-hints';
 
 /** First-use contextual tips, each shown at most once until reset. */
-export const CONTEXT_TIP_IDS = ['bpm-half-double', 'editor-lines', 'structure-edit'] as const;
+export const CONTEXT_TIP_IDS = [
+  'bpm-half-double',
+  'editor-lines',
+  'structure-edit',
+  'takes-record',
+  'rhymes-word',
+] as const;
 
 export type ContextTipId = (typeof CONTEXT_TIP_IDS)[number];
 

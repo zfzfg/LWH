@@ -19,6 +19,7 @@ import { Input } from '@/components/ui/Input';
 import { SegmentedControl } from '@/components/ui/SegmentedControl';
 import { Select } from '@/components/ui/Select';
 import { Slider } from '@/components/ui/Slider';
+import { ContextTip } from '@/features/onboarding/ContextTip';
 import { useBackend } from '@/lib/backend';
 import type { InputDeviceInfo, RecordingMode } from '@/lib/backend';
 import { describeError } from '@/lib/errors';
@@ -254,6 +255,8 @@ export function TakesTab() {
           <p className="text-footnote text-fg-3">{t('takes.levelHint')}</p>
         )}
       </div>
+
+      <ContextTip id="takes-record">{t('tips.takesRecord')}</ContextTip>
 
       <div className="flex flex-col gap-2">
         <fieldset disabled={recording} className="contents">
