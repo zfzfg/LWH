@@ -19,12 +19,13 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: 'bg-ink-strong text-on-ink enabled:hover:bg-ink-hover',
+        primary: 'bg-ink-strong text-on-ink enabled:not-aria-disabled:hover:bg-ink-hover',
         secondary:
-          'border border-line-strong bg-raised text-fg-1 enabled:hover:bg-fill-hover enabled:active:bg-fill-pressed',
-        ghost: 'text-fg-1 enabled:hover:bg-fill-hover enabled:active:bg-fill-pressed',
+          'border border-line-strong bg-raised text-fg-1 enabled:not-aria-disabled:hover:bg-fill-hover enabled:not-aria-disabled:active:bg-fill-pressed',
+        ghost:
+          'text-fg-1 enabled:not-aria-disabled:hover:bg-fill-hover enabled:not-aria-disabled:active:bg-fill-pressed',
         destructive:
-          'border border-line-strong bg-raised text-danger enabled:hover:bg-fill-hover enabled:active:bg-fill-pressed',
+          'border border-line-strong bg-raised text-danger enabled:not-aria-disabled:hover:bg-fill-hover enabled:not-aria-disabled:active:bg-fill-pressed',
       },
       size: {
         md: 'h-7 px-3 text-body',
@@ -64,7 +65,9 @@ export function Button({
       {...props}
     >
       {loading && <LoaderCircle className="animate-spin" strokeWidth={1.75} aria-hidden />}
-      {children}
+      {/* A Slot needs its single element wrapped as Slottable, otherwise the
+          spinner sibling makes it reject the child. */}
+      {asChild ? <Slot.Slottable>{children}</Slot.Slottable> : children}
     </Comp>
   );
 }

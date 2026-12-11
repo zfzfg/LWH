@@ -36,7 +36,7 @@ export function IconButton({
         className={cn(
           buttonVariants({ variant: 'ghost' }),
           size === 'md' ? 'size-7 px-0' : 'size-6 px-0',
-          'text-fg-2 enabled:hover:text-fg-1 aria-pressed:text-ink',
+          'text-fg-2 enabled:not-aria-disabled:hover:text-fg-1 aria-pressed:text-ink',
           className,
         )}
         {...props}
