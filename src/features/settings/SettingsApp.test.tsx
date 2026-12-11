@@ -317,8 +317,8 @@ describe('settings window', () => {
     expect(
       await screen.findByText('This model controls its own creativity – no temperature is sent.'),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('slider', { name: 'Temperature' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Test Connection' }));
+    expect(screen.queryByRole('slider', { name: 'Temperature – OpenAI' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Test Connection\s*–\s*OpenAI$/ }));
     expect(await screen.findByText(/Connection works \(3 models\)/)).toBeInTheDocument();
   });
 
@@ -381,7 +381,7 @@ describe('settings window', () => {
         },
       }),
     );
-    await user.click(await screen.findByRole('button', { name: 'Load Models' }));
+    await user.click(await screen.findByRole('button', { name: /^Load Models\s*–\s*Local$/ }));
     expect(await screen.findByText(/models detected/)).toBeInTheDocument();
     await user.click(screen.getByRole('option', { name: 'demo-model-a' }));
     await waitFor(async () => {
@@ -411,7 +411,7 @@ describe('settings window', () => {
         },
       }),
     );
-    await user.click(await screen.findByRole('button', { name: 'Load Models' }));
+    await user.click(await screen.findByRole('button', { name: /^Load Models\s*–\s*Local$/ }));
     const list = await screen.findByRole('listbox', { name: 'Detected models' });
     const options = within(list).getAllByRole('option');
     expect(options).toHaveLength(2);
@@ -515,14 +515,14 @@ describe('settings window', () => {
           resolveModels = resolve;
         }),
     );
-    const load = await screen.findByRole('button', { name: 'Load Models' });
+    const load = await screen.findByRole('button', { name: /^Load Models\s*–\s*Local$/ });
     const clicking = user.click(load);
     await waitFor(() => {
       expect(load).toHaveAttribute('aria-disabled', 'true');
     });
     // Activating the button must not drop keyboard focus to the body.
     expect(load).toHaveFocus();
-    const test = screen.getByRole('button', { name: 'Test Connection' });
+    const test = screen.getByRole('button', { name: /^Test Connection\s*–\s*Local$/ });
     expect(test).toHaveAttribute('aria-disabled', 'true');
     expect(test).toHaveAccessibleDescription(/Wait for the model list/);
     await user.click(test);
@@ -597,18 +597,40 @@ describe('settings window', () => {
       }),
     );
     // Screen-reader form/navigation lists read only accessible names, so the
-    // repeated "Base URL" / "Model" / "API Key" fields of several provider
-    // cards must be told apart by the provider name. getBy* (not queryAllBy*)
-    // also proves each qualified name matches exactly one control.
+    // repeated fields of several provider cards must be told apart by the
+    // provider name. getBy* (not queryAllBy*) also proves each qualified name
+    // matches exactly one control.
     expect(await screen.findByLabelText('Base URL – OpenAI')).toBeInTheDocument();
     expect(screen.getByLabelText('Base URL – Claude Work')).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Model – OpenAI' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Model – Claude Work' })).toBeInTheDocument();
     expect(screen.getByLabelText('API Key – OpenAI')).toBeInTheDocument();
     expect(screen.getByLabelText('API Key – Claude Work')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Name – OpenAI' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Name – Claude Work' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Type – OpenAI' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Type – Claude Work' })).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'Temperature – OpenAI' })).toBeInTheDocument();
+    expect(screen.getByRole('slider', { name: 'Temperature – Claude Work' })).toBeInTheDocument();
+    // Button names join the visible-text segment and the provider segment, so
+    // anchor with \s* tolerance around the dash (jsdom joins without space).
+    expect(screen.getByRole('button', { name: /^Load Models\s*–\s*OpenAI$/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /^Load Models\s*–\s*Claude Work$/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /^Test Connection\s*–\s*OpenAI$/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /^Test Connection\s*–\s*Claude Work$/ }),
+    ).toBeInTheDocument();
     // The qualification is aria-label only: the visible labels stay unchanged.
     expect(screen.getAllByText('Base URL')).toHaveLength(2);
     expect(screen.getAllByText('API Key')).toHaveLength(2);
+    expect(screen.getAllByText('Type')).toHaveLength(2);
+    expect(screen.getAllByText('Temperature')).toHaveLength(2);
+    expect(screen.getAllByText('Load Models')).toHaveLength(2);
+    expect(screen.getAllByText('Test Connection')).toHaveLength(2);
   });
 
   it('removing a provider also deletes its stored key (S13b)', async () => {
@@ -933,7 +955,7 @@ describe('settings scroll affordance', () => {
         },
       }),
     );
-    await user.click(await screen.findByRole('button', { name: 'Load Models' }));
+    await user.click(await screen.findByRole('button', { name: /^Load Models\s*–\s*Local$/ }));
     const list = await screen.findByRole('listbox', { name: 'Detected models' });
     expect(list).toHaveClass('lwh-scroll-gutter');
   });
