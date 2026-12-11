@@ -152,6 +152,22 @@ wird beim Release zu den Release-Notes auf GitHub und im Update-Hinweis der App
 - **KI-Tab:** Vorschläge lassen sich jetzt einzeln in die Zwischenablage
   kopieren, ohne sie einzufügen; doppelte Vorschläge erzeugen keine
   Schlüsselkollision mehr.
+- **Projekt-Dialoge:** Die Dialoge zu ungespeicherten Änderungen,
+  fehlender Audiodatei und geänderter Audiodatei sind gegen Doppelklicks
+  und wiederholtes Drücken der Eingabetaste geschützt; jede Aktion läuft
+  jetzt höchstens einmal, und Abbrechen ist während einer laufenden
+  Suche gesperrt.
+- **Tastenkürzel und Anleitung:** Die Kürzel-Übersicht findet jetzt auch
+  über die Tasten selbst (z. B. „F11“ oder „Strg+Alt+I“), und die
+  Anleitung bietet nach einem Ladefehler einen Erneut-Button, statt den
+  Dialog schließen zu müssen.
+- **Editor:** „Nicht zugeordnet“-Verwerfen-Schaltflächen tragen jetzt
+  die Herkunftssektion im Namen, und der Fokus wandert nach einem
+  Verwerfen zum nächsten Stück statt verloren zu gehen.
+- **Import:** Scheitert der Beat-Import, erhält die Fehlerkarte jetzt
+  den Fokus, sodass Tastaturnutzer direkt zu den
+  Wiederherstellungs-Aktionen gelangen, statt von vorne durch die Seite
+  zu tabben.
 
 ## [1.1.0] - 2026-12-11
 
