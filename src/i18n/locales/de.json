@@ -272,6 +272,8 @@
       "valueTextGrid": "{{current}} von {{total}}, Takt {{bar}}, Schlag {{beat}}",
       "loopStart": "Loop-Anfang",
       "loopEnd": "Loop-Ende",
+      "keyboardHint": "Links- und Rechtspfeil suchen um 1 Sekunde, Umschalt plus Pfeile um 5 Sekunden. Bild-hoch und Bild-runter bewegen um 10 Sekunden. Pos1 und Ende springen an Anfang und Ende. I und O setzen Loop-Anfang und Loop-Ende.",
+      "loopEdgeKeyboardHint": "Links- und Rechtspfeil bewegen diesen Loop-Rand um eine halbe Sekunde, Umschalt plus Pfeile um 2 Sekunden. Bild-hoch und Bild-runter bewegen um 10 Sekunden. Pos1 und Ende springen an die nächste Loop-Grenze.",
       "context": {
         "seekHere": "Abspielposition hierher",
         "setLoopStart": "Loop-Anfang hier setzen",

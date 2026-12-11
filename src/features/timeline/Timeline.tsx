@@ -3,6 +3,7 @@ import { sectionKindLabel } from '@/lib/structure/section-types';
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -202,6 +203,11 @@ export function Timeline({ project, height }: TimelineProps) {
   const [peakEpoch, setPeakEpoch] = useState(0);
   const [contextPointSec, setContextPointSec] = useState<number | null>(null);
   const [contextSectionId, setContextSectionId] = useState<string | null>(null);
+
+  // Screen-reader keyboard hints (one shared edge hint for both loop handles).
+  const hintBaseId = useId();
+  const timelineHintId = `${hintBaseId}-keys`;
+  const loopEdgeHintId = `${hintBaseId}-loop-edge-keys`;
 
   const containerRef = useRef<HTMLElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -729,12 +735,18 @@ export function Timeline({ project, height }: TimelineProps) {
     const dur = durationRef.current;
     if (dur <= 0) return;
     const step = event.shiftKey ? 2 : 0.5;
+    // Page step is 10 s, matching the main timeline slider, so PageUp/PageDown
+    // cover the same absolute distance whichever slider has focus. The
+    // computeEdgeUpdate path below keeps the range and minimum-span clamps.
+    const pageStep = 10;
     const minSpan = clampLoopSpan(dur);
     let nextVal: number | null = null;
     const base = edge === 'start' ? cur.startSec : cur.endSec;
 
     if (event.key === 'ArrowLeft') nextVal = base - step;
     else if (event.key === 'ArrowRight') nextVal = base + step;
+    else if (event.key === 'PageDown') nextVal = base - pageStep;
+    else if (event.key === 'PageUp') nextVal = base + pageStep;
     else if (event.key === 'Home') nextVal = edge === 'start' ? 0 : cur.startSec + minSpan;
     else if (event.key === 'End') nextVal = edge === 'start' ? cur.endSec - minSpan : dur;
 
@@ -917,12 +929,21 @@ export function Timeline({ project, height }: TimelineProps) {
             />
           )}
 
+          {/* Screen-reader keyboard hints for the timeline and loop-edge sliders */}
+          <span id={timelineHintId} className="sr-only">
+            {t('shell.timeline.keyboardHint')}
+          </span>
+          <span id={loopEdgeHintId} className="sr-only">
+            {t('shell.timeline.loopEdgeKeyboardHint')}
+          </span>
+
           {/* Waveform track (accessible slider: keyboard seek + click/drag scrub) */}
           <div
             ref={trackRef}
             role="slider"
             tabIndex={0}
             aria-label={t('shell.timeline.label')}
+            aria-describedby={timelineHintId}
             aria-valuemin={0}
             aria-valuemax={Math.round(durationSec * 100) / 100}
             aria-valuenow={0}
@@ -1001,6 +1022,7 @@ export function Timeline({ project, height }: TimelineProps) {
               role="slider"
               tabIndex={0}
               aria-label={t('shell.timeline.loopStart')}
+              aria-describedby={loopEdgeHintId}
               aria-valuemin={0}
               aria-valuemax={Math.round(loop.endSec * 100) / 100}
               aria-valuenow={Math.round(loop.startSec * 100) / 100}
@@ -1028,6 +1050,7 @@ export function Timeline({ project, height }: TimelineProps) {
               role="slider"
               tabIndex={0}
               aria-label={t('shell.timeline.loopEnd')}
+              aria-describedby={loopEdgeHintId}
               aria-valuemin={Math.round(loop.startSec * 100) / 100}
               aria-valuemax={Math.round(durationSec * 100) / 100}
               aria-valuenow={Math.round(loop.endSec * 100) / 100}
