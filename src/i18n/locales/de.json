@@ -451,6 +451,7 @@
     "reanalyzeText": "Deine manuell bearbeitete Struktur wird durch die neue Erkennung ersetzt. Du kannst die Änderung mit „Rückgängig“ zurücknehmen.",
     "reanalyzeConfirm": "Neu erkennen",
     "keepStructure": "Struktur behalten",
+    "needsGrid": "Strukturerkennung braucht zuerst ein Raster.",
     "analyzingLive": "Songstruktur wird erkannt",
     "analysisDoneLive": "Struktur erkannt: {{count}} Sektionen",
     "analysisCancelledLive": "Strukturerkennung abgebrochen",

@@ -1,0 +1,150 @@
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { TooltipProvider } from '@/components/ui/Tooltip';
+import { BackendContext } from '@/lib/backend';
+import { MockBackend } from '@/lib/backend/mock-backend';
+import { createDemoProject } from '@/lib/demo/demo-project';
+import type { Project } from '@/lib/project/types';
+import { resetAudioState, useAudioStore } from '@/store/audioStore';
+import { useProjectStore } from '@/store/projectStore';
+import { StructureSidebar } from './StructureSidebar';
+
+const EMPTY_TEXT = 'No sections yet. Analyze the beat or add one from the Structure menu.';
+const NEEDS_GRID_TEXT = 'Structure detection needs a beat grid first.';
+const REANALYZE_LABEL = 'Detect Structure Again';
+
+function Harness({ backend }: { backend: MockBackend }): ReactNode {
+  const project = useProjectStore((s) => s.project);
+  return project ? (
+    <BackendContext value={backend}>
+      <TooltipProvider>
+        <StructureSidebar project={project} />
+      </TooltipProvider>
+    </BackendContext>
+  ) : null;
+}
+
+function openAndRender(project: Project, backend: MockBackend): void {
+  useProjectStore.getState().open(project);
+  backend.seedLoadedAudio(project.audio.durationSec);
+  render(<Harness backend={backend} />);
+}
+
+/** The visible (labelled) re-analyze button, unlike the header icon button. */
+function visibleReanalyzeButton(): HTMLButtonElement | undefined {
+  return screen
+    .queryAllByRole('button', { name: REANALYZE_LABEL })
+    .find((button) => button.textContent.trim() === REANALYZE_LABEL) as HTMLButtonElement;
+}
+
+function sectionRows(): HTMLElement[] {
+  return screen.getAllByRole('button').filter((button) => button.hasAttribute('data-section-row'));
+}
+
+beforeEach(() => {
+  resetAudioState();
+});
+
+afterEach(() => {
+  useProjectStore.getState().close();
+  resetAudioState();
+});
+
+describe('StructureSidebar empty state', () => {
+  it('shows a detect button with a grid and runs structure analysis on click', async () => {
+    const backend = new MockBackend();
+    const project: Project = { ...createDemoProject(), sections: [] };
+    openAndRender(project, backend);
+
+    expect(screen.getByText(EMPTY_TEXT)).toBeInTheDocument();
+    const button = visibleReanalyzeButton();
+    expect(button).toBeDefined();
+    expect(button).toBeEnabled();
+    expect(button).toBeVisible();
+
+    if (!button) throw new Error('visible re-analyze button missing');
+    const user = userEvent.setup();
+    await user.click(button);
+
+    await waitFor(() => {
+      expect(backend.calls.filter((call) => call === 'analyzeStructure')).toHaveLength(1);
+    });
+    await waitFor(() => {
+      expect(useProjectStore.getState().project?.sections.length).toBeGreaterThan(0);
+    });
+    expect(useAudioStore.getState().structureStatus).toBe('idle');
+    expect(screen.queryByText(EMPTY_TEXT)).not.toBeInTheDocument();
+  });
+
+  it('disables the detect button while analysis is running', () => {
+    const backend = new MockBackend();
+    const project: Project = { ...createDemoProject(), sections: [] };
+    useAudioStore.setState({
+      structureStatus: 'running',
+      structureProgress: { stage: 'detectingSections', percent: 10 },
+    });
+    openAndRender(project, backend);
+
+    expect(visibleReanalyzeButton()).toBeDisabled();
+  });
+
+  it('shows the needs-grid hint instead of a detect button without a grid', () => {
+    const backend = new MockBackend();
+    const project: Project = { ...createDemoProject(), sections: [], grid: null };
+    openAndRender(project, backend);
+
+    expect(screen.getByText(EMPTY_TEXT)).toBeInTheDocument();
+    expect(screen.getByText(NEEDS_GRID_TEXT)).toBeInTheDocument();
+    expect(visibleReanalyzeButton()).toBeUndefined();
+    // The header icon stays, disabled, as the only re-analyze control.
+    const headerButton = screen.getByRole('button', { name: REANALYZE_LABEL });
+    expect(headerButton).toBeDisabled();
+  });
+});
+
+describe('StructureSidebar without a grid', () => {
+  it('explains the disabled header button when sections exist but the grid is missing', () => {
+    const backend = new MockBackend();
+    const project: Project = { ...createDemoProject(), grid: null };
+    openAndRender(project, backend);
+
+    expect(screen.getByText(NEEDS_GRID_TEXT)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: REANALYZE_LABEL })).toBeDisabled();
+    expect(sectionRows().length).toBe(project.sections.length);
+  });
+});
+
+describe('StructureSidebar keyboard navigation', () => {
+  it('jumps to the first and last row with Home and End', async () => {
+    const backend = new MockBackend();
+    const project = createDemoProject();
+    openAndRender(project, backend);
+
+    const rows = sectionRows();
+    const firstId = project.sections[0]?.id;
+    const lastId = project.sections[project.sections.length - 1]?.id;
+    const middleId = project.sections[3]?.id;
+    if (!firstId || !lastId || !middleId || rows.length !== project.sections.length) {
+      throw new Error('demo sections missing');
+    }
+
+    const user = userEvent.setup();
+    rows[3]?.focus();
+    expect(document.activeElement).toBe(rows[3]);
+
+    // Arrow keys keep their existing behaviour after the refactor.
+    await user.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(rows[4]);
+    expect(useProjectStore.getState().selectedSectionId).toBe(project.sections[4]?.id);
+
+    await user.keyboard('{End}');
+    expect(document.activeElement).toBe(rows[rows.length - 1]);
+    expect(useProjectStore.getState().selectedSectionId).toBe(lastId);
+
+    await user.keyboard('{Home}');
+    expect(document.activeElement).toBe(rows[0]);
+    expect(useProjectStore.getState().selectedSectionId).toBe(firstId);
+  });
+});

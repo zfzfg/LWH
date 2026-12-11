@@ -451,6 +451,7 @@
     "reanalyzeText": "Your manually edited structure will be replaced by the new detection. You can undo the change afterwards.",
     "reanalyzeConfirm": "Detect Again",
     "keepStructure": "Keep Structure",
+    "needsGrid": "Structure detection needs a beat grid first.",
     "analyzingLive": "Detecting song structure",
     "analysisDoneLive": "Structure detected: {{count}} sections",
     "analysisCancelledLive": "Structure detection cancelled",
