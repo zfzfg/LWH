@@ -99,6 +99,13 @@ wird beim Release zu den Release-Notes auf GitHub und im Update-Hinweis der App
   Rahmen und Hintergrund dargestellt statt als reiner Text.
 - **Wort-Popover:** Das Popover klappt am rechten und unteren Fensterrand
   zum Wort hin auf, statt Editorzeilen zu verdecken.
+- **Startbildschirm:** Zuletzt geöffnete Projekte lassen sich jetzt einzeln
+  aus der Liste entfernen – auch Einträge mit fehlender Datei.
+- **Einstellungen:** Hinweistexte sind jetzt mit den zugehörigen
+  Steuerelementen verknüpft, sodass Screenreader sie beim Fokussieren
+  mitlesen.
+- **Wort-Popover:** Die Ausrichtung wird jetzt auch bei geöffnetem Popover
+  an eine veränderte Fenstergröße angepasst.
 
 ## [1.1.0] - 2026-12-11
 
