@@ -356,7 +356,7 @@ test('rhyme highlighting, flow gutter and rhymes tab (S11)', async ({ page }) =>
   await page.getByRole('tab', { name: /Reime|Rhymes/ }).click();
   await page.getByLabel(/Wort für Reime|Word for rhymes/).fill('Regen');
   // Anchored: the row's copy sibling also carries the candidate word.
-  await expect(page.getByRole('button', { name: /^Segen(Perfect|Perfekt)$/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Segen\s*(Perfect|Perfekt)$/ })).toBeVisible();
   await page.screenshot(shot('rhymes-tab'));
 
   // Mode switch in the editor bar turns highlighting off and back on.

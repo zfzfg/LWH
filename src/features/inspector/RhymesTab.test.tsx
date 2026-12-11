@@ -113,7 +113,7 @@ describe('RhymesTab (S11)', () => {
     const user = userEvent.setup();
     // Demo rhyme for „Regen“ is „Segen“ (perfect, 2 syllables). The anchored
     // name picks the replace row, not its new copy sibling.
-    const candidate = await screen.findByRole('button', { name: /^Segen(Perfect|Perfekt)$/ });
+    const candidate = await screen.findByRole('button', { name: /^Segen\s*(Perfect|Perfekt)$/ });
     await user.click(candidate);
 
     await waitFor(() => {
@@ -145,7 +145,7 @@ describe('RhymesTab (S11)', () => {
     pinWord('Regen');
 
     // Demo rhyme for „Regen“ is „Segen“; synonyms normally show „Niederschlag“.
-    expect(await screen.findByRole('button', { name: /^Segen(Perfect|Perfekt)$/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Segen\s*(Perfect|Perfekt)$/ })).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText('Niederschlag')).toBeNull();
   });
@@ -166,7 +166,7 @@ describe('RhymesTab (S11)', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /Retry|Erneut/ }));
 
-    expect(await screen.findByRole('button', { name: /^Segen(Perfect|Perfekt)$/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Segen\s*(Perfect|Perfekt)$/ })).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(calls).toBeGreaterThanOrEqual(2);
   });
@@ -176,7 +176,7 @@ describe('RhymesTab (S11)', () => {
     // „Macht“ has demo rhymes but no synonyms, and every demo rhyme carries
     // matchedSyllables 1 – so the Multi-Syllable filter empties the list.
     pinWord('Macht');
-    expect(await screen.findByRole('button', { name: /^Nacht(Perfect|Perfekt)$/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Nacht\s*(Perfect|Perfekt)$/ })).toBeTruthy();
 
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: /Multi-Syllable|Mehrsilbig/ }));
@@ -186,7 +186,7 @@ describe('RhymesTab (S11)', () => {
     expect(screen.queryByRole('button', { name: /Nacht/ })).toBeNull();
 
     await user.click(screen.getByRole('button', { name: /Reset the filters|Filter zurücksetzen/ }));
-    expect(await screen.findByRole('button', { name: /^Nacht(Perfect|Perfekt)$/ })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: /^Nacht\s*(Perfect|Perfekt)$/ })).toBeTruthy();
   });
 
   it('copies a rhyme candidate without replacing the editor text', async () => {
