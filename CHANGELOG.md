@@ -106,6 +106,18 @@ wird beim Release zu den Release-Notes auf GitHub und im Update-Hinweis der App
   mitlesen.
 - **Wort-Popover:** Die Ausrichtung wird jetzt auch bei geöffnetem Popover
   an eine veränderte Fenstergröße angepasst.
+- **Einstellungen:** Nach dem Abbrechen, Fertigstellen oder Entfernen eines
+  ML-Modells bleibt der Tastaturfokus auf der Ersatz-Schaltfläche der Karte,
+  und die Felder Basis-URL, Modell und API-Schlüssel der KI-Anbieter tragen
+  jetzt den Anbieternamen im zugänglichen Namen, damit Screenreader-Nutzer
+  sie unterscheiden können.
+- **Wort-Popover:** Das Popover richtet seine Öffnungsseite jetzt an der
+  gemessenen statt der geschätzten Inhaltshöhe aus.
+- **Reime-Tab:** Reim- und Synonymzeilen haben jetzt einen Kopier-Button, der
+  den Vorschlag in die Zwischenablage kopiert, ohne den Editor zu verändern.
+- **Scrollen:** Die Bildlaufleisten-Rinne ist jetzt auch auf dem
+  Startbildschirm, im Takes-Tab und in der KI-Vorschlagsliste reserviert,
+  sodass Layouts beim Scrollen nicht springen.
 
 ## [1.1.0] - 2026-12-11
 
