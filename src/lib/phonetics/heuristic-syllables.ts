@@ -14,9 +14,10 @@ const APOSTROPHES = new Set(["'", '’', '‘', '`']);
 // Indic signs) and letter numbers – `\p{L}` alone splits such words apart.
 const isAlnum = (c: string) => /[\p{Alphabetic}\p{N}]/u.test(c);
 const isLetter = (c: string) => /\p{Alphabetic}/u.test(c);
-// Same combining-mark ranges as Rust `is_combining_mark`: a mark continues an
-// open word (NFD accents), but never starts one.
+// Rust `is_combining_mark` ranges: a combining mark continues an open word
+// (NFD accents) but never starts one.
 const isCombiningMark = (c: string) =>
+  // eslint-disable-next-line no-misleading-character-class -- ranges mirror Rust exactly
   /[\u0300-\u036f\u0483-\u0489\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]/u.test(c);
 
 export interface WordToken {
