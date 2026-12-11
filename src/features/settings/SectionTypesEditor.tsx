@@ -1,5 +1,5 @@
 import { Check, RotateCcw } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconButton } from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
@@ -44,7 +44,31 @@ function ColorPicker({
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const label = t('settings.sections.colorFor', { kind: defaultSectionKindLabel(kind) });
-  const radioRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const radioRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  // Arrows/Home/End move focus and selection together; the picker stays open
+  // (clicking or Enter/Space on a swatch closes it).
+  const onRadioKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const step =
+      event.key === 'ArrowDown' || event.key === 'ArrowRight'
+        ? 1
+        : event.key === 'ArrowUp' || event.key === 'ArrowLeft'
+          ? -1
+          : 0;
+    if (step === 0 && event.key !== 'Home' && event.key !== 'End') return;
+    event.preventDefault();
+    const count = SECTION_COLORS.length;
+    const current = SECTION_COLORS.indexOf(value);
+    const next =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? count - 1
+          : (current + step + count) % count;
+    const color = SECTION_COLORS[next];
+    if (!color) return;
+    onChange(color);
+    radioRefs.current[next]?.focus();
+  };
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
@@ -67,35 +91,7 @@ function ColorPicker({
           radioRefs.current[SECTION_COLORS.indexOf(value)]?.focus();
         }}
       >
-        <div
-          role="radiogroup"
-          aria-label={label}
-          className="grid grid-cols-3 gap-1.5"
-          onKeyDown={(event) => {
-            // Arrows/Home/End move focus and selection together; the picker
-            // stays open (clicking or Enter/Space closes it).
-            const step =
-              event.key === 'ArrowDown' || event.key === 'ArrowRight'
-                ? 1
-                : event.key === 'ArrowUp' || event.key === 'ArrowLeft'
-                  ? -1
-                  : 0;
-            if (step === 0 && event.key !== 'Home' && event.key !== 'End') return;
-            event.preventDefault();
-            const count = SECTION_COLORS.length;
-            const current = SECTION_COLORS.indexOf(value);
-            const next =
-              event.key === 'Home'
-                ? 0
-                : event.key === 'End'
-                  ? count - 1
-                  : (current + step + count) % count;
-            const color = SECTION_COLORS[next];
-            if (!color) return;
-            onChange(color);
-            radioRefs.current[next]?.focus();
-          }}
-        >
+        <div role="radiogroup" aria-label={label} className="grid grid-cols-3 gap-1.5">
           {SECTION_COLORS.map((color, index) => {
             const selected = color === value;
             const name = t(`settings.sections.colors.${color}`);
@@ -111,6 +107,7 @@ function ColorPicker({
                 ref={(element) => {
                   radioRefs.current[index] = element;
                 }}
+                onKeyDown={onRadioKeyDown}
                 onClick={() => {
                   onChange(color);
                   setOpen(false);
