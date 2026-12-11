@@ -1,5 +1,5 @@
 import { Check, RotateCcw } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { IconButton } from '@/components/ui/IconButton';
 import { Input } from '@/components/ui/Input';
@@ -41,6 +41,7 @@ function ColorPicker({
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const label = t('settings.sections.colorFor', { kind: defaultSectionKindLabel(kind) });
+  const radioRefs = useRef<Array<HTMLButtonElement | null>>([]);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
@@ -54,9 +55,45 @@ function ColorPicker({
           style={{ background: paletteColor(value) }}
         />
       </PopoverTrigger>
-      <PopoverContent className="w-auto" align="start">
-        <div role="radiogroup" aria-label={label} className="grid grid-cols-3 gap-1.5">
-          {SECTION_COLORS.map((color) => {
+      <PopoverContent
+        className="w-auto"
+        align="start"
+        onOpenAutoFocus={(event) => {
+          // Land on the selected swatch, not the first one (APG radio group).
+          event.preventDefault();
+          radioRefs.current[SECTION_COLORS.indexOf(value)]?.focus();
+        }}
+      >
+        <div
+          role="radiogroup"
+          aria-label={label}
+          className="grid grid-cols-3 gap-1.5"
+          onKeyDown={(event) => {
+            // Arrows/Home/End move focus and selection together; the picker
+            // stays open (clicking or Enter/Space closes it).
+            const step =
+              event.key === 'ArrowDown' || event.key === 'ArrowRight'
+                ? 1
+                : event.key === 'ArrowUp' || event.key === 'ArrowLeft'
+                  ? -1
+                  : 0;
+            if (step === 0 && event.key !== 'Home' && event.key !== 'End') return;
+            event.preventDefault();
+            const count = SECTION_COLORS.length;
+            const current = SECTION_COLORS.indexOf(value);
+            const next =
+              event.key === 'Home'
+                ? 0
+                : event.key === 'End'
+                  ? count - 1
+                  : (current + step + count) % count;
+            const color = SECTION_COLORS[next];
+            if (!color) return;
+            onChange(color);
+            radioRefs.current[next]?.focus();
+          }}
+        >
+          {SECTION_COLORS.map((color, index) => {
             const selected = color === value;
             const name = t(`settings.sections.colors.${color}`);
             return (
@@ -67,6 +104,10 @@ function ColorPicker({
                 aria-checked={selected}
                 aria-label={name}
                 title={name}
+                tabIndex={selected ? 0 : -1}
+                ref={(element) => {
+                  radioRefs.current[index] = element;
+                }}
                 onClick={() => {
                   onChange(color);
                   setOpen(false);

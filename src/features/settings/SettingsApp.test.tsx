@@ -522,6 +522,30 @@ describe('precise analysis (ML) settings (S14)', () => {
     });
   });
 
+  it('moves in the colour radio group with arrow keys and selects on the move', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({ window: 'settings', settings: { settingsPane: 'editor' } }),
+    );
+    await user.click(screen.getByRole('button', { name: /^Color for Hook/ }));
+    // Opening lands on the selected colour (Amber = Hook default), not the
+    // first swatch; arrows move focus and selection together (APG radios).
+    const amber = await screen.findByRole('radio', { name: 'Amber' });
+    expect(amber).toHaveAttribute('aria-checked', 'true');
+    expect(amber).toHaveFocus();
+    await user.keyboard('{ArrowDown}');
+    const rose = screen.getByRole('radio', { name: 'Rose' });
+    expect(rose).toHaveAttribute('aria-checked', 'true');
+    expect(rose).toHaveFocus();
+    await waitFor(async () => {
+      expect((await backend.getSettings()).sectionTypes.hook.color).toBe('rose');
+    });
+    // Arrow selection keeps the picker open; Escape closes it.
+    expect(screen.getByRole('radio', { name: 'Teal' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('radio', { name: 'Teal' })).not.toBeInTheDocument();
+  });
+
   it('checks for updates in the Updates pane and shows the notes (S15)', async () => {
     const user = userEvent.setup();
     const backend = await renderSettings(
