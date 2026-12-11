@@ -64,6 +64,15 @@ describe('heuristic syllables (TS port of lwh_core::phonetics::heuristic)', () =
     expect(countWordSyllables('de', '\u216b\u00b2')).toBe(1);
   });
 
+  it('keeps NFD words together like Rust (combining marks continue a word)', () => {
+    // Mirrors the Rust fix in night/core-edge (is_combining_mark ranges).
+    const nfd = 're\u0301sume\u0301';
+    expect(tokenizeWords(nfd).map((t) => t.text)).toEqual([nfd]);
+    expect(countWordSyllables('en', nfd)).toBe(countWordSyllables('en', 'resume'));
+    expect(tokenizeWords('\u0301abc').map((t) => t.text)).toEqual(['abc']);
+    expect(tokenizeWords('cafe\u0301 x').map((t) => t.text)).toEqual(['cafe\u0301', 'x']);
+  });
+
   it('keeps emoji as separators and CJK words as single tokens', () => {
     expect(tokenizeWords('\u{1f600} \u4f60\u597d\u4e16\u754c').map((t) => t.text)).toEqual([
       '\u4f60\u597d\u4e16\u754c',
