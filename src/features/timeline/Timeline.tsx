@@ -70,6 +70,7 @@ import {
   type TimelineViewport,
 } from './viewport';
 import {
+  FORCED_COLORS_QUERY,
   computeGridLines,
   drawRulerCanvas,
   drawWaveformLayers,
@@ -257,6 +258,8 @@ export function Timeline({ project, height }: TimelineProps) {
     const queries = [
       window.matchMedia('(prefers-color-scheme: light)'),
       window.matchMedia('(prefers-contrast: more)'),
+      // Toggling Windows forced-colors redraws the canvases in system colours.
+      window.matchMedia(FORCED_COLORS_QUERY),
     ];
     for (const mq of queries) mq.addEventListener('change', bump);
     return () => {
@@ -956,12 +959,18 @@ export function Timeline({ project, height }: TimelineProps) {
               width={size.width}
               height={VOCAL_HEIGHT}
               durationSec={durationSec}
+              themeEpoch={themeEpoch}
             />
           )}
 
           {/* Scratch-take lanes under the beat (S13) */}
           {project.takes.length > 0 && (
-            <TakeLanes project={project} viewport={viewport} width={size.width} />
+            <TakeLanes
+              project={project}
+              viewport={viewport}
+              width={size.width}
+              themeEpoch={themeEpoch}
+            />
           )}
 
           {/* Loop overlay spanning the full timeline */}

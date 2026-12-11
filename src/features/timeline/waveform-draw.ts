@@ -65,10 +65,48 @@ export interface TimelineThemeColors {
   monoFont: string;
 }
 
+/** Media query that reports Windows forced-colors (High Contrast) mode. */
+export const FORCED_COLORS_QUERY = '(forced-colors: active)';
+
+/** Whether the OS currently forces the palette to system colours. */
+export function forcedColorsActive(): boolean {
+  return (
+    typeof globalThis.matchMedia === 'function' &&
+    globalThis.matchMedia(FORCED_COLORS_QUERY).matches
+  );
+}
+
+/**
+ * Picks the canvas palette for the current colour mode (pure, unit-tested).
+ * Normal mode returns the token colours unchanged. Forced-colors mode maps
+ * every role onto system colours that canvas 2D accepts as fill/stroke styles
+ * and that stay legible against the forced `Canvas` background: unplayed
+ * waveform dim (`GrayText` peaks around a `CanvasText` RMS core), played
+ * region strong (`CanvasText` peaks, `Highlight` RMS core), ruler text and
+ * strong grid lines `CanvasText`, faint reference lines `GrayText` (the draw
+ * code applies its usual alphas on top). The mono font is not a colour and
+ * passes through unchanged.
+ */
+export function resolveTimelineColors(
+  tokenColors: TimelineThemeColors,
+  forcedColors: boolean,
+): TimelineThemeColors {
+  if (!forcedColors) return tokenColors;
+  return {
+    peakUnplayed: 'GrayText',
+    rmsUnplayed: 'CanvasText',
+    peakPlayed: 'CanvasText',
+    rmsPlayed: 'Highlight',
+    line: 'GrayText',
+    text2: 'CanvasText',
+    monoFont: tokenColors.monoFont,
+  };
+}
+
 /** Reads resolved CSS token colors directly from the DOM element so themes stay in sync. */
 export function readTimelineColors(el: Element): TimelineThemeColors {
   const s = getComputedStyle(el);
-  return {
+  const tokenColors: TimelineThemeColors = {
     peakUnplayed: s.getPropertyValue('--lwh-text-3').trim() || '#9a978f',
     rmsUnplayed: s.getPropertyValue('--lwh-text-2').trim() || '#b4b1ab',
     peakPlayed: s.getPropertyValue('--lwh-text-2').trim() || '#b4b1ab',
@@ -77,6 +115,7 @@ export function readTimelineColors(el: Element): TimelineThemeColors {
     text2: s.getPropertyValue('--lwh-text-2').trim() || '#b4b1ab',
     monoFont: s.getPropertyValue('--lwh-font-mono').trim() || 'ui-monospace, monospace',
   };
+  return resolveTimelineColors(tokenColors, forcedColorsActive());
 }
 
 export interface WaveformPaths {

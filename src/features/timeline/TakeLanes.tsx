@@ -8,11 +8,20 @@ import { useTakesStore } from '@/store/takesStore';
 import { ensureTakePeaks, ensureTakesDir } from '@/features/takes/takes-actions';
 import { takeAudible, takePathInDir } from '@/features/takes/take-paths';
 import { timeToX, type TimelineViewport } from './viewport';
+import { forcedColorsActive } from './waveform-draw';
 
 const LANE_HEIGHT = 22;
 
 /** Draws one take's peak envelope into its lane canvas (HiDPI aware). */
-function TakeWaveform({ peaks, audible }: { peaks: number[]; audible: boolean }) {
+function TakeWaveform({
+  peaks,
+  audible,
+  themeEpoch,
+}: {
+  peaks: number[];
+  audible: boolean;
+  themeEpoch: number;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -29,9 +38,14 @@ function TakeWaveform({ peaks, audible }: { peaks: number[]; audible: boolean })
     if (!ctx) return;
     ctx.scale(dpr, dpr);
     const styles = getComputedStyle(document.documentElement);
-    ctx.strokeStyle = audible
-      ? styles.getPropertyValue('--lwh-ink').trim() || '#8A9DFF'
-      : styles.getPropertyValue('--lwh-text-3').trim() || '#9A978F';
+    // Forced-colors mode: system colours, like the main waveform canvases.
+    ctx.strokeStyle = forcedColorsActive()
+      ? audible
+        ? 'Highlight'
+        : 'GrayText'
+      : audible
+        ? styles.getPropertyValue('--lwh-ink').trim() || '#8A9DFF'
+        : styles.getPropertyValue('--lwh-text-3').trim() || '#9A978F';
     ctx.lineWidth = 1;
     ctx.beginPath();
     const count = peaks.length;
@@ -44,7 +58,7 @@ function TakeWaveform({ peaks, audible }: { peaks: number[]; audible: boolean })
       ctx.lineTo(x + 0.5, height / 2 + half);
     }
     ctx.stroke();
-  }, [peaks, audible]);
+  }, [peaks, audible, themeEpoch]);
   return <canvas ref={canvasRef} aria-hidden className="pointer-events-none block size-full" />;
 }
 
@@ -55,12 +69,14 @@ function TakeLane({
   viewport,
   width,
   unavailable,
+  themeEpoch,
 }: {
   take: Take;
   project: Project;
   viewport: TimelineViewport;
   width: number;
   unavailable: boolean;
+  themeEpoch: number;
 }) {
   const { t, i18n } = useTranslation();
   const backend = useBackend();
@@ -107,7 +123,9 @@ function TakeLane({
         }}
       >
         <span className="absolute inset-0">
-          {peaks && peaks.length > 0 ? <TakeWaveform peaks={peaks} audible={audible} /> : null}
+          {peaks && peaks.length > 0 ? (
+            <TakeWaveform peaks={peaks} audible={audible} themeEpoch={themeEpoch} />
+          ) : null}
         </span>
         <span className="absolute top-1/2 left-1 max-w-[calc(100%-8px)] -translate-y-1/2 truncate rounded-[3px] bg-surface/80 px-1 text-footnote whitespace-nowrap text-fg-1">
           {missing ? `${take.name} · ${t('takes.missingShort')}` : take.name}
@@ -122,10 +140,12 @@ export function TakeLanes({
   project,
   viewport,
   width,
+  themeEpoch,
 }: {
   project: Project;
   viewport: TimelineViewport;
   width: number;
+  themeEpoch: number;
 }) {
   const backend = useBackend();
   const unavailableIds = useTakesStore((s) => s.unavailableIds);
@@ -145,6 +165,7 @@ export function TakeLanes({
           viewport={viewport}
           width={width}
           unavailable={unavailableIds.includes(take.id)}
+          themeEpoch={themeEpoch}
         />
       ))}
     </div>
