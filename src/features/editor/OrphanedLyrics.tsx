@@ -1,4 +1,5 @@
 import { ArrowRightToLine, Trash2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/Button';
 import {
@@ -19,7 +20,39 @@ import { revealSection } from '@/features/structure/StructureSidebar';
  */
 export function OrphanedLyrics({ project }: { project: Project }) {
   const { t, i18n } = useTranslation();
-  if (project.orphanedLyrics.length === 0) return null;
+  const orphans = project.orphanedLyrics;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const discardRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  // Index of a just-discarded piece: its button unmounts with the click, so
+  // the effect moves focus to the surviving neighbour (else the heading)
+  // instead of dropping it to <body> (mirrors the welcome recovery pattern).
+  const pendingFocusRef = useRef<number | null>(null);
+  // Set only when a discard empties the list: the sr-only heading then stays
+  // mounted as the focus landing pad (the section renders null when empty).
+  // The discard/assign handlers below keep it in sync with the list.
+  const [keepHeading, setKeepHeading] = useState(false);
+
+  useEffect(() => {
+    const index = pendingFocusRef.current;
+    if (index === null) return;
+    pendingFocusRef.current = null;
+    const target =
+      discardRefs.current[index] ??
+      (index > 0 ? discardRefs.current[index - 1] : undefined) ??
+      headingRef.current;
+    target?.focus();
+  }, [orphans]);
+
+  if (orphans.length === 0) {
+    if (!keepHeading) return null;
+    return (
+      <section aria-labelledby="orphaned-lyrics-title">
+        <h2 id="orphaned-lyrics-title" ref={headingRef} tabIndex={-1} className="sr-only">
+          {t('shell.editor.orphaned.title')}
+        </h2>
+      </section>
+    );
+  }
   const dateFormat = new Intl.DateTimeFormat(i18n.language, {
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -29,6 +62,8 @@ export function OrphanedLyrics({ project }: { project: Project }) {
     <section aria-labelledby="orphaned-lyrics-title" className="border-t border-line pt-4">
       <h2
         id="orphaned-lyrics-title"
+        ref={headingRef}
+        tabIndex={-1}
         className="pb-1 text-caption font-semibold tracking-wide text-fg-2 uppercase"
       >
         {t('shell.editor.orphaned.title')}
@@ -63,7 +98,9 @@ export function OrphanedLyrics({ project }: { project: Project }) {
                       <DropdownMenuItem
                         key={section.id}
                         onSelect={() => {
-                          if (assignOrphanToSection(index, section.id)) revealSection(section.id);
+                          if (!assignOrphanToSection(index, section.id)) return;
+                          setKeepHeading(false);
+                          revealSection(section.id);
                         }}
                       >
                         {section.name}
@@ -72,11 +109,19 @@ export function OrphanedLyrics({ project }: { project: Project }) {
                   </DropdownMenuContent>
                 </DropdownMenu>
                 <IconButton
+                  ref={(el) => {
+                    discardRefs.current[index] = el;
+                  }}
                   size="sm"
-                  label={t('shell.editor.orphaned.discard')}
+                  label={t('shell.editor.orphaned.discardNamed', {
+                    name: orphan.fromSectionName,
+                  })}
                   icon={<Trash2 />}
                   onClick={() => {
-                    discardOrphan(index);
+                    // A refused discard leaves the button (and focus) in place.
+                    if (!discardOrphan(index)) return;
+                    pendingFocusRef.current = index;
+                    setKeepHeading(orphans.length === 1);
                   }}
                 />
               </div>

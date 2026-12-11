@@ -369,7 +369,7 @@
         "hint": "Lyrics from deleted sections. Move them into a section or discard them.",
         "from": "From “{{name}}” · {{date}}",
         "moveTo": "Move to Section",
-        "discard": "Discard Lyrics"
+        "discardNamed": "Discard lyrics from “{{name}}”"
       },
       "find": {
         "label": "Find and Replace",
