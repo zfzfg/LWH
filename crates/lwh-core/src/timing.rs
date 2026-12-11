@@ -72,7 +72,8 @@ pub fn bar_position_at(grid: &Grid, sec: f64) -> f64 {
 /// Start and end time in seconds of a section on `grid`.
 pub fn section_span_sec(grid: &Grid, section: &Section) -> (f64, f64) {
     let start = grid.bar_start_sec(i64::from(section.start_bar));
-    let end = grid.bar_start_sec(i64::from(section.start_bar + section.bar_count));
+    let end_bar = i64::from(section.start_bar) + i64::from(section.bar_count);
+    let end = grid.bar_start_sec(end_bar);
     (start, end)
 }
 
@@ -285,6 +286,20 @@ mod tests {
         let lines = section_timed_lines(&grid, &sec, 0);
         assert!((lines[2].start_sec - 4.5).abs() < 1e-9);
         assert!((lines[3].start_sec - 8.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn section_span_sec_does_not_overflow_u32_near_max() {
+        // Out-of-contract bars near u32::MAX: widening to i64 before the add
+        // keeps the end bar (start + count) reachable without panicking.
+        let grid = test_grid();
+        let mut sec = test_section(4, 1.0, "a");
+        sec.start_bar = u32::MAX - 1;
+        let (start, end) = section_span_sec(&grid, &sec);
+        assert_eq!(start, grid.bar_start_sec(i64::from(u32::MAX - 1)));
+        assert!(end > start);
+        // 4 bars at 2.0 s per bar (120 BPM in 4/4).
+        assert!((end - start - 8.0).abs() < 1e-3, "span was {}", end - start);
     }
 
     #[test]
