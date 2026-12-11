@@ -304,7 +304,7 @@ export function WelcomeScreen() {
 
             {showDemo && (
               <Button
-                variant="ghost"
+                variant="secondary"
                 size="sm"
                 onClick={() => {
                   void openDemoProject(backend);
