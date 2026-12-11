@@ -558,7 +558,9 @@
       "label": "Wiederherstellung",
       "prompt": "Ungesicherte Änderungen von „{{name}}“ wiederherstellen?",
       "restore": "Wiederherstellen",
-      "discard": "Verwerfen"
+      "discard": "Verwerfen",
+      "moreOlder_one": "+{{count}} älterer Eintrag",
+      "moreOlder_other": "+{{count}} ältere Einträge"
     },
     "demo": "Demo-Projekt ansehen",
     "dropHint": "Loslassen zum Importieren"

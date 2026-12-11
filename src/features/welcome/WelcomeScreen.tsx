@@ -123,6 +123,11 @@ export function WelcomeScreen() {
                     {t('welcome.recovery.restore')}
                   </Button>
                 </div>
+                {recoveries.length > 1 && (
+                  <p className="text-caption text-fg-3">
+                    {t('welcome.recovery.moreOlder', { count: recoveries.length - 1 })}
+                  </p>
+                )}
               </section>
             )}
 
@@ -231,15 +236,9 @@ export function WelcomeScreen() {
                 <p className="py-2 text-left text-footnote text-fg-3">{t('welcome.recentEmpty')}</p>
               ) : (
                 <ul className="flex flex-col gap-1 text-left">
-                  {recents.map((entry) => (
-                    <li key={entry.path}>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          openRecentProject(backend, entry.path);
-                        }}
-                        className="lwh-press flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left transition-colors hover:bg-fill-hover"
-                      >
+                  {recents.map((entry) => {
+                    const rowContent = (
+                      <>
                         {entry.exists ? (
                           <FolderOpen
                             aria-hidden
@@ -277,9 +276,28 @@ export function WelcomeScreen() {
                         <span className="shrink-0 text-caption text-fg-3">
                           {formatShortDate(entry.modifiedAt, i18n.language)}
                         </span>
-                      </button>
-                    </li>
-                  ))}
+                      </>
+                    );
+                    return (
+                      <li key={entry.path}>
+                        {entry.exists ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              openRecentProject(backend, entry.path);
+                            }}
+                            className="lwh-press flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left transition-colors hover:bg-fill-hover"
+                          >
+                            {rowContent}
+                          </button>
+                        ) : (
+                          <div className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left opacity-60">
+                            {rowContent}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </section>

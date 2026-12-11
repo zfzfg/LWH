@@ -90,6 +90,73 @@ describe('WelcomeScreen', () => {
     });
   });
 
+  it('renders a missing recent as a non-interactive row while existing recents stay buttons', () => {
+    const backend = new MockBackend();
+    useProjectLifecycleStore.setState({
+      recents: [
+        {
+          path: '/songs/Alpha.lwh',
+          title: 'Alpha',
+          modifiedAt: '2026-12-10T08:00:00Z',
+          exists: true,
+        },
+        {
+          path: '/songs/Gone.lwh',
+          title: 'Gone',
+          modifiedAt: '2026-12-10T07:00:00Z',
+          exists: false,
+        },
+      ],
+    });
+
+    renderWelcome(backend);
+
+    expect(screen.getByText('Alpha')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Alpha/ })).toBeInTheDocument();
+    expect(screen.getByText('Gone')).toBeInTheDocument();
+    expect(screen.getByText('/songs/Gone.lwh')).toBeInTheDocument();
+    expect(screen.getByText('missing')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Gone/ })).not.toBeInTheDocument();
+  });
+
+  it('indicates older recovery entries only when more than one exists', () => {
+    const backend = new MockBackend();
+    useProjectLifecycleStore.setState({
+      recoveries: [
+        {
+          id: 'only',
+          title: 'Only',
+          filePath: '/songs/Only.lwh',
+          savedAt: '2026-12-10T08:00:00Z',
+        },
+      ],
+    });
+    const view = renderWelcome(backend);
+    expect(screen.getByText(/Restore unsaved changes from “Only”\?/)).toBeInTheDocument();
+    expect(screen.queryByText(/older entr/)).not.toBeInTheDocument();
+    view.unmount();
+
+    useProjectLifecycleStore.setState({
+      recoveries: [
+        {
+          id: 'latest',
+          title: 'Latest',
+          filePath: '/songs/Latest.lwh',
+          savedAt: '2026-12-10T08:00:00Z',
+        },
+        {
+          id: 'older',
+          title: 'Older',
+          filePath: '/songs/Older.lwh',
+          savedAt: '2026-12-09T08:00:00Z',
+        },
+      ],
+    });
+    renderWelcome(backend);
+    expect(screen.getByText(/Restore unsaved changes from “Latest”\?/)).toBeInTheDocument();
+    expect(screen.getByText('+1 older entry')).toBeInTheDocument();
+  });
+
   it('shows the three welcome hints and hides them on dismiss or when tips are off (S14e2)', async () => {
     const user = userEvent.setup();
     const backend = new MockBackend();
