@@ -6,6 +6,7 @@ import { IconButton } from './IconButton';
 import { NumberField } from './NumberField';
 import { ResizeHandle } from './ResizeHandle';
 import { Select } from './Select';
+import { Slider } from './Slider';
 import { TooltipProvider } from './Tooltip';
 
 describe('IconButton', () => {
@@ -139,5 +140,21 @@ describe('Select', () => {
     expect(trigger).toHaveAttribute('title', long);
     expect(trigger).toHaveClass('whitespace-nowrap');
     expect(trigger.querySelector('.truncate')).toHaveTextContent(long);
+  });
+});
+
+describe('Slider', () => {
+  it('draws the unfilled track with the strong line token so it stays perceivable', () => {
+    render(
+      <Slider label="Volume" value={[40]} min={0} max={100} onValueChange={() => undefined} />,
+    );
+    const thumb = screen.getByRole('slider', { name: 'Volume' });
+    // Radix wraps the Thumb in a positioning span inside the Root; the Track
+    // is the Root's first child.
+    const track = thumb.parentElement?.parentElement?.firstElementChild;
+    expect(track).toHaveClass('bg-line-strong');
+    expect(track).not.toHaveClass('bg-fill-pressed');
+    // The filled range keeps the ink token.
+    expect(track?.firstElementChild).toHaveClass('bg-ink');
   });
 });

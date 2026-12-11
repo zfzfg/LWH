@@ -1103,7 +1103,7 @@ function ProviderRow({
                           : options.length - 1;
                   options[next]?.focus();
                 }}
-                className="flex max-h-36 w-full flex-col gap-0.5 overflow-auto rounded-panel border border-line bg-raised p-1"
+                className="lwh-scroll-gutter flex max-h-36 w-full flex-col gap-0.5 overflow-auto rounded-panel border border-line bg-raised p-1"
               >
                 {models.map((model, index) => (
                   <li key={model} role="presentation">
@@ -1597,7 +1597,7 @@ export function SettingsApp() {
           </TabsPrimitive.Trigger>
         ))}
       </TabsPrimitive.List>
-      <div className="min-h-0 flex-1 overflow-auto">
+      <div className="lwh-scroll-gutter min-h-0 flex-1 overflow-auto">
         {/* Centered column: wide windows get a readable width instead of a
             narrow strip at the left edge or lines stretched edge to edge. */}
         <div className="mx-auto w-full max-w-4xl px-5 py-6 sm:px-7">

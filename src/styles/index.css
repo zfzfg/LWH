@@ -159,7 +159,7 @@
      the overlay scrollbars of the ScrollArea – no classic arrow buttons (S14e). */
   * {
     scrollbar-width: thin;
-    scrollbar-color: var(--lwh-fill-pressed) transparent;
+    scrollbar-color: var(--lwh-border-strong) transparent;
   }
 
   /* Text the user writes or may want to copy stays selectable. */
@@ -198,6 +198,12 @@
   /* Numbers that change in place never jitter. */
   .tabular {
     font-variant-numeric: tabular-nums;
+  }
+
+  /* Scroll containers reserve the scrollbar gutter, so the layout never
+     shifts when scrolling starts and scrollability stays perceivable. */
+  .lwh-scroll-gutter {
+    scrollbar-gutter: stable;
   }
 }
 
