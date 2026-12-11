@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use super::engine::PhoneticEngine;
 use super::inventory::{Pron, Stress};
 use super::rhyme::{RhymeKind, perfect_key, rhyme_score, vowel_pattern};
-use super::tokenize::{TokenKind, normalize_word, tokenize};
+use super::tokenize::{TokenKind, is_combining_mark, normalize_word, tokenize};
 use crate::project::SongLanguage;
 
 /// Role of a highlighted rhyme span.
@@ -310,6 +310,11 @@ fn word_vowel_groups(text: &str, base_utf16: u32) -> Vec<(u32, u32)> {
     let mut start: Option<u32> = None;
     for c in text.chars() {
         let len = c.len_utf16() as u32;
+        if is_combining_mark(c) {
+            // Part of the accented letter before it: keep any open group.
+            offset += len;
+            continue;
+        }
         if is_vowel(c) {
             if start.is_none() {
                 start = Some(offset);
