@@ -18,6 +18,10 @@ export interface NumberFieldProps {
   /** Unit after the number, e.g. "BPM" (screen readers get it via `aria-valuetext`). */
   unit?: string;
   maximumFractionDigits?: number;
+  /** Id of the input; generated when omitted. */
+  id?: string;
+  /** Id of the hint element describing the input (`aria-describedby`). */
+  'aria-describedby'?: string;
   disabled?: boolean;
   className?: string;
 }
@@ -37,6 +41,8 @@ export function NumberField({
   largeStep = step * 10,
   unit,
   maximumFractionDigits = 2,
+  id,
+  'aria-describedby': describedBy,
   disabled = false,
   className,
 }: NumberFieldProps) {
@@ -46,7 +52,8 @@ export function NumberField({
     new Intl.NumberFormat(locale, { maximumFractionDigits, useGrouping: false }).format(v);
   const [draft, setDraft] = useState<string | null>(null);
   const scrub = useRef<{ x: number; start: number } | null>(null);
-  const inputId = useId();
+  const generatedId = useId();
+  const inputId = id ?? generatedId;
 
   const commit = (next: number) => {
     const clean = clampValue(roundToStep(next, step), min, max);
@@ -99,6 +106,7 @@ export function NumberField({
         inputMode="decimal"
         role="spinbutton"
         aria-label={label}
+        aria-describedby={describedBy}
         aria-valuemin={min}
         aria-valuemax={max}
         aria-valuenow={value}

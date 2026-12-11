@@ -3,8 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { IconButton } from './IconButton';
+import { Input } from './Input';
 import { NumberField } from './NumberField';
 import { ResizeHandle } from './ResizeHandle';
+import { SegmentedControl } from './SegmentedControl';
 import { Select } from './Select';
 import { Slider } from './Slider';
 import { TooltipProvider } from './Tooltip';
@@ -108,6 +110,26 @@ describe('NumberField', () => {
     expect(field).toHaveAttribute('aria-valuetext', '91.01 BPM');
   });
 
+  it('forwards id and aria-describedby to the spinbutton input', () => {
+    render(
+      <>
+        <NumberField
+          id="tempo-field"
+          aria-describedby="tempo-hint"
+          label="Tempo"
+          value={92}
+          min={50}
+          max={220}
+          onChange={() => undefined}
+        />
+        <p id="tempo-hint">Hint text</p>
+      </>,
+    );
+    const field = screen.getByRole('spinbutton', { name: 'Tempo' });
+    expect(field).toHaveAttribute('id', 'tempo-field');
+    expect(field).toHaveAccessibleDescription(/Hint text/);
+  });
+
   it('commits typed values on Enter and reverts on Escape', async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
@@ -141,6 +163,62 @@ describe('Select', () => {
     expect(trigger).toHaveClass('whitespace-nowrap');
     expect(trigger.querySelector('.truncate')).toHaveTextContent(long);
   });
+
+  it('forwards aria-describedby to the trigger', () => {
+    render(
+      <>
+        <Select
+          value="a"
+          onValueChange={() => undefined}
+          label="Device"
+          aria-describedby="device-hint"
+          options={[{ value: 'a', label: 'Short' }]}
+        />
+        <p id="device-hint">Hint text</p>
+      </>,
+    );
+    expect(screen.getByRole('combobox', { name: 'Device' })).toHaveAccessibleDescription(
+      /Hint text/,
+    );
+  });
+});
+
+describe('SegmentedControl', () => {
+  it('forwards id and aria-describedby to the radiogroup', () => {
+    render(
+      <>
+        <SegmentedControl
+          id="count-in-group"
+          aria-describedby="count-in-hint"
+          label="Count-In"
+          value="1"
+          onValueChange={() => undefined}
+          options={[
+            { value: '1', label: '1 Bar' },
+            { value: '2', label: '2 Bars' },
+          ]}
+        />
+        <p id="count-in-hint">Hint text</p>
+      </>,
+    );
+    const group = screen.getByRole('radiogroup', { name: 'Count-In' });
+    expect(group).toHaveAttribute('id', 'count-in-group');
+    expect(group).toHaveAccessibleDescription(/Hint text/);
+  });
+});
+
+describe('Input', () => {
+  it('forwards id and aria-describedby to the text field', () => {
+    render(
+      <>
+        <Input id="name-field" aria-describedby="name-hint" aria-label="Name" />
+        <p id="name-hint">Hint text</p>
+      </>,
+    );
+    const field = screen.getByRole('textbox', { name: 'Name' });
+    expect(field).toHaveAttribute('id', 'name-field');
+    expect(field).toHaveAccessibleDescription(/Hint text/);
+  });
 });
 
 describe('Slider', () => {
@@ -156,5 +234,27 @@ describe('Slider', () => {
     expect(track).not.toHaveClass('bg-fill-pressed');
     // The filled range keeps the ink token.
     expect(track?.firstElementChild).toHaveClass('bg-ink');
+  });
+
+  it('forwards id and aria-describedby to the thumb, not only the root', () => {
+    render(
+      <>
+        <Slider
+          id="volume-slider"
+          aria-describedby="volume-hint"
+          label="Volume"
+          value={[40]}
+          min={0}
+          max={100}
+          onValueChange={() => undefined}
+        />
+        <p id="volume-hint">Hint text</p>
+      </>,
+    );
+    // The thumb is the focusable slider element screen readers land on;
+    // the description must be on it, not only on the Root wrapper.
+    const thumb = screen.getByRole('slider', { name: 'Volume' });
+    expect(thumb).toHaveAttribute('id', 'volume-slider');
+    expect(thumb).toHaveAccessibleDescription(/Hint text/);
   });
 });

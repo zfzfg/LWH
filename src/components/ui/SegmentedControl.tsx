@@ -12,6 +12,9 @@ export interface SegmentedControlProps<T extends string> {
   options: readonly SegmentedOption<T>[];
   /** Accessible name of the group. */
   label: string;
+  id?: string;
+  /** Id of the hint element describing the group (`aria-describedby`). */
+  'aria-describedby'?: string;
   className?: string;
   /** Disables the whole group (e.g. feature unavailable). */
   disabled?: boolean;
@@ -26,6 +29,8 @@ export function SegmentedControl<T extends string>({
   onValueChange,
   options,
   label,
+  id,
+  'aria-describedby': describedBy,
   className,
   disabled,
 }: SegmentedControlProps<T>) {
@@ -36,7 +41,9 @@ export function SegmentedControl<T extends string>({
       onValueChange={(next) => {
         if (next) onValueChange(next as T);
       }}
+      id={id}
       aria-label={label}
+      aria-describedby={describedBy}
       disabled={disabled}
       className={cn(
         'inline-flex h-7 items-center gap-0.5 rounded-control bg-fill-subtle p-0.5',
