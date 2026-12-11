@@ -40,6 +40,9 @@ describe('settings window', () => {
     const user = userEvent.setup();
     const backend = await renderSettings();
     await user.click(screen.getByRole('tab', { name: 'AI' }));
+    // Each pane is a top-level page of its own: its first heading is an h2
+    // (like the Editor pane's section-types heading), not an orphaned h3.
+    expect(screen.getByRole('heading', { name: 'Providers', level: 2 })).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'Turn On AI Assistant' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Add Provider/ })).toBeInTheDocument();
     expect((await backend.getSettings()).settingsPane).toBe('ai');
@@ -519,6 +522,7 @@ describe('precise analysis (ML) settings (S14)', () => {
   it('is off by default and shows size, license note and model choice', async () => {
     await renderSettings(new MockBackend({ ...audioPane, mlDownloadStepMs: 0 }));
     const toggle = await screen.findByRole('switch', { name: 'Use Precise Analysis' });
+    expect(screen.getByRole('heading', { name: 'Precise Analysis', level: 2 })).toBeInTheDocument();
     expect(toggle).toHaveAttribute('aria-checked', 'false');
     expect(toggle).toBeEnabled();
     expect(

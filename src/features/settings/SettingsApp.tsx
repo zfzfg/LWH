@@ -660,9 +660,9 @@ function PreciseAnalysisSection() {
       className="flex flex-col gap-4 border-t border-line pt-5"
     >
       <div className="flex flex-col gap-1.5">
-        <h3 id="settings-ml-heading" className="text-headline text-fg-1">
+        <h2 id="settings-ml-heading" className="text-headline text-fg-1">
           {t('settings.audio.ml.heading')}
-        </h3>
+        </h2>
         <p className="max-w-xl text-footnote text-fg-2">{t('settings.audio.ml.intro')}</p>
       </div>
 
@@ -1422,7 +1422,7 @@ function AiPane() {
       <p className="max-w-xl text-footnote text-fg-2">{t('settings.ai.privacy')}</p>
 
       <div className="flex flex-col gap-3">
-        <h3 className="text-headline text-fg-1">{t('settings.ai.providers')}</h3>
+        <h2 className="text-headline text-fg-1">{t('settings.ai.providers')}</h2>
         {/* The template picker has its own caption – next to the heading it read
             as the provider currently in use (S14e). */}
         <div className="flex flex-wrap items-center gap-2">
