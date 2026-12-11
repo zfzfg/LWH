@@ -158,8 +158,17 @@ export function createProjectFromAudioImport(
  * the earlier formula treated `bpm` as quarter-notes per minute, which made
  * non-quarter meters like 6/8 halve/double incorrectly.)
  */
+/**
+ * Bar length for one tempo, mirroring Rust `bar_duration_for_bpm`:
+ * `beatsPerBar` counts at least 1 and `bpm` is floored at 1e-9 (a NaN bpm
+ * also lands on the floor, like Rust `f64::max`).
+ */
+function barSecondsForBpm(beatsPerBar: number, bpm: number): number {
+  return Math.max(1, beatsPerBar) * (60 / (bpm > 1e-9 ? bpm : 1e-9));
+}
+
 export function barSeconds(grid: Pick<Grid, 'bpm' | 'beatsPerBar' | 'beatUnit'>): number {
-  return grid.beatsPerBar * (60 / grid.bpm);
+  return barSecondsForBpm(grid.beatsPerBar, grid.bpm);
 }
 
 /** Effective tempo segments (a synthetic constant segment when empty, S06b). */
@@ -185,7 +194,7 @@ export function tempoSegmentAtBar(grid: Grid, barIndex: number): TempoSegment {
 /** Bar length in seconds of 0-based `barIndex` under the tempo map (S06b). */
 export function barSecondsAt(grid: Grid, barIndex: number): number {
   const seg = tempoSegmentAtBar(grid, barIndex);
-  return grid.beatsPerBar * (60 / seg.bpm);
+  return barSecondsForBpm(grid.beatsPerBar, seg.bpm);
 }
 
 /**
@@ -198,5 +207,5 @@ export function barStartSec(grid: Grid, barIndex: number): number {
     return seg.startSec + barIndex * barSecondsAt(grid, 0);
   }
   const seg = tempoSegmentAtBar(grid, barIndex);
-  return seg.startSec + (barIndex - seg.startBar) * (grid.beatsPerBar * (60 / seg.bpm));
+  return seg.startSec + (barIndex - seg.startBar) * barSecondsAt(grid, barIndex);
 }
