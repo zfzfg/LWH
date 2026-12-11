@@ -498,6 +498,8 @@
     "analysisCancelled": "Analyse abgebrochen",
     "analysisCancelledLive": "Tempo-Erkennung abgebrochen",
     "cancelAnalysis": "Abbrechen",
+    "analysisFailed": "Tempo-Erkennung fehlgeschlagen. Bitte versuche es erneut.",
+    "retry": "Erneut",
     "noGrid": "Noch kein Raster. LWH erkennt Tempo, Taktart und den ersten Downbeat für dich.",
     "reanalyzeTitle": "Raster erneut erkennen?",
     "reanalyzeText": "Dein manuell bearbeitetes Raster wird durch die neue Analyse ersetzt. Du kannst die Änderung mit „Rückgängig“ zurücknehmen.",
