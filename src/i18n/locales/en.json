@@ -1108,6 +1108,7 @@
     "description": "Guide to LWH: getting started, grid, writing, karaoke, recording, AI, export, portable and updates.",
     "loading": "Loading guide…",
     "failed": "The guide could not be loaded. It is also included as USER_GUIDE in the program folder.",
+    "retry": "Retry",
     "close": "Close"
   }
 }

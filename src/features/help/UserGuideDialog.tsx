@@ -7,6 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/Dialog';
+import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Markdown } from '@/lib/markdown/markdown';
 
@@ -34,6 +35,8 @@ export function UserGuideDialog({
   const { t, i18n } = useTranslation();
   const [loaded, setLoaded] = useState<{ language: string; text: string } | null>(null);
   const [failedFor, setFailedFor] = useState<string | null>(null);
+  // Bumped by Retry to re-run the load effect for the same language.
+  const [attempt, setAttempt] = useState(0);
   const language = i18n.language === 'en' ? 'en' : 'de';
 
   useEffect(() => {
@@ -49,7 +52,12 @@ export function UserGuideDialog({
     return () => {
       alive = false;
     };
-  }, [open, language, loaded?.language]);
+  }, [open, language, loaded?.language, attempt]);
+
+  const retry = () => {
+    setFailedFor(null);
+    setAttempt((value) => value + 1);
+  };
 
   const guide = loaded?.language === language ? loaded.text : null;
   const failed = failedFor === language;
@@ -64,9 +72,14 @@ export function UserGuideDialog({
         {guide !== null ? (
           <Markdown source={guide} className="text-body" />
         ) : failed ? (
-          <p role="alert" className="text-footnote text-danger">
-            {t('guide.failed')}
-          </p>
+          <div className="flex flex-col items-start gap-2">
+            <p role="alert" className="text-footnote text-danger">
+              {t('guide.failed')}
+            </p>
+            <Button variant="secondary" size="sm" onClick={retry}>
+              {t('guide.retry')}
+            </Button>
+          </div>
         ) : (
           <div role="status" aria-label={t('guide.loading')} className="flex flex-col gap-2">
             <Skeleton className="h-5 w-1/3" />
