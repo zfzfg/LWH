@@ -257,7 +257,7 @@ export function RhymesTab() {
           ]}
         />
       </div>
-      <ScrollArea className="min-h-0 flex-1">
+      <ScrollArea className="min-h-0 flex-1" viewportClassName="lwh-scroll-gutter">
         <div className="flex flex-col gap-3 px-2 pb-3">
           {failed ? (
             <div className="flex flex-col items-start gap-2">

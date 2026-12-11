@@ -67,6 +67,20 @@ afterEach(() => {
 });
 
 describe('RhymesTab (S11)', () => {
+  it('reserves the scrollbar gutter on its results viewport', () => {
+    const { container } = render(
+      <BackendContext value={new MockBackend()}>
+        <TooltipProvider>
+          <RhymesTab />
+        </TooltipProvider>
+      </BackendContext>,
+    );
+
+    const viewport = container.querySelector('[data-radix-scroll-area-viewport]');
+    expect(viewport).toBeInTheDocument();
+    expect(viewport).toHaveClass('lwh-scroll-gutter');
+  });
+
   it('shows the "any syllable count" filter value instead of an empty trigger (S14e)', () => {
     renderTabs();
     const filter = screen.getByRole('combobox', { name: /Syllable Count|Silbenzahl/ });
