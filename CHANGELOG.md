@@ -9,6 +9,24 @@ wird beim Release zu den Release-Notes auf GitHub und im Update-Hinweis der App
 
 ## [Unreleased]
 
+### Behoben / Verbessert
+
+- **Karaoke:** Die Bühnen-Tastaturkürzel werden an den Schaltflächen sichtbar
+  gemacht und feuern bei gehaltener Taste nicht mehrfach, der Video-Export
+  gibt den Fokus beim Schließen an den Auslöser zurück, und nicht
+  unterstützte Encoder melden jetzt, was zu versuchen ist (niedrigere
+  Auflösung oder ein Gerät mit H.264/AAC-Encoder).
+- **Grid & Timing:** Beat-Zeiten folgen jetzt der tatsächlichen Taktlänge an
+  Tempoübergängen (Rust wie TypeScript), exakte Taktlinien liefern stabile
+  Roundtrips statt je nach BPM einen Takt zu wenig, und ungültige
+  BPM-Werte (0, NaN, unendlich) werden in beiden Implementierungen sauber
+  abgelehnt beziehungsweise als leere Timing-Karte behandelt.
+- **Phonetik:** Die deutsche G2P hält die Betonung bei æ/ø-artigen Buchstaben
+  auf dem richtigen Nukleus, NFD-Text (z. B. „résumé“) wird nicht mehr in
+  Wortfragmente zerlegt (Rust und TS-Port), und die TS-Silbenzählung nutzt
+  die Alphabetic-Eigenschaft wie Rust, damit Vokalzeichen arabischer,
+  hebräischer und indischer Wörter nicht mehr Wörter zerreißen.
+
 ## [1.1.0] - 2026-12-11
 
 ### Neu
