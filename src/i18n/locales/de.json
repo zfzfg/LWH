@@ -369,7 +369,7 @@
         "hint": "Text aus gelöschten Sektionen. Verschieb ihn in eine Sektion oder verwirf ihn.",
         "from": "Aus „{{name}}“ · {{date}}",
         "moveTo": "In Sektion verschieben",
-        "discard": "Text verwerfen"
+        "discardNamed": "Text aus „{{name}}“ verwerfen"
       },
       "find": {
         "label": "Suchen und Ersetzen",
