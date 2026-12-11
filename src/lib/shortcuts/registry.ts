@@ -192,7 +192,16 @@ export const COMMANDS = {
     since: 'S03',
     keys: { mac: ['Cmd+Enter', 'Space'], other: ['Ctrl+Enter', 'Space'] },
   },
-  'playback.toStart': { category: 'playback', since: 'S04' },
+  'playback.toStart': {
+    category: 'playback',
+    since: 'S04',
+    keys: { mac: ['Home'], other: ['Home'] },
+  },
+  'playback.toEnd': {
+    category: 'playback',
+    since: 'S17',
+    keys: { mac: ['End'], other: ['End'] },
+  },
   'playback.toggleLoop': {
     category: 'playback',
     since: 'S04',

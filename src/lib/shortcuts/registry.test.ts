@@ -47,4 +47,11 @@ describe('command registry', () => {
     expect(commandKeys('view.fullscreen', 'windows')).toEqual(['F11']);
     expect(commandKeys('help.shortcuts', 'macos')).toEqual(['Cmd+Slash']);
   });
+
+  it('binds Home/End to the transport start/end commands on every platform', () => {
+    for (const platform of ['macos', 'windows', 'linux'] as const) {
+      expect(commandKeys('playback.toStart', platform)).toEqual(['Home']);
+      expect(commandKeys('playback.toEnd', platform)).toEqual(['End']);
+    }
+  });
 });

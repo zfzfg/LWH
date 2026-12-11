@@ -98,6 +98,7 @@
     "playback": {
       "playPause": "Wiedergabe/Pause",
       "toStart": "Zum Anfang",
+      "toEnd": "Zum Ende",
       "toggleLoop": "Loop ein/aus",
       "loopSection": "Sektion loopen",
       "previousBar": "Takt zurück",
