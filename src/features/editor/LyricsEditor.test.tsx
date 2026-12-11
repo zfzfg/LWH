@@ -391,6 +391,8 @@ describe('LyricsEditor (S07)', () => {
     setLyrics(verse, 'eins\nzwei\ndrei');
     placeCursor(verse, 0, 1);
     fireEvent.keyDown(verse.contentDOM, { key: 'F10', shiftKey: true });
+    // The menu also holds line operations, so its label stays neutral (S18).
+    expect(await screen.findByRole('menu')).toHaveAttribute('aria-label', 'Line 1');
     const upItem = await screen.findByRole('menuitem', { name: /Move Line Up/ });
     expect(upItem).toHaveAttribute('aria-disabled', 'true');
     const downItem = screen.getByRole('menuitem', { name: /Move Line Down/ });

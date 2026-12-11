@@ -755,7 +755,7 @@ export const SectionEditor = memo(function SectionEditor({
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="start"
-          aria-label={t('timing.lineMenu', { line: menuLine + 1 })}
+          aria-label={t('shell.editor.lineMenu', { line: menuLine + 1 })}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             viewRef.current?.focus();
