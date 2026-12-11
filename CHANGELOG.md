@@ -140,6 +140,18 @@ wird beim Release zu den Release-Notes auf GitHub und im Update-Hinweis der App
   „Reime“ erklären die Aufnahme über den Beat und die Reimvorschläge zum
   Wort unter dem Cursor; die Reimliste reserviert jetzt auch ihre
   Bildlaufleisten-Rinne.
+- **Editor:** Zeilen lassen sich jetzt mit Alt+Pfeiltasten verschieben und
+  mit Strg+D beziehungsweise Cmd+D duplizieren, auch über das Zeilenmenü
+  (Umschalt+F10); zugehörige Takt-Overrides folgen ihren Zeilen.
+- **Startbildschirm:** Alle Wiederherstellungs-Einträge werden nun einzeln
+  angezeigt und lassen sich jeweils wiederherstellen oder verwerfen, statt
+  nur des neuesten; die Schaltflächen nennen dabei das jeweilige Projekt.
+- **Timeline:** Die Loop-Ränder lassen sich jetzt mit Bild-hoch und
+  Bild-runter um 10 Sekunden verschieben; Screenreader-Tastaturhinweise an
+  der Timeline und an beiden Loop-Rändern ergänzt.
+- **KI-Tab:** Vorschläge lassen sich jetzt einzeln in die Zwischenablage
+  kopieren, ohne sie einzufügen; doppelte Vorschläge erzeugen keine
+  Schlüsselkollision mehr.
 
 ## [1.1.0] - 2026-12-11
 
