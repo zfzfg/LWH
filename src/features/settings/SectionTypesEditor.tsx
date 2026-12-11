@@ -17,6 +17,9 @@ import {
 } from '@/lib/structure/section-types';
 import { cn } from '@/lib/utils/cn';
 
+/** Shared commit-behaviour hint for every name field (single editor instance). */
+const NAME_HINT_ID = 'settings-section-name-hint';
+
 type BarsValue = 'half' | 'one' | 'two';
 const BARS_TO_VALUE: Record<BarsValue, number> = { half: 0.5, one: 1, two: 2 };
 
@@ -150,6 +153,7 @@ function NameInput({
   return (
     <Input
       aria-label={t('settings.sections.nameFor', { kind: fallback })}
+      aria-describedby={NAME_HINT_ID}
       title={t('settings.sections.nameHint')}
       placeholder={fallback}
       maxLength={SECTION_LABEL_MAX_CHARS}
@@ -198,53 +202,58 @@ export function SectionTypesEditor({
     onChange({ ...value, [kind]: { ...value[kind], ...patch } });
   };
   return (
-    <ul className="flex w-full flex-col gap-2" aria-label={t('settings.sections.title')}>
-      {SECTION_KINDS.map((kind) => {
-        const style = value[kind];
-        const color = style.color ?? DEFAULT_SECTION_COLOR[kind];
-        return (
-          <li key={kind} className="flex flex-wrap items-center gap-2">
-            <ColorPicker
-              kind={kind}
-              value={color}
-              onChange={(next) => {
-                update(kind, { color: next === DEFAULT_SECTION_COLOR[kind] ? null : next });
-              }}
-            />
-            <span className="flex min-w-40 flex-[1_1_10rem]">
-              <NameInput
+    <>
+      <span id={NAME_HINT_ID} className="sr-only">
+        {t('settings.sections.nameHint')}
+      </span>
+      <ul className="flex w-full flex-col gap-2" aria-label={t('settings.sections.title')}>
+        {SECTION_KINDS.map((kind) => {
+          const style = value[kind];
+          const color = style.color ?? DEFAULT_SECTION_COLOR[kind];
+          return (
+            <li key={kind} className="flex flex-wrap items-center gap-2">
+              <ColorPicker
                 kind={kind}
-                value={style.label}
-                onCommit={(label) => {
-                  update(kind, { label });
+                value={color}
+                onChange={(next) => {
+                  update(kind, { color: next === DEFAULT_SECTION_COLOR[kind] ? null : next });
                 }}
               />
-            </span>
-            <SegmentedControl<BarsValue>
-              label={t('settings.sections.barsFor', { kind: defaultSectionKindLabel(kind) })}
-              value={barsValue(style.barsPerLine)}
-              onValueChange={(next) => {
-                const bars = BARS_TO_VALUE[next];
-                update(kind, { barsPerLine: bars === 1 ? null : bars });
-              }}
-              options={[
-                { value: 'half', label: t('settings.sections.barsHalf') },
-                { value: 'one', label: t('settings.sections.barsOne') },
-                { value: 'two', label: t('settings.sections.barsTwo') },
-              ]}
-            />
-            <IconButton
-              size="sm"
-              label={t('settings.sections.resetFor', { kind: defaultSectionKindLabel(kind) })}
-              icon={<RotateCcw strokeWidth={1.75} aria-hidden />}
-              disabled={isDefault(style)}
-              onClick={() => {
-                onChange({ ...value, [kind]: { label: '', color: null, barsPerLine: null } });
-              }}
-            />
-          </li>
-        );
-      })}
-    </ul>
+              <span className="flex min-w-40 flex-[1_1_10rem]">
+                <NameInput
+                  kind={kind}
+                  value={style.label}
+                  onCommit={(label) => {
+                    update(kind, { label });
+                  }}
+                />
+              </span>
+              <SegmentedControl<BarsValue>
+                label={t('settings.sections.barsFor', { kind: defaultSectionKindLabel(kind) })}
+                value={barsValue(style.barsPerLine)}
+                onValueChange={(next) => {
+                  const bars = BARS_TO_VALUE[next];
+                  update(kind, { barsPerLine: bars === 1 ? null : bars });
+                }}
+                options={[
+                  { value: 'half', label: t('settings.sections.barsHalf') },
+                  { value: 'one', label: t('settings.sections.barsOne') },
+                  { value: 'two', label: t('settings.sections.barsTwo') },
+                ]}
+              />
+              <IconButton
+                size="sm"
+                label={t('settings.sections.resetFor', { kind: defaultSectionKindLabel(kind) })}
+                icon={<RotateCcw strokeWidth={1.75} aria-hidden />}
+                disabled={isDefault(style)}
+                onClick={() => {
+                  onChange({ ...value, [kind]: { label: '', color: null, barsPerLine: null } });
+                }}
+              />
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }

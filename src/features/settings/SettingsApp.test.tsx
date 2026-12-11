@@ -622,6 +622,20 @@ describe('precise analysis (ML) settings (S14)', () => {
     });
   });
 
+  it('announces the section-name editing hint', async () => {
+    await renderSettings(
+      new MockBackend({ window: 'settings', settings: { settingsPane: 'editor' } }),
+    );
+    const name = screen.getByRole('textbox', { name: 'Name for Hook' });
+    // The Enter/Esc commit behaviour was only in a `title` tooltip, which
+    // keyboard and screen-reader users never reach; it must be a real
+    // description so it is announced with the field.
+    const hintId = name.getAttribute('aria-describedby');
+    expect(hintId).toBeTruthy();
+    expect(document.getElementById(hintId ?? '')).toHaveTextContent(/Esc restores/);
+    expect(name).toHaveAccessibleDescription(/Esc restores/);
+  });
+
   it('moves in the colour radio group with arrow keys and selects on the move', async () => {
     const user = userEvent.setup();
     const backend = await renderSettings(
