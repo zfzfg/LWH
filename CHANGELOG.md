@@ -168,6 +168,21 @@ wird beim Release zu den Release-Notes auf GitHub und im Update-Hinweis der App
   den Fokus, sodass Tastaturnutzer direkt zu den
   Wiederherstellungs-Aktionen gelangen, statt von vorne durch die Seite
   zu tabben.
+- **Editor:** Zeilen verschieben (Alt+Pfeiltasten) und duplizieren
+  (Strg+D beziehungsweise Cmd+D) stehen jetzt auch in der
+  Tastenkürzel-Übersicht und im Bearbeiten-Menü; das Zeilenmenü heißt
+  jetzt neutral „Zeile N“ statt „Timing von Zeile N“.
+- **Raster:** Schlägt die Tempo-Erkennung fehl, zeigt das Raster-Popover
+  jetzt eine bleibende Fehlermeldung mit Erneut-Button, statt nur einen
+  flüchtigen Hinweis, der beim Schließen des Popovers verloren geht.
+- **Einstellungen:** Auch die Anbieter-Aktionen (Schlüssel speichern und
+  entfernen, als Standard setzen, Anbieter entfernen) tragen jetzt den
+  Anbieternamen in ihrer Bezeichnung für Hilfstechnologien, und der
+  Hinweis zu den Sektionstypen ist mit dem ersten Steuerelement
+  verknüpft.
+- **Song-Info:** Escape verwirft einen ungespeicherten Entwurf in den
+  Titelfeldern jetzt, statt ihn beim Wegklicken doch zu übernehmen;
+  das Popover bleibt dabei geöffnet.
 
 ## [1.1.0] - 2026-12-11
 
