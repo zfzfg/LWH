@@ -1,6 +1,6 @@
 # LWH – Architecture (Ist-Stand)
 
-This document describes the architecture as built (v1.0.0, steps S00–S16
+This document describes the architecture as built (v1.1.0, steps S00–S16
 all completed). The design intent lives in the archived concept
 [`lwh_konzept_architektur.md`](archive/lwh_konzept_architektur.md); the
 step-by-step build record with measurements lives in the archived
