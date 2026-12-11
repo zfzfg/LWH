@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from '@/components/ui/Toaster';
 import { Button } from '@/components/ui/Button';
@@ -61,10 +61,16 @@ const WORD_POPOVER_ESTIMATED_HEIGHT = 280;
  * (client) coordinates, matching the fixed anchor span below. Non-finite
  * inputs fall back to `start`/`bottom` per axis. A viewport narrower than
  * the popover still yields `end`/`top` as the best effort.
+ *
+ * `measuredHeight` is the measured content height once available; a
+ * non-finite or non-positive value falls back to the estimate, so callers
+ * before the first measurement (or without `ResizeObserver`) keep the
+ * estimated placement.
  */
 export function wordPopoverPlacement(
   anchor: { x: number; y: number },
   viewport: { width: number; height: number },
+  measuredHeight?: number | null,
 ): WordPopoverPlacement {
   const align =
     Number.isFinite(anchor.x) &&
@@ -72,10 +78,14 @@ export function wordPopoverPlacement(
     anchor.x + WORD_POPOVER_WIDTH + WORD_POPOVER_COLLISION_PADDING > viewport.width
       ? 'end'
       : 'start';
+  const effectiveHeight =
+    typeof measuredHeight === 'number' && Number.isFinite(measuredHeight) && measuredHeight > 0
+      ? measuredHeight
+      : WORD_POPOVER_ESTIMATED_HEIGHT;
   const side =
     Number.isFinite(anchor.y) &&
     Number.isFinite(viewport.height) &&
-    anchor.y + WORD_POPOVER_ESTIMATED_HEIGHT > viewport.height - WORD_POPOVER_COLLISION_PADDING
+    anchor.y + effectiveHeight > viewport.height - WORD_POPOVER_COLLISION_PADDING
       ? 'top'
       : 'bottom';
   return { side, align };
@@ -124,6 +134,54 @@ export function WordPopover({
   // resize while the popover is open recomputes align/side (the fixed anchor
   // span itself does not move on resize).
   const [viewport, setViewport] = useState(viewportSize);
+  // Measured inner content height for the placement heuristic; `null` until
+  // the first measurement (or forever without `ResizeObserver`), in which
+  // case the placement helper falls back to its estimate.
+  const [contentHeight, setContentHeight] = useState<number | null>(null);
+  const contentObserverRef = useRef<ResizeObserver | null>(null);
+
+  const updateContentHeight = useCallback((height: number) => {
+    if (!Number.isFinite(height) || height <= 0) return;
+    const rounded = Math.round(height);
+    // Keep the previous value when the rounded height is unchanged: no
+    // re-render loop and no placement churn on duplicate observer reports.
+    setContentHeight((prev) => (prev === rounded ? prev : rounded));
+  }, []);
+
+  // Callback ref on the inner content div (not PopoverContent, whose height
+  // Radix caps at the available height). Measurements are accepted on
+  // either side: the inner div keeps its natural height on both sides (the
+  // width is fixed at `w-72` and PopoverContent scrolls the overflow), so a
+  // side flip cannot feed back into the measurement – and accepting while
+  // `top` is what lets short measured content flip back to `bottom`.
+  const setContentElement = useCallback(
+    (node: HTMLDivElement | null) => {
+      contentObserverRef.current?.disconnect();
+      contentObserverRef.current = null;
+      if (!node) return;
+      updateContentHeight(node.offsetHeight);
+      if (typeof ResizeObserver === 'undefined') return;
+      const observer = new ResizeObserver((entries) => {
+        const entryHeight = entries[0]?.contentRect.height;
+        updateContentHeight(
+          typeof entryHeight === 'number' && Number.isFinite(entryHeight)
+            ? entryHeight
+            : node.offsetHeight,
+        );
+      });
+      observer.observe(node);
+      contentObserverRef.current = observer;
+    },
+    [updateContentHeight],
+  );
+
+  useEffect(
+    () => () => {
+      contentObserverRef.current?.disconnect();
+      contentObserverRef.current = null;
+    },
+    [],
+  );
   const [editingFor, setEditingFor] = useState<string | null>(null);
   const [ipaDraft, setIpaDraft] = useState('');
   const [syllableDraft, setSyllableDraft] = useState('');
@@ -220,7 +278,7 @@ export function WordPopover({
   };
 
   const stress = details ? stressGlyphs(details) : '';
-  const placement = wordPopoverPlacement({ x: anchor.x, y: anchor.y }, viewport);
+  const placement = wordPopoverPlacement({ x: anchor.x, y: anchor.y }, viewport, contentHeight);
 
   return (
     <>
@@ -262,7 +320,7 @@ export function WordPopover({
           onMouseLeave={onPanelPointerLeave}
         >
           {/* Reserved height: the buttons must not jump when details arrive. */}
-          <div className="flex min-h-40 flex-col gap-2">
+          <div ref={setContentElement} className="flex min-h-40 flex-col gap-2">
             <p className="text-headline font-semibold break-all">
               {anchor.word}
               {rhymeGroup?.letter && (
