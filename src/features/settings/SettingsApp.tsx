@@ -765,6 +765,7 @@ function PreciseAnalysisSection() {
                     </div>
                     <Button
                       size="sm"
+                      aria-label={t('settings.audio.ml.cancelNamed', { name })}
                       onClick={() => {
                         void backend.mlCancelInstall(model.variant);
                       }}
@@ -778,6 +779,7 @@ function PreciseAnalysisSection() {
                       <Button
                         size="sm"
                         variant="destructive"
+                        aria-label={t('settings.audio.ml.removeNamed', { name })}
                         onClick={() => {
                           void backend
                             .mlRemoveModel(model.variant)
@@ -797,6 +799,10 @@ function PreciseAnalysisSection() {
                       <Button
                         size="sm"
                         disabled={!supported}
+                        aria-label={t('settings.audio.ml.installNamed', {
+                          name,
+                          size: megabytes(model.bytes),
+                        })}
                         aria-describedby={supported ? undefined : 'settings-ml-unsupported'}
                         onClick={() => {
                           install(model.variant, model.bytes);
@@ -1105,9 +1111,7 @@ function ProviderRow({
                       type="button"
                       role="option"
                       aria-selected={model === provider.model}
-                      tabIndex={
-                        index === Math.max(0, models.indexOf(provider.model)) ? 0 : -1
-                      }
+                      tabIndex={index === Math.max(0, models.indexOf(provider.model)) ? 0 : -1}
                       onFocus={(event) => {
                         // Keep the single tab stop on the focused option.
                         event.currentTarget
