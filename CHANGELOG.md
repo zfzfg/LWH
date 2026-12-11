@@ -37,6 +37,20 @@ wird beim Release zu den Release-Notes auf GitHub und im Update-Hinweis der App
   (Fokus bleibt nach Eingaben im Feld, Esc verwirft Entwürfe statt das
   Fenster zu schließen, Modellliste und Farbwahl per Pfeiltasten,
   erklärende Hinweise für wartende und deaktivierte Bedienelemente).
+- **Raster-Invarianten:** Tempo-Segmente verlangen jetzt monoton steigende
+  Startzeiten (Rust-Validierung und TS-Spiegel mit denselben Meldungen), die
+  TS-Taktdauern spiegeln die Rust-Schutzgrenzen, und Grenzfälle (unendliche
+  Eingaben, Taktnummern über u32::MAX, Tempo ∞) sättigen sauber oder bleiben
+  im gültigen Segment, statt zu panicken oder zu früh zu springen.
+- **Timeline:** Wellenform, Lineal und Take-Spuren passen sich jetzt an den
+  Windows-Modus „Hoher Kontrast“ an und werden beim Umschalten live neu
+  gezeichnet; der Karaoke-Export behält seine Bühnenfarben.
+- **Finden:** Ganzwort-Grenzen berücksichtigen jetzt Unterstriche und
+  kombinierende Zeichen, und das Umschalten von Groß-/Kleinschreibung oder
+  Ganzwort behält den aktuellen Treffer bei oder wählt den nächsten.
+- **Karaoke-Videoexport:** Steuerungen nur vor dem Rendern änderbar; die
+  Encoder-Probe fällt auf die höchste unterstützte Auflösung zurück, statt
+  bei fehlendem 720p ganz auszusperren.
 
 ## [1.1.0] - 2026-12-11
 
