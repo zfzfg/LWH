@@ -1081,7 +1081,7 @@ function ProviderRow({
             onCommit={(name) => {
               onUpdate({ name });
             }}
-            aria-label={t('settings.ai.name')}
+            aria-label={fieldLabel(t('settings.ai.name'))}
             placeholder={t('settings.ai.name')}
             className="font-semibold"
           />
@@ -1097,7 +1097,7 @@ function ProviderRow({
       <div className="grid grid-cols-[7rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
         <span className="text-right text-fg-1">{t('settings.ai.kind')}</span>
         <Select<AiProviderKind>
-          label={t('settings.ai.kind')}
+          label={fieldLabel(t('settings.ai.kind'))}
           value={provider.kind}
           onValueChange={(kind) => {
             const oldPreset = AI_PROVIDER_PRESETS[provider.kind].baseUrl;
@@ -1153,6 +1153,9 @@ function ProviderRow({
               size="sm"
               className="shrink-0"
               aria-disabled={loadingModels || undefined}
+              aria-label={fieldLabel(
+                loadingModels ? t('settings.ai.modelsLoading') : t('settings.ai.loadModels'),
+              )}
               onClick={() => {
                 if (loadingModels) return;
                 void handleLoadModels();
@@ -1244,7 +1247,7 @@ function ProviderRow({
         {providerTemperatureSupported(provider) ? (
           <span className="flex items-center gap-2">
             <Slider
-              label={t('settings.ai.temperature')}
+              label={fieldLabel(t('settings.ai.temperature'))}
               valueText={new Intl.NumberFormat(i18n.language, {
                 minimumFractionDigits: 1,
                 maximumFractionDigits: 1,
@@ -1340,6 +1343,7 @@ function ProviderRow({
         <Button
           size="sm"
           aria-disabled={loadingModels || undefined}
+          aria-label={fieldLabel(t('settings.ai.test'))}
           aria-describedby={loadingModels ? `ai-test-hint-${provider.id}` : undefined}
           onClick={() => {
             if (loadingModels) return;
