@@ -195,6 +195,9 @@
     "loading": "Searching rhymes…",
     "emptyHint": "Place the cursor on a word or type one in.",
     "noResults": "No rhymes found for “{{word}}”.",
+    "filteredEmpty": "No matches for the current filters.",
+    "retry": "Retry",
+    "resetFilters": "Reset the filters",
     "matched_one": "{{value}}-syllable",
     "matched_other": "{{value}}-syllable",
     "synonyms": "Synonyms"

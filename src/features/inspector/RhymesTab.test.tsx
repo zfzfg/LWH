@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TooltipProvider } from '@/components/ui/Tooltip';
 import { BackendContext, DEFAULT_SETTINGS } from '@/lib/backend';
 import { MockBackend } from '@/lib/backend/mock-backend';
@@ -38,6 +38,13 @@ function renderTabs() {
     </BackendContext>,
   );
   return backend;
+}
+
+/** Drives the tab query the way typing/pinning in the input does. */
+function pinWord(word: string) {
+  act(() => {
+    useRhymeStore.getState().setPinnedWord(word);
+  });
 }
 
 beforeEach(() => {
@@ -128,5 +135,55 @@ describe('RhymesTab (S11)', () => {
     await waitFor(() => {
       expect(useSettingsStore.getState().settings.rhymeMode).toBe('vowels');
     });
+  });
+
+  it('keeps rhymes usable when only the synonyms load fails', async () => {
+    const backend = renderTabs();
+    vi.spyOn(backend, 'findSynonyms').mockRejectedValue(new Error('synonyms down'));
+    pinWord('Regen');
+
+    // Demo rhyme for „Regen“ is „Segen“; synonyms normally show „Niederschlag“.
+    expect(await screen.findByRole('button', { name: /Segen/ })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('Niederschlag')).toBeNull();
+  });
+
+  it('retries a failed rhyme load from the failure state', async () => {
+    const backend = renderTabs();
+    const original = backend.rhymesFind.bind(backend);
+    let calls = 0;
+    vi.spyOn(backend, 'rhymesFind').mockImplementation((language, word, query) => {
+      calls += 1;
+      return calls === 1
+        ? Promise.reject(new Error('rhymes down'))
+        : original(language, word, query);
+    });
+    pinWord('Regen');
+
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Retry|Erneut/ }));
+
+    expect(await screen.findByRole('button', { name: /Segen/ })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(calls).toBeGreaterThanOrEqual(2);
+  });
+
+  it('shows a distinct filtered-empty state with a filter reset', async () => {
+    renderTabs();
+    // „Macht“ has demo rhymes but no synonyms, and every demo rhyme carries
+    // matchedSyllables 1 – so the Multi-Syllable filter empties the list.
+    pinWord('Macht');
+    expect(await screen.findByRole('button', { name: /Nacht/ })).toBeTruthy();
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: /Multi-Syllable|Mehrsilbig/ }));
+
+    expect(await screen.findByText(/current filters|aktuellen Filter/)).toBeTruthy();
+    expect(screen.queryByText(/No rhymes found|Keine Reime/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Nacht/ })).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: /Reset the filters|Filter zurücksetzen/ }));
+    expect(await screen.findByRole('button', { name: /Nacht/ })).toBeTruthy();
   });
 });

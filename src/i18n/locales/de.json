@@ -195,6 +195,9 @@
     "loading": "Suche Reime…",
     "emptyHint": "Setze den Cursor auf ein Wort oder tippe eins ein.",
     "noResults": "Keine Reime für „{{word}}“ gefunden.",
+    "filteredEmpty": "Keine Treffer für die aktuellen Filter.",
+    "retry": "Erneut",
+    "resetFilters": "Filter zurücksetzen",
     "matched_one": "{{value}}-silbig",
     "matched_other": "{{value}}-silbig",
     "synonyms": "Synonyme"
