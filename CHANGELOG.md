@@ -118,6 +118,15 @@ wird beim Release zu den Release-Notes auf GitHub und im Update-Hinweis der App
 - **Scrollen:** Die Bildlaufleisten-Rinne ist jetzt auch auf dem
   Startbildschirm, im Takes-Tab und in der KI-Vorschlagsliste reserviert,
   sodass Layouts beim Scrollen nicht springen.
+- **Struktur-Sidebar:** Die Meta-Zeile der Sektionen bricht in der schmalen
+  Sidebar sauber um, statt den Typ-Namen auf zwei Zeichen zu kürzen.
+- **Buttons:** Schaltflächen im Ladezustand (`aria-disabled`) zeigen jetzt
+  keine Hover- oder Press-Optik mehr, solange ihre Aktion noch läuft.
+- **Einstellungen:** Die restlichen Anbieter-Steuerelemente (Name, Art,
+  Temperatur, „Modelle laden“, „Verbindung testen“) tragen jetzt den
+  Anbieternamen in ihrer Bezeichnung für Hilfstechnologien.
+- **Wort-Popover:** Die gemessene Höhe enthält jetzt das Popover-Padding
+  (24 px) — die Schwelle zum Nach-oben-Klappen ist korrekt.
 
 ## [1.1.0] - 2026-12-11
 
