@@ -24,6 +24,17 @@ describe('find', () => {
     expect(matchesIn('über Überall', 'über', { ...plain, wholeWord: true })).toEqual([[0, 4]]);
   });
 
+  it('whole words treat underscore as a word character', () => {
+    expect(
+      matchesIn('xlicht licht_x _licht licht', 'licht', { ...plain, wholeWord: true }),
+    ).toEqual([[22, 27]]);
+  });
+
+  it('whole words treat combining marks as word characters', () => {
+    // 'cafe' followed by a combining acute belongs to a longer word.
+    expect(matchesIn('caféx cafe', 'cafe', { ...plain, wholeWord: true })).toEqual([[7, 11]]);
+  });
+
   it('finds across sections in song order', () => {
     const sections = [
       { id: 'a', lyrics: 'Regen\nRegen' },
