@@ -702,6 +702,7 @@
       "keyMissing": "No key saved",
       "keyOptional": "Optional – local providers often need none.",
       "test": "Test Connection",
+      "testWaitHint": "Wait for the model list to finish loading.",
       "testOk": "Connection works ({{count}} models).",
       "makeDefault": "Use as Default",
       "isDefault": "Default",

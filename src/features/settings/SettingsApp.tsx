@@ -1052,8 +1052,9 @@ function ProviderRow({
             <Button
               size="sm"
               className="shrink-0"
-              disabled={loadingModels}
+              aria-disabled={loadingModels || undefined}
               onClick={() => {
+                if (loadingModels) return;
                 void handleLoadModels();
               }}
             >
@@ -1239,13 +1240,20 @@ function ProviderRow({
       <div className="flex flex-wrap items-center gap-1">
         <Button
           size="sm"
-          disabled={loadingModels}
+          aria-disabled={loadingModels || undefined}
+          aria-describedby={loadingModels ? `ai-test-hint-${provider.id}` : undefined}
           onClick={() => {
+            if (loadingModels) return;
             void handleTest();
           }}
         >
           {t('settings.ai.test')}
         </Button>
+        {loadingModels && (
+          <span id={`ai-test-hint-${provider.id}`} className="sr-only">
+            {t('settings.ai.testWaitHint')}
+          </span>
+        )}
         {!isDefault && (
           <Button size="sm" variant="ghost" onClick={onMakeDefault}>
             {t('settings.ai.makeDefault')}

@@ -702,6 +702,7 @@
       "keyMissing": "Kein Schlüssel gespeichert",
       "keyOptional": "Optional – lokale Anbieter brauchen oft keinen.",
       "test": "Verbindung testen",
+      "testWaitHint": "Warte, bis die Modellliste geladen ist.",
       "testOk": "Verbindung steht ({{count}} Modelle).",
       "makeDefault": "Als Standard verwenden",
       "isDefault": "Standard",

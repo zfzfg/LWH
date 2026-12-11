@@ -57,6 +57,7 @@ export function UpdatesPane() {
   }, [backend]);
 
   const runCheck = () => {
+    if (check.state === 'checking') return;
     setCheck({ state: 'checking' });
     backend
       .updateCheck()
@@ -143,7 +144,11 @@ export function UpdatesPane() {
         </p>
       </PaneRow>
       <PaneRow label={t('settings.updates.manual')}>
-        <Button onClick={runCheck} disabled={check.state === 'checking'}>
+        <Button
+          onClick={runCheck}
+          aria-disabled={check.state === 'checking' || undefined}
+          aria-busy={check.state === 'checking' || undefined}
+        >
           {t('settings.updates.checkNow')}
         </Button>
         {status}

@@ -385,6 +385,88 @@ describe('settings window', () => {
     });
   });
 
+  it('keeps focus on Load Models while loading and explains the waiting Test button', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({
+        window: 'settings',
+        settings: {
+          settingsPane: 'ai',
+          aiEnabled: true,
+          aiProviders: [
+            {
+              id: 'p1',
+              kind: 'openaiCompatible',
+              name: 'Local',
+              baseUrl: 'http://localhost:11434/v1',
+              model: '',
+              temperature: 0.7,
+            },
+          ],
+          aiDefaultProviderId: 'p1',
+        },
+      }),
+    );
+    let resolveModels:
+      ((list: Awaited<ReturnType<MockBackend['aiListModels']>>) => void) | undefined;
+    vi.spyOn(backend, 'aiListModels').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveModels = resolve;
+        }),
+    );
+    const load = await screen.findByRole('button', { name: 'Load Models' });
+    const clicking = user.click(load);
+    await waitFor(() => {
+      expect(load).toHaveAttribute('aria-disabled', 'true');
+    });
+    // Activating the button must not drop keyboard focus to the body.
+    expect(load).toHaveFocus();
+    const test = screen.getByRole('button', { name: 'Test Connection' });
+    expect(test).toHaveAttribute('aria-disabled', 'true');
+    expect(test).toHaveAccessibleDescription(/Wait for the model list/);
+    await user.click(test);
+    resolveModels?.(['demo-model-a']);
+    await clicking;
+    expect(await screen.findByText(/1 models loaded/)).toBeInTheDocument();
+    expect(screen.queryByText(/Connection works/)).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(load).not.toHaveAttribute('aria-disabled', 'true');
+    });
+  });
+
+  it('keeps focus on Check Now while the update check runs', async () => {
+    const user = userEvent.setup();
+    const backend = await renderSettings(
+      new MockBackend({
+        window: 'settings',
+        update: 'available',
+        settings: { settingsPane: 'updates' },
+      }),
+    );
+    let resolveCheck:
+      ((result: Awaited<ReturnType<MockBackend['updateCheck']>>) => void) | undefined;
+    vi.spyOn(backend, 'updateCheck').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveCheck = resolve;
+        }),
+    );
+    const button = screen.getByRole('button', { name: 'Check Now' });
+    const clicking = user.click(button);
+    await waitFor(() => {
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+    });
+    expect(button).toHaveFocus();
+    resolveCheck?.({ status: 'upToDate', currentVersion: '1.1.0', update: null });
+    await clicking;
+    await waitFor(() => {
+      expect(screen.queryByText(/Checking for updates/)).not.toBeInTheDocument();
+      expect(button).not.toHaveAttribute('aria-disabled', 'true');
+    });
+    expect(button).toHaveFocus();
+  });
+
   it('removing a provider also deletes its stored key (S13b)', async () => {
     // Regression: the keyring entry outlived the provider (orphaned secret).
     const user = userEvent.setup();
