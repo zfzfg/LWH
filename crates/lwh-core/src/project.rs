@@ -156,6 +156,12 @@ pub struct Grid {
     pub tempo_segments: Vec<TempoSegment>,
 }
 
+/// Tolerance added to dimensionless bar/beat quotients before `floor()`:
+/// at exact bar/beat lines the quotient can land a few ulp below the
+/// integer, which would otherwise report the previous bar/beat. Mirrors
+/// `LINE_EPSILON` in the frontend grid math.
+const LINE_EPSILON: f64 = 1e-9;
+
 impl Grid {
     /// Effective tempo segments (a synthetic constant segment when empty).
     pub fn segments(&self) -> Vec<TempoSegment> {
@@ -270,7 +276,7 @@ impl Grid {
         if dur <= 0.0 {
             return 0;
         }
-        let rel = (sec - seg.start_sec) / dur;
+        let rel = (sec - seg.start_sec) / dur + LINE_EPSILON;
         #[allow(clippy::cast_possible_truncation)]
         let bars_in = rel.floor() as i64;
         let bar = i64::from(seg.start_bar) + bars_in;
@@ -289,7 +295,7 @@ impl Grid {
         if unit <= 0.0 {
             return bar * i64::from(self.beats_per_bar.max(1));
         }
-        let in_bar = ((sec - self.bar_start_sec(bar)) / unit).floor() as i64;
+        let in_bar = ((sec - self.bar_start_sec(bar)) / unit + LINE_EPSILON).floor() as i64;
         let in_bar = in_bar.clamp(0, i64::from(self.beats_per_bar.max(1)) - 1);
         bar * i64::from(self.beats_per_bar.max(1)) + in_bar
     }
@@ -1128,6 +1134,86 @@ mod tests {
         assert!((grid.bar_start_sec(10) - (0.5 + 10.0 * bar)).abs() < 1e-9);
         assert_eq!(grid.bar_index_at_sec(0.5 + 10.0 * bar + 0.01), 10);
         assert_eq!(grid.segments().len(), 1);
+    }
+
+    fn constant_grid(bpm: f64, beats_per_bar: u32, first_downbeat_sec: f64) -> Grid {
+        Grid {
+            bpm,
+            beats_per_bar,
+            beat_unit: 4,
+            first_downbeat_sec,
+            source: GridSource::Manual,
+            locked: false,
+            tempo_segments: vec![],
+        }
+    }
+
+    #[test]
+    fn exact_bar_and_beat_lines_round_trip_ts_regressions() {
+        // Mirrors grid-math.test.ts: quotients at these lines land a few ulp
+        // below the integer, so a plain floor reports the previous bar/beat.
+        for &(bpm, beats_per_bar, first, bar) in &[
+            (30.0, 2, 0.37, 2i64),
+            (33.0, 2, 0.0, 333),
+            (33.0, 2, 0.0, 1000),
+        ] {
+            let grid = constant_grid(bpm, beats_per_bar, first);
+            let at = grid.bar_start_sec(bar);
+            assert_eq!(
+                grid.bar_index_at_sec(at),
+                bar,
+                "bar line: bpm={bpm} beats_per_bar={beats_per_bar} first={first} bar={bar} at={at:?}"
+            );
+            assert_eq!(grid.beat_index_at_sec(at), bar * i64::from(beats_per_bar));
+        }
+        let odd = constant_grid(31.0, 2, 0.0);
+        assert_eq!(odd.beat_index_at_sec(odd.beat_time_sec(15)), 15);
+    }
+
+    #[test]
+    fn exact_bar_and_beat_lines_round_trip_sweep() {
+        // Deterministic sweep mirroring the TS property test ranges
+        // (BPM 30..320, meters 2,3,4,5,6,7,12, offsets 0..2, bars to 2000).
+        let bars = [0i64, 1, 2, 3, 17, 333, 1000, 2000];
+        let mut bpm_x100 = 3000u32;
+        while bpm_x100 <= 32000 {
+            let bpm = f64::from(bpm_x100) / 100.0;
+            for &beats_per_bar in &[2u32, 3, 4, 5, 6, 7, 12] {
+                for &first in &[0.0f64, 0.37, 0.5, 1.13, 1.99] {
+                    let grid = constant_grid(bpm, beats_per_bar, first);
+                    for &bar in &bars {
+                        let at = grid.bar_start_sec(bar);
+                        assert_eq!(
+                            grid.bar_index_at_sec(at),
+                            bar,
+                            "bar: bpm={bpm} beats={beats_per_bar} first={first} bar={bar}"
+                        );
+                        let beat_in_bar = (bar * 7 + 3).rem_euclid(i64::from(beats_per_bar));
+                        let beat = bar * i64::from(beats_per_bar) + beat_in_bar;
+                        assert_eq!(
+                            grid.beat_index_at_sec(grid.beat_time_sec(beat)),
+                            beat,
+                            "beat: bpm={bpm} beats={beats_per_bar} first={first} beat={beat}"
+                        );
+                    }
+                }
+            }
+            bpm_x100 += 37;
+        }
+    }
+
+    #[test]
+    fn just_before_a_line_stays_in_the_previous_bar_and_beat() {
+        // The line epsilon is dimensionless (~1e-9 bars); a position a
+        // clearly visible fraction of a bar before the line must not be
+        // pulled across it.
+        let grid = constant_grid(30.0, 2, 0.37);
+        let bar_dur = grid.bar_duration_for_bpm(grid.bpm);
+        let at = grid.bar_start_sec(2);
+        assert_eq!(grid.bar_index_at_sec(at - bar_dur * 0.001), 1);
+        assert_eq!(grid.beat_index_at_sec(at - bar_dur * 0.001), 3);
+        let beat_at = grid.beat_time_sec(5);
+        assert_eq!(grid.beat_index_at_sec(beat_at - bar_dur * 0.001), 4);
     }
 
     fn sample_take() -> Take {
