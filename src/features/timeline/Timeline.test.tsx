@@ -1,5 +1,5 @@
 import { Profiler } from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from '@/app/App';
@@ -307,5 +307,28 @@ describe('Timeline & Transport interactions', () => {
     });
 
     expect(onRender).toHaveBeenCalledTimes(rendersAtPlayStart);
+  });
+
+  it('hides section labels that would truncate to a single letter at narrow widths', async () => {
+    await renderDemoApp();
+    const slider = screen.getByRole('slider', { name: 'Timeline' });
+    const track = screen.getByTestId('section-track');
+
+    // Wide timeline: the Intro block is ~55 px at 1000 px, so its label shows.
+    mockTrackBox(slider, 1000);
+    fireEvent(window, new Event('resize'));
+    await waitFor(() => {
+      expect(within(track).getByText('Intro')).toBeInTheDocument();
+    });
+
+    // Narrow timeline (e.g. 200 % UI scale): the block shrinks below the
+    // label minimum — the visible label disappears, but the block stays
+    // accessible by its aria-label.
+    mockTrackBox(slider, 160);
+    fireEvent(window, new Event('resize'));
+    await waitFor(() => {
+      expect(within(track).queryByText('Intro')).not.toBeInTheDocument();
+    });
+    expect(within(track).getByRole('button', { name: 'Section Intro' })).toBeInTheDocument();
   });
 });
