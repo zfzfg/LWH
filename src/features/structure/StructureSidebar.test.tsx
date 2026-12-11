@@ -318,4 +318,59 @@ describe('StructureSidebar section row layout', () => {
     expect(renameBars[0]?.parentElement?.textContent).toContain('Verse');
     expect(renameBars[0]?.parentElement?.textContent).toContain('16 bars');
   });
+
+  it('wraps the meta segments at narrow widths instead of truncating the kind label', () => {
+    const backend = new MockBackend();
+    const project = createDemoProject();
+    const target = project.sections[1];
+    if (!target) throw new Error('demo verse section missing');
+    openAndRender(project, backend);
+
+    const row = sectionRowById(target.id);
+    if (!row) throw new Error('verse row missing');
+
+    const barsEl = within(row).getByText('16 bars');
+    const metaEl = barsEl.parentElement;
+    if (!metaEl) throw new Error('meta line missing');
+
+    // The meta line is a container query root and wraps its segments, so at
+    // narrow sidebar widths the time range drops to its own line instead of
+    // squeezing the kind label into a two-character ellipsis stub.
+    expect(metaEl.className).toContain('@container');
+    expect(metaEl.className).toContain('flex-wrap');
+    expect(metaEl.className).toContain('min-w-0');
+
+    const kindEl = Array.from(metaEl.querySelectorAll('span')).find(
+      (el) => el.textContent === 'Verse',
+    );
+    expect(kindEl).toBeDefined();
+    expect(kindEl).toHaveAttribute('title', 'Verse');
+    expect(kindEl?.className).toContain('min-w-0');
+    expect(kindEl?.className).toContain('truncate');
+    // No shrink-0 on the kind: wrapping, not shrinking, makes the room.
+    expect(kindEl?.className).not.toContain('shrink-0');
+
+    // Bars and time never break or shrink; they wrap whole.
+    expect(barsEl.className).toContain('shrink-0');
+    expect(barsEl.className).toContain('whitespace-nowrap');
+    const timeEl = Array.from(metaEl.querySelectorAll('span')).find((el) =>
+      /^\d+:\d{2}–\d+:\d{2}$/u.test(el.textContent),
+    );
+    expect(timeEl).toBeDefined();
+    expect(timeEl?.className).toContain('shrink-0');
+    expect(timeEl?.className).toContain('whitespace-nowrap');
+
+    // The separators hide below the wrap threshold so no stray dot is left
+    // behind at a line break; the aria-label still carries the full line.
+    const separators = Array.from(metaEl.querySelectorAll('span')).filter(
+      (el) => el.textContent === '·' && el.hasAttribute('aria-hidden'),
+    );
+    expect(separators).toHaveLength(2);
+    for (const separator of separators) {
+      expect(separator.className).toContain('@max-[220px]:hidden');
+    }
+    const ariaLabel = row.getAttribute('aria-label') ?? '';
+    expect(ariaLabel).toContain('Verse · 16 bars · ');
+    if (timeEl) expect(ariaLabel).toContain(timeEl.textContent);
+  });
 });
