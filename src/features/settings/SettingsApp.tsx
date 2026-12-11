@@ -343,7 +343,6 @@ function EditorPane() {
       </Row>
       <section
         aria-labelledby="settings-section-types-title"
-        aria-describedby="settings-sections-hint"
         className="flex flex-col gap-2 border-t border-line pt-5"
       >
         <h2 id="settings-section-types-title" className="text-headline text-fg-1">
@@ -353,6 +352,7 @@ function EditorPane() {
           {t('settings.sections.hint')}
         </p>
         <SectionTypesEditor
+          aria-describedby="settings-sections-hint"
           value={sectionTypes}
           onChange={(next) => {
             save({ sectionTypes: next });

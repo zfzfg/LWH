@@ -219,11 +219,15 @@ describe('settings window', () => {
       new MockBackend({ window: 'settings', settings: { settingsPane: 'editor' } }),
     );
     expectHintLinked(screen.getByRole('spinbutton', { name: /Flow Warning/ }), /barely rappable/);
-    // The sections hint describes the whole editor block, so it is the
-    // section landmark's description (the editor itself holds many controls).
+    // The sections hint describes the whole editor block, so it hangs on the
+    // editor's first control (the Intro colour picker, first in tab order) –
+    // not on the landmark, which would announce the same text twice.
     expectHintLinked(
-      screen.getByRole('region', { name: 'Section Types' }),
+      screen.getByRole('button', { name: /^Color for Intro/ }),
       /bars per line for new sections/,
+    );
+    expect(screen.getByRole('region', { name: 'Section Types' })).not.toHaveAttribute(
+      'aria-describedby',
     );
   });
 
