@@ -556,7 +556,9 @@
       "label": "Recovery",
       "prompt": "Restore unsaved changes from “{{name}}”?",
       "restore": "Restore",
-      "discard": "Discard"
+      "discard": "Discard",
+      "moreOlder_one": "+{{count}} older entry",
+      "moreOlder_other": "+{{count}} older entries"
     },
     "demo": "View Demo Project",
     "dropHint": "Drop to Import"
