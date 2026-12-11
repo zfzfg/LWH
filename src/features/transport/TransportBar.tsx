@@ -6,6 +6,7 @@ import {
   Pause,
   Play,
   Repeat,
+  Repeat1,
   SkipBack,
   Square,
   Timer,
@@ -21,6 +22,7 @@ import { useOptionalBackend } from '@/lib/backend';
 import { formatTime } from '@/lib/format/time';
 import { countInBeatsLeft, positionAt } from '@/lib/grid/grid-math';
 import type { Project } from '@/lib/project/types';
+import { barIndexAtSec, sectionAtBar } from '@/lib/structure/section-ops';
 import { executeCommand, isCommandAvailable, useCommandBus } from '@/lib/shortcuts/command-bus';
 import { useShortcutText } from '@/lib/shortcuts/format';
 import type { CommandId } from '@/lib/shortcuts/registry';
@@ -32,6 +34,8 @@ import {
 } from '@/store/audioStore';
 import { LevelMeter } from '@/features/takes/LevelMeter';
 import { getLoopPass, subscribeLoopPass } from '@/store/loop-passes';
+import { useProjectStore } from '@/store/projectStore';
+import { sectionTimeRange } from '@/store/structure-actions';
 import { useTakesStore } from '@/store/takesStore';
 import { updateSettings, useSetting, useSettingsStore } from '@/store/settingsStore';
 
@@ -45,7 +49,9 @@ export function TransportBar({ project }: { project: Project }) {
   const backend = useOptionalBackend();
   useCommandBus((s) => s.handlers);
   const playbackState = useAudioStore((s) => s.playbackState);
-  const loopEnabled = useAudioStore((s) => s.loop.enabled);
+  const loop = useAudioStore((s) => s.loop);
+  const loopEnabled = loop.enabled;
+  const selectedSectionId = useProjectStore((s) => s.selectedSectionId);
   const storedVolume = useSetting('audioVolume');
   const [dragVolume, setDragVolume] = useState<number | null>(null);
   const liveVolume = dragVolume ?? storedVolume;
@@ -61,9 +67,29 @@ export function TransportBar({ project }: { project: Project }) {
   const isRecording = useTakesStore((s) => s.recordingState === 'recording');
   const metronomeEnabled = useAudioStore((s) => s.metronomeEnabled);
   const playShortcut = useShortcutText('playback.playPause');
+  const toStartShortcut = useShortcutText('playback.toStart');
   const loopShortcut = useShortcutText('playback.toggleLoop');
+  const loopSectionShortcut = useShortcutText('playback.loopSection');
   const metronomeShortcut = useShortcutText('playback.metronome');
   const countInEnabled = useSetting('countInEnabled');
+  // Same target as the `playback.loopSection` command (selected section,
+  // falling back to the section at the playhead); pressed only when the
+  // active loop range is exactly that section's range.
+  const loopTarget =
+    project.sections.find((s) => s.id === selectedSectionId) ??
+    (project.grid
+      ? sectionAtBar(
+          project.sections,
+          Math.max(0, barIndexAtSec(project.grid, getPlaybackPosition())),
+        )
+      : undefined);
+  const loopTargetRange = loopTarget ? sectionTimeRange(project, loopTarget) : null;
+  const loopSectionPressed = Boolean(
+    loopTargetRange &&
+    loop.enabled &&
+    Math.abs(loop.startSec - loopTargetRange.startSec) < 0.01 &&
+    Math.abs(loop.endSec - loopTargetRange.endSec) < 0.01,
+  );
   const passRef = useRef<HTMLSpanElement>(null);
   const beatsPerBar = project.grid?.beatsPerBar ?? 4;
   const elapsedRef = useRef<HTMLSpanElement>(null);
@@ -168,7 +194,7 @@ export function TransportBar({ project }: { project: Project }) {
       className="flex h-11 shrink-0 items-center gap-2 border-y border-line bg-window px-2 sm:gap-4 sm:px-3"
     >
       <div className="flex items-center gap-1">
-        {button('playback.toStart', t('shell.transport.toStart'), <SkipBack />)}
+        {button('playback.toStart', t('shell.transport.toStart'), <SkipBack />, toStartShortcut)}
         {button('playback.previousBar', t('shell.transport.previousBar'), <ChevronLeft />)}
         {button(
           'playback.playPause',
@@ -229,6 +255,13 @@ export function TransportBar({ project }: { project: Project }) {
           <Repeat />,
           loopShortcut,
           loopEnabled,
+        )}
+        {button(
+          'playback.loopSection',
+          t('structureUi.loopSection'),
+          <Repeat1 />,
+          loopSectionShortcut,
+          loopSectionPressed,
         )}
         {button(
           'playback.metronome',
