@@ -187,10 +187,14 @@ function SectionRow({
       style={{ background: sectionColor(section.kind) }}
     />
   );
-  // Second line: type and time range; the range never breaks inside (S06c).
+  // Second line: type, bars and time range; the range never breaks inside (S06c).
   const meta = (
     <span className="flex min-w-0 gap-1 font-mono text-caption text-fg-2">
-      <span className="truncate">{sectionKindLabel(section.kind)}</span>
+      <span className="min-w-0 truncate">{sectionKindLabel(section.kind)}</span>
+      <span aria-hidden>·</span>
+      <span className="tabular shrink-0 font-mono text-caption whitespace-nowrap text-fg-2">
+        {barsLabel}
+      </span>
       {timeLabel ? (
         <>
           <span aria-hidden>·</span>
@@ -256,13 +260,11 @@ function SectionRow({
           >
             {dot}
             <span className="min-w-0 flex-1">
-              <span className="flex items-baseline gap-2">
-                <span title={section.name} className="min-w-0 flex-1 truncate text-body text-fg-1">
-                  {section.name}
-                </span>
-                <span className="tabular shrink-0 font-mono text-caption text-fg-2">
-                  {barsLabel}
-                </span>
+              <span
+                title={section.name}
+                className="block min-w-0 flex-1 truncate text-body text-fg-1"
+              >
+                {section.name}
               </span>
               {meta}
             </span>
