@@ -219,11 +219,15 @@ describe('settings window', () => {
       new MockBackend({ window: 'settings', settings: { settingsPane: 'editor' } }),
     );
     expectHintLinked(screen.getByRole('spinbutton', { name: /Flow Warning/ }), /barely rappable/);
-    // The sections hint describes the whole editor block, so it is the
-    // section landmark's description (the editor itself holds many controls).
+    // The sections hint describes the whole editor block, so it hangs on the
+    // editor's first control (the Intro colour picker, first in tab order) –
+    // not on the landmark, which would announce the same text twice.
     expectHintLinked(
-      screen.getByRole('region', { name: 'Section Types' }),
+      screen.getByRole('button', { name: /^Color for Intro/ }),
       /bars per line for new sections/,
+    );
+    expect(screen.getByRole('region', { name: 'Section Types' })).not.toHaveAttribute(
+      'aria-describedby',
     );
   });
 
@@ -281,7 +285,7 @@ describe('settings window', () => {
 
     const keyInput = await screen.findByLabelText('API Key – OpenAI');
     await user.type(keyInput, 'sk-test-secret');
-    await user.click(screen.getByRole('button', { name: 'Save Key' }));
+    await user.click(screen.getByRole('button', { name: /^Save Key\s*–\s*OpenAI$/ }));
     await waitFor(async () => {
       expect(await backend.aiProviderStatuses()).toEqual([{ id: 'p1', hasKey: true }]);
     });
@@ -633,6 +637,71 @@ describe('settings window', () => {
     expect(screen.getAllByText('Test Connection')).toHaveLength(2);
   });
 
+  it('qualifies provider action button names with the provider name', async () => {
+    const user = userEvent.setup();
+    await renderSettings(
+      new MockBackend({
+        window: 'settings',
+        settings: {
+          settingsPane: 'ai',
+          aiEnabled: true,
+          aiProviders: [
+            {
+              id: 'p1',
+              kind: 'openai',
+              name: 'OpenAI',
+              baseUrl: 'https://api.openai.com/v1',
+              model: 'gpt-test',
+              temperature: 0.7,
+            },
+            {
+              id: 'p2',
+              kind: 'anthropic',
+              name: 'Claude Work',
+              baseUrl: 'https://api.anthropic.com',
+              model: 'claude-test',
+              temperature: 0.7,
+            },
+          ],
+          aiDefaultProviderId: 'p1',
+        },
+        aiKeys: { p1: 'sk-openai', p2: 'sk-claude' },
+      }),
+    );
+    // Save Key appears only while a key draft is typed, so draft one per card.
+    await user.type(await screen.findByLabelText('API Key – OpenAI'), 'sk-new-openai');
+    await user.type(screen.getByLabelText('API Key – Claude Work'), 'sk-new-claude');
+    // getBy* proves each qualified name matches exactly one button (before
+    // this, both cards exposed the identical unqualified name).
+    expect(screen.getByRole('button', { name: /^Save Key\s*–\s*OpenAI$/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /^Save Key\s*–\s*Claude Work$/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Remove Key\s*–\s*OpenAI$/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /^Remove Key\s*–\s*Claude Work$/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /^Remove Provider\s*–\s*OpenAI$/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /^Remove Provider\s*–\s*Claude Work$/ }),
+    ).toBeInTheDocument();
+    // Only the non-default card offers "Use as Default", qualified alike.
+    expect(
+      screen.getByRole('button', { name: /^Use as Default\s*–\s*Claude Work$/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /^Use as Default\s*–\s*OpenAI$/ }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Use as Default' })).not.toBeInTheDocument();
+    // Visible button text stays unqualified.
+    expect(screen.getAllByText('Save Key')).toHaveLength(2);
+    expect(screen.getAllByText('Remove Key')).toHaveLength(2);
+    expect(screen.getAllByText('Remove Provider')).toHaveLength(2);
+    expect(screen.getAllByText('Use as Default')).toHaveLength(1);
+  });
+
   it('removing a provider also deletes its stored key (S13b)', async () => {
     // Regression: the keyring entry outlived the provider (orphaned secret).
     const user = userEvent.setup();
@@ -658,7 +727,7 @@ describe('settings window', () => {
       }),
     );
     const setKey = vi.spyOn(backend, 'aiSetKey');
-    await user.click(await screen.findByRole('button', { name: 'Remove Provider' }));
+    await user.click(await screen.findByRole('button', { name: /^Remove Provider\s*–\s*OpenAI$/ }));
     await waitFor(async () => {
       expect((await backend.getSettings()).aiProviders).toEqual([]);
     });

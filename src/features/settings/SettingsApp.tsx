@@ -343,7 +343,6 @@ function EditorPane() {
       </Row>
       <section
         aria-labelledby="settings-section-types-title"
-        aria-describedby="settings-sections-hint"
         className="flex flex-col gap-2 border-t border-line pt-5"
       >
         <h2 id="settings-section-types-title" className="text-headline text-fg-1">
@@ -353,6 +352,7 @@ function EditorPane() {
           {t('settings.sections.hint')}
         </p>
         <SectionTypesEditor
+          aria-describedby="settings-sections-hint"
           value={sectionTypes}
           onChange={(next) => {
             save({ sectionTypes: next });
@@ -1040,9 +1040,10 @@ function ProviderRow({
   const [dragTemperature, setDragTemperature] = useState<number | null>(null);
   const temperature = dragTemperature ?? provider.temperature;
   const needsKey = AI_PROVIDER_PRESETS[provider.kind].needsKey;
-  // Accessible names only: every provider card repeats the same field labels,
-  // so qualify them with the provider name (the kind when unnamed) to keep
-  // screen-reader form/navigation lists unambiguous. Visible labels stay put.
+  // Accessible names only: every provider card repeats the same field labels
+  // and button names, so qualify them with the provider name (the kind when
+  // unnamed) to keep screen-reader form/navigation lists unambiguous.
+  // Visible labels stay put.
   const providerName = provider.name.trim() || t(`settings.ai.kinds.${provider.kind}`);
   const fieldLabel = (field: string) => t('settings.ai.fieldNamed', { field, name: providerName });
   const modelHint = AI_PROVIDER_TEMPLATES.find(
@@ -1296,6 +1297,7 @@ function ProviderRow({
               <Button
                 size="sm"
                 className="shrink-0"
+                aria-label={fieldLabel(t('settings.ai.saveKey'))}
                 onClick={() => {
                   // With AI already on, saving the key also refreshes the
                   // detected models right away; with AI off nothing is sent.
@@ -1315,7 +1317,12 @@ function ProviderRow({
           </span>
           {hasKey && (
             <span>
-              <Button size="sm" variant="ghost" onClick={onRemoveKey}>
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={fieldLabel(t('settings.ai.removeKey'))}
+                onClick={onRemoveKey}
+              >
                 {t('settings.ai.removeKey')}
               </Button>
             </span>
@@ -1358,12 +1365,22 @@ function ProviderRow({
           </span>
         )}
         {!isDefault && (
-          <Button size="sm" variant="ghost" onClick={onMakeDefault}>
+          <Button
+            size="sm"
+            variant="ghost"
+            aria-label={fieldLabel(t('settings.ai.makeDefault'))}
+            onClick={onMakeDefault}
+          >
             {t('settings.ai.makeDefault')}
           </Button>
         )}
         <span className="flex-1" />
-        <Button size="sm" variant="ghost" onClick={onRemove}>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label={fieldLabel(t('settings.ai.removeProvider'))}
+          onClick={onRemove}
+        >
           <Trash2 className="size-3.5" strokeWidth={1.75} aria-hidden />{' '}
           {t('settings.ai.removeProvider')}
         </Button>

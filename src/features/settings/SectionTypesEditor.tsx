@@ -36,10 +36,13 @@ function ColorPicker({
   kind,
   value,
   onChange,
+  describedBy,
 }: {
   kind: SectionKind;
   value: SectionColor;
   onChange: (color: SectionColor) => void;
+  /** Id of a hint element describing the trigger (`aria-describedby`). */
+  describedBy?: string;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -69,6 +72,7 @@ function ColorPicker({
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
         aria-label={`${label}: ${t(`settings.sections.colors.${value}`)}`}
+        aria-describedby={describedBy}
         title={t(`settings.sections.colors.${value}`)}
         className="lwh-press inline-flex size-7 shrink-0 items-center justify-center rounded-control border border-line-strong bg-raised hover:bg-fill-hover"
       >
@@ -186,9 +190,12 @@ function NameInput({
 export function SectionTypesEditor({
   value,
   onChange,
+  'aria-describedby': describedBy,
 }: {
   value: SectionTypes;
   onChange: (next: SectionTypes) => void;
+  /** Id of a hint element describing the editor (`aria-describedby`, first control only). */
+  'aria-describedby'?: string;
 }) {
   const { t } = useTranslation();
   const update = (kind: SectionKind, patch: Partial<SectionTypeStyle>) => {
@@ -200,7 +207,7 @@ export function SectionTypesEditor({
         {t('settings.sections.nameHint')}
       </span>
       <ul className="flex w-full flex-col gap-2" aria-label={t('settings.sections.title')}>
-        {SECTION_KINDS.map((kind) => {
+        {SECTION_KINDS.map((kind, index) => {
           const style = value[kind];
           const color = style.color ?? DEFAULT_SECTION_COLOR[kind];
           return (
@@ -208,6 +215,7 @@ export function SectionTypesEditor({
               <ColorPicker
                 kind={kind}
                 value={color}
+                describedBy={index === 0 ? describedBy : undefined}
                 onChange={(next) => {
                   update(kind, { color: next === DEFAULT_SECTION_COLOR[kind] ? null : next });
                 }}
