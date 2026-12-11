@@ -59,11 +59,7 @@ function ColorPicker({
     const count = SECTION_COLORS.length;
     const current = SECTION_COLORS.indexOf(value);
     const next =
-      event.key === 'Home'
-        ? 0
-        : event.key === 'End'
-          ? count - 1
-          : (current + step + count) % count;
+      event.key === 'Home' ? 0 : event.key === 'End' ? count - 1 : (current + step + count) % count;
     const color = SECTION_COLORS[next];
     if (!color) return;
     onChange(color);
