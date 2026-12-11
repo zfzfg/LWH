@@ -9,8 +9,11 @@ import type { LinePhonetics, SongLanguage, WordSyllables } from '@/lib/backend/b
  */
 
 const APOSTROPHES = new Set(["'", '’', '‘', '`']);
-const isAlnum = (c: string) => /[\p{L}\p{N}]/u.test(c);
-const isLetter = (c: string) => /\p{L}/u.test(c);
+// Rust `char::is_alphanumeric` / `is_alphabetic` use the Unicode Alphabetic
+// property, which also covers vowel signs (Arabic harakat, Hebrew points,
+// Indic signs) and letter numbers – `\p{L}` alone splits such words apart.
+const isAlnum = (c: string) => /[\p{Alphabetic}\p{N}]/u.test(c);
+const isLetter = (c: string) => /\p{Alphabetic}/u.test(c);
 
 export interface WordToken {
   text: string;
