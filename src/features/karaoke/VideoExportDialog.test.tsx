@@ -194,6 +194,30 @@ describe('VideoExportDialog', () => {
     expect(screen.getByRole('button', { name: 'Export Video' })).toBeDisabled();
   });
 
+  it('tells the user to lower the resolution when the chosen size has no encoder', async () => {
+    // The probe size (720p) encodes fine, the chosen 1080p does not.
+    vi.stubGlobal('VideoEncoder', {
+      isConfigSupported: (config: VideoEncoderConfig) =>
+        Promise.resolve({ supported: config.width <= 1280 }),
+    });
+    vi.stubGlobal('AudioEncoder', {
+      isConfigSupported: () => Promise.resolve({ supported: true }),
+    });
+    vi.stubGlobal('VideoFrame', FakeVideoFrame);
+    vi.stubGlobal('AudioData', FakeAudioData);
+    stubCanvasContext();
+    const user = userEvent.setup();
+    const project = createDemoProject();
+    await renderDialog(project);
+    const exportButton = await screen.findByRole('button', { name: 'Export Video' });
+    await waitFor(() => {
+      expect(exportButton).not.toBeDisabled();
+    });
+    await user.click(screen.getByRole('radio', { name: '1080p' }));
+    await user.click(exportButton);
+    expect(await screen.findByText(/lower resolution/i)).toBeInTheDocument();
+  });
+
   it('exports an MP4 to the default folder beside the project and remembers settings', async () => {
     stubWebCodecs();
     stubCanvasContext();

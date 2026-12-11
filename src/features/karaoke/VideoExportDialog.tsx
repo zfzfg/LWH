@@ -246,7 +246,9 @@ export function VideoExportDialog({
       if (error instanceof DOMException && error.name === 'AbortError') {
         backend.log('info', 'karaoke video export cancelled by user');
       } else if (error instanceof VideoExportUnsupportedError) {
-        setErrorText(t('videoExport.unsupported'));
+        // The probe at open passed, so this failure is about the chosen
+        // configuration (resolution or audio) – say what to try next.
+        setErrorText(t('videoExport.unsupportedLower'));
       } else if (isCommandError(error) && error.code === 'invalidArgument') {
         backend.log('error', `karaoke video export failed: ${errorForLog(error)}`);
         setErrorText(t('videoExport.needsAudio'));
